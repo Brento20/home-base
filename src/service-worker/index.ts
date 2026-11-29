@@ -22,6 +22,12 @@ const PAGES = 'pages';
 const OFFLINE_PAGE = '/offline.html';
 /** How long to wait for the network before showing the saved copy of a page. */
 const NETWORK_TIMEOUT_MS = 4000;
+/**
+ * How long a request can go unanswered before a second copy is sent (`hedgedFetch`). The server
+ * answers in well under a second; a phone's connection can stall after the app has been in the
+ * background, and a fresh request usually gets through while the stuck one is still waiting.
+ */
+const HEDGE_MS = 1500;
 
 // Splash screens are only read by iOS when the app is added to the home screen, so they aren't
 // worth downloading again for offline use.
@@ -139,8 +145,62 @@ self.addEventListener('fetch', (event) => {
 	const isPageData = url.pathname.endsWith('/__data.json');
 	if (request.mode === 'navigate' || isPageData) {
 		event.respondWith(fromNetworkFirst(request, isPageData ? 'data' : 'page', event));
+		return;
+	}
+
+	// The app's own data requests (older feed posts, more plans…): never kept, but a stalled one
+	// is sent again rather than left hanging.
+	if (request.headers.get('accept')?.includes('application/json')) {
+		event.respondWith(hedgedFetch(request, event));
 	}
 });
+
+/**
+ * Fetches, and if nothing has come back after HEDGE_MS, sends the same request again; whichever
+ * answers first is used and the other is cancelled. Only for GETs, which are safe to send twice.
+ * Not for page navigations (their redirects can't be re-sent from here). Each time it has to
+ * send a second copy, open pages hear about it, for the connection log (connection-log.ts).
+ */
+function hedgedFetch(request: Request, event: FetchEvent): Promise<Response> {
+	const started = Date.now();
+	const path = new URL(request.url).pathname;
+	return new Promise<Response>((resolve, reject) => {
+		const copies: { controller: AbortController; failed: boolean }[] = [];
+		let done = false;
+		const send = () => {
+			const copy = { controller: new AbortController(), failed: false };
+			copies.push(copy);
+			const which = copies.length === 1 ? 'first' : 'second';
+			fetch(new Request(request, { signal: copy.controller.signal })).then(
+				(response) => {
+					if (done) return;
+					done = true;
+					clearTimeout(timer);
+					for (const other of copies) if (other !== copy) other.controller.abort();
+					if (copies.length > 1) event.waitUntil(tell({ path, which, ms: Date.now() - started }));
+					resolve(response);
+				},
+				(error) => {
+					copy.failed = true;
+					// Every copy sent so far has failed (offline, say): let the caller fall back.
+					if (done || !copies.every((entry) => entry.failed)) return;
+					done = true;
+					clearTimeout(timer);
+					reject(error);
+				}
+			);
+		};
+		// Read only from the answers' callbacks, which always come after this line.
+		const timer = setTimeout(() => !done && send(), HEDGE_MS);
+		send();
+	});
+}
+
+/** Tells open pages that a request needed a second copy (and which copy answered). */
+async function tell(detail: { path: string; which: 'first' | 'second'; ms: number }) {
+	const windows = await self.clients.matchAll({ type: 'window' });
+	for (const window of windows) window.postMessage({ type: 'hedged', ...detail });
+}
 
 /** Saves the data SvelteKit fetches when moving to this page within the app. */
 async function saveDataFor(page: URL, cache: Cache) {
@@ -180,23 +240,25 @@ async function fromNetworkFirst(
 	// The response goes to the page the moment it starts arriving; the saved copy is written
 	// alongside. (Waiting for cache.put would hold the page until the whole body had downloaded,
 	// which stopped streamed data, like Today's feed, from showing anything early.)
-	const network = fetch(request).then((response) => {
-		// Only keep complete, signed-in pages: not redirects (to sign in) or errors.
-		if (response.ok && !response.redirected && response.type === 'basic') {
-			event.waitUntil(
-				cache.put(request, response.clone()).then(() => {
-					// Moving between tabs fetches a page's data rather than the page. Offline,
-					// SvelteKit can't fall back from a missing data file, so save it alongside.
-					if (kind === 'page') return saveDataFor(new URL(request.url), cache);
-				})
-			);
+	const network = (kind === 'page' ? fetch(request) : hedgedFetch(request, event)).then(
+		(response) => {
+			// Only keep complete, signed-in pages: not redirects (to sign in) or errors.
+			if (response.ok && !response.redirected && response.type === 'basic') {
+				event.waitUntil(
+					cache.put(request, response.clone()).then(() => {
+						// Moving between tabs fetches a page's data rather than the page. Offline,
+						// SvelteKit can't fall back from a missing data file, so save it alongside.
+						if (kind === 'page') return saveDataFor(new URL(request.url), cache);
+					})
+				);
+			}
+			// Landing on the signed-out page means the session has gone: forget saved pages.
+			if (response.redirected && new URL(response.url).pathname === '/welcome') {
+				event.waitUntil(caches.delete(PAGES));
+			}
+			return response;
 		}
-		// Landing on the signed-out page means the session has gone: forget saved pages.
-		if (response.redirected && new URL(response.url).pathname === '/welcome') {
-			event.waitUntil(caches.delete(PAGES));
-		}
-		return response;
-	});
+	);
 
 	const timeout = new Promise<'timeout'>((resolve) =>
 		setTimeout(() => resolve('timeout'), NETWORK_TIMEOUT_MS)

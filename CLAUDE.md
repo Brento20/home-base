@@ -62,6 +62,8 @@ Household app for friends who live together. SvelteKit 3 + Supabase, installed o
 
 ## Installed app (PWA)
 
+- Requests from a phone can stall (the connection, not the server: the Worker and Supabase answer in well under 150 ms; checked from the Mac and in Supabase's API logs). The service worker sends a second copy of any data request (page data, `/screen/…`, and any GET asking for JSON, like `/feed/older`) that's unanswered after `HEDGE_MS` (1.5 s) and uses whichever answers first (`hedgedFetch`); not navigations. `src/lib/ui/connection-log.ts` keeps, on the phone only, every same-origin request over 1.5 s with where the time went (helper start-up, waiting for the first byte, download) and each retry; Preferences › Connection shows it with Copy. Ask for that readout before guessing at a slowness report.
+- A route that only redirects must still be a page (`+page.server.ts` with a `load` that redirects, and an empty `+page.svelte`), not a `+server.ts`: the app's own navigation only knows pages, so `/money/personal` as an endpoint was read as `/money/[groupId]` and 404'd.
 - `src/service-worker/index.ts` caches the built files and static files on install, and any `/_app/immutable/` file as it loads. Pages, their `__data.json` and the tabs' `/screen/…` are network-first with a 4 second timeout, falling back to the saved copy, then `static/offline.html`. Saving a page also saves its data, because SvelteKit can't fall back offline from a missing data file. Match cached files with `ignoreVary`.
 - Never cache non-GET requests. Signing out (`POST /logout`, or landing on `/welcome`) deletes the `pages` cache.
 - Test offline behaviour against `npm run build` and `vite preview`, not the dev server.

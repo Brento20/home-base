@@ -1041,6 +1041,19 @@ test('Money: my own spending, a kept receipt, work for tax time, and reports by 
 		)
 	};
 
+	// The first time, the card links to /money/personal, which makes the group: the app's own
+	// navigation has to land there, not read "personal" as a group.
+	await open(page, '/money');
+	await page.evaluate(() => {
+		const link = document.createElement('a');
+		link.href = '/money/personal';
+		link.textContent = 'first time';
+		link.id = 'first-time';
+		document.querySelector('[data-page]')?.append(link);
+	});
+	await page.locator('#first-time').click();
+	await expect(page.getByText('Only you can see this.')).toBeVisible();
+
 	// Your own spending: on the Money tab, just yours.
 	await open(page, '/money');
 	await page.getByRole('link', { name: /My spending/ }).click();
@@ -1112,4 +1125,46 @@ test('Money: my own spending, a kept receipt, work for tax time, and reports by 
 	await expect(page.getByRole('button', { name: 'All categories' })).toBeVisible();
 
 	expect(errors).toEqual([]);
+});
+
+test('A stalled request is sent again rather than left hanging', async ({ page, context }) => {
+	await open(page, '/');
+	// Once the service worker is in charge of the page.
+	await page.reload();
+	await page.waitForLoadState('networkidle');
+	await expect
+		.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+		.toBe(true);
+
+	// The first copy of each request hangs for eight seconds; a second gets straight through.
+	let copies = 0;
+	await context.route(/\/feed\/older/, async (route) => {
+		copies += 1;
+		if (copies === 1) await new Promise((resolve) => setTimeout(resolve, 8_000));
+		await route.continue().catch(() => {});
+	});
+	const ms = await page.evaluate(async () => {
+		const started = performance.now();
+		const response = await fetch(
+			`/feed/older?before=${encodeURIComponent(new Date().toISOString())}&limit=3`,
+			{ headers: { accept: 'application/json' } }
+		);
+		await response.json();
+		return performance.now() - started;
+	});
+	expect(copies).toBe(2);
+	expect(ms).toBeLessThan(4_000);
+
+	// And the phone's connection log says so (Preferences › Connection).
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				(
+					JSON.parse(localStorage.getItem('hb-slow-requests') ?? '[]') as { retried?: string }[]
+				).some((entry) => entry.retried === 'second')
+			)
+		)
+		.toBe(true);
+	await open(page, '/profile/preferences');
+	await expect(page.getByText('stalled; a second try got through')).toBeVisible();
 });

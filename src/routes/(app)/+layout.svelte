@@ -5,6 +5,7 @@
 	import TabBar from '#lib/ui/TabBar.svelte';
 	import { drift } from '#lib/ui/backdrop-drift.js';
 	import { startLiveRefresh } from '#lib/ui/live-refresh.js';
+	import { startConnectionLog } from '#lib/ui/connection-log.js';
 	import { setHomeSettings } from '#lib/home.js';
 	import { applyDisplay, displayPrefs } from '#lib/display.svelte.js';
 	import SnowGlobe from '#lib/ui/SnowGlobe.svelte';
@@ -43,6 +44,8 @@
 			return () => (markFresh = null);
 		})
 	);
+	// Notes slow requests on this phone, for Preferences › Connection (connection-log.ts).
+	onMount(startConnectionLog);
 </script>
 
 <!--
