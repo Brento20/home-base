@@ -149,6 +149,8 @@ export type LedgeStyle = keyof typeof LEDGE_STYLES;
 const FIELD_STEP = 1.5;
 const FIELD_OVERHANG = 10;
 /** Seconds a landed flake takes to sink into the snow (its sprite fades as its snow builds). */
+/** How far (px) the bar's snow can change before its body is drawn again: well under what shows. */
+const BODY_REDRAW = 0.08;
 const MERGE = 0.9;
 /** Snow thinner than this (px) doesn't show: drifts end in soft edges with bare bar between. */
 const FIELD_FILM = 0.9;
@@ -208,6 +210,13 @@ export class SnowGlobe {
 	ledgeStyle: LedgeStyle = 'clumps';
 	/** Clumping snow: the height of the snow along the bar (2px bins), and landing order. */
 	private ledgeHeights = new Float32Array(0);
+	/**
+	 * The bar's snow body, drawn once and reused until it changes by more than BODY_REDRAW
+	 * pixels anywhere (it changes slowly, as flakes sink in and melt), and whether the strip
+	 * is already clear (so an empty bar costs nothing: an untouched canvas isn't redrawn).
+	 */
+	private body: { canvas: HTMLCanvasElement; heights: Float32Array; opacity: number } | null = null;
+	private stripClear = false;
 	private ledgeOrder = 0;
 	private hero: Hero | null = null;
 	private heroAt = 0;
@@ -299,6 +308,7 @@ export class SnowGlobe {
 
 	setLight(light: boolean) {
 		this.options.light = light;
+		this.body = null;
 		this.sprites.clear();
 		this.heroSprites.clear();
 	}
@@ -351,6 +361,7 @@ export class SnowGlobe {
 			this.ledgeContext.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
 		}
 		this.heroSprites.clear();
+		this.body = null;
 		this.sheltersStale = true;
 		const want = Math.round(Math.min(220, Math.max(70, (this.width * this.height) / 2600)));
 		while (this.flakes.length < want) this.flakes.push(this.newFlake(true));
@@ -955,9 +966,14 @@ export class SnowGlobe {
 		if (this.sheltersStale) this.findShelters();
 		paint.clearRect(0, 0, this.width, this.height);
 		paint.globalAlpha = 1;
-		const strip = this.ledgeContext;
-		strip?.clearRect(0, 0, this.width, STRIP_ABOVE + STRIP_BELOW);
-		if (strip && this.ledge) this.drawDrift(strip);
+		// The bar's strip: only touched while there's snow on it, or once more to clear it.
+		const busy = Boolean(this.ledge) && (this.onLedge > 0 || this.fieldTop() >= 0.3);
+		const strip = busy || !this.stripClear ? this.ledgeContext : null;
+		if (strip) {
+			strip.clearRect(0, 0, this.width, STRIP_ABOVE + STRIP_BELOW);
+			this.stripClear = !busy;
+			if (busy) this.drawDrift(strip);
+		}
 		for (const flake of this.flakes) {
 			if (flake.ledge && strip && this.ledge) {
 				// In front of the bar, on its own strip: the bar covers the page canvas here.
@@ -1048,9 +1064,48 @@ export class SnowGlobe {
 	 */
 	private drawClumps(strip: CanvasRenderingContext2D, ledge: { left: number; top: number }) {
 		const heights = this.ledgeHeights;
-		let top = 0;
-		for (const height of heights) top = Math.max(top, height);
+		const top = this.fieldTop();
 		if (top < 0.3) return;
+		const stripHeight = STRIP_ABOVE + STRIP_BELOW;
+		const cached = this.body;
+		if (cached && !this.bodyChanged(cached)) {
+			strip.drawImage(cached.canvas, 0, 0, this.width, stripHeight);
+			return;
+		}
+		const canvas = cached?.canvas ?? document.createElement('canvas');
+		canvas.width = strip.canvas.width;
+		canvas.height = strip.canvas.height;
+		this.body = { canvas, heights: heights.slice(), opacity: this.opacity };
+		const into = canvas.getContext('2d')!;
+		into.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+		this.paintClumps(into, ledge, top);
+		strip.drawImage(canvas, 0, 0, this.width, stripHeight);
+	}
+
+	/** The tallest point of the bar's snow. */
+	private fieldTop() {
+		let top = 0;
+		for (const height of this.ledgeHeights) top = Math.max(top, height);
+		return top;
+	}
+
+	/** Whether the snow has changed enough since `body` was drawn to draw it again. */
+	private bodyChanged(body: { heights: Float32Array; opacity: number }) {
+		const heights = this.ledgeHeights;
+		if (body.heights.length !== heights.length) return true;
+		if (Math.abs(body.opacity - this.opacity) > 0.02) return true;
+		for (let i = 0; i < heights.length; i += 1) {
+			if (Math.abs(body.heights[i] - heights[i]) > BODY_REDRAW) return true;
+		}
+		return false;
+	}
+
+	private paintClumps(
+		strip: CanvasRenderingContext2D,
+		ledge: { left: number; top: number },
+		top: number
+	) {
+		const heights = this.ledgeHeights;
 		const left = this.fieldLeft(ledge);
 		const base = ledge.top - this.stripTop + 0.5;
 		const at = (i: number) => [left + i * FIELD_STEP, base - heights[i]] as const;

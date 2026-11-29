@@ -366,66 +366,88 @@ test('Live refresh: Today reloads its own data each minute, other screens nothin
 	page
 }) => {
 	await page.clock.install();
-	const data: string[] = [];
+	const loads: string[] = [];
 	page.on('request', (request) => {
-		if (!request.url().includes('__data.json')) return;
 		const url = new URL(request.url());
-		data.push(`${url.pathname} ${url.searchParams.get('x-sveltekit-invalidated') ?? ''}`);
+		if (url.pathname.endsWith('__data.json') || url.pathname.startsWith('/screen/'))
+			loads.push(url.pathname);
 	});
 
 	await open(page, '/');
-	data.length = 0;
+	// The other tabs are fetched ahead once the app has settled; let that finish first.
+	await page.clock.runFor(5_000);
+	await page.waitForLoadState('networkidle');
+	loads.length = 0;
 	await page.clock.runFor(61_000);
-	await expect.poll(() => data.length).toBeGreaterThan(0);
-	// Only Today's own loader reruns (the last flag); the layouts above it don't.
-	expect(data.every((entry) => /^\/__data\.json 0+1$/.test(entry))).toBe(true);
+	await expect.poll(() => loads.length).toBeGreaterThan(0);
+	// Only Today's own screen and feed reload; the layouts above it don't.
+	expect(loads.every((path) => path === '/screen/today' || path === '/screen/feed')).toBe(true);
 
 	await page.locator('nav').getByRole('link', { name: 'Plans' }).click();
 	await expect(page).toHaveURL(/\/plans/);
 	await page.waitForLoadState('networkidle');
-	data.length = 0;
+	loads.length = 0;
 	await page.clock.runFor(125_000);
 	await page.waitForTimeout(300);
-	expect(data).toEqual([]);
+	expect(loads).toEqual([]);
 });
 
-test('Tabs keep their last screen: back to a tab shows it at once, then updates', async ({
-	page,
-	context
-}) => {
-	const errors = watchErrors(page);
-	await open(page, '/');
-	const tabs = [
-		{ name: 'Plans', url: /\/plans/, loading: 'Loading plans' },
-		{ name: 'Lists', url: /\/lists$/, loading: 'Loading lists' },
-		{ name: 'Money', url: /\/money/, loading: 'Loading money' },
-		{ name: 'Home', url: /\/home/, loading: 'Loading home' },
-		{ name: 'Today', url: /\/$/, loading: 'Loading today' }
-	];
-	for (const tab of tabs) {
-		await page.locator('nav').getByRole('link', { name: tab.name }).click();
-		await expect(page).toHaveURL(tab.url);
+test.describe(() => {
+	// The service worker fetches for itself, out of reach of page.route's delay.
+	test.use({ serviceWorkers: 'block' });
+
+	test('Tabs open at once: from a copy fetched ahead, then from the last visit', async ({
+		page
+	}) => {
+		const errors = watchErrors(page);
+		const warmed: string[] = [];
+		page.on('request', (request) => warmed.push(new URL(request.url()).pathname));
+		await open(page, '/');
+		// Once the app has settled, the other tabs' data is fetched ahead.
+		await expect.poll(() => warmed.includes('/screen/home'), { timeout: 20_000 }).toBe(true);
 		await page.waitForLoadState('networkidle');
-	}
-	await page.locator('nav').getByRole('link', { name: 'Lists' }).click();
-	await expect(page).toHaveURL(/\/lists$/);
-	await page.locator('[data-page]').getByRole('link', { name: 'Tasks', exact: true }).click();
-	await expect(page).toHaveURL(/\/lists\/tasks/);
-	await expect(page.locator('.task-row').first()).toBeVisible();
 
-	// The phone tells the server which tabs it has a copy of.
-	const kept = (await context.cookies()).find((cookie) => cookie.name === 'hb_kept')?.value ?? '';
-	expect(kept.split('.')).toEqual(
-		expect.arrayContaining(['today', 'plans', 'lists', 'tasks', 'money', 'home'])
-	);
+		// From now on the server takes four seconds to answer. Each tab still opens straight away,
+		// whole (no placeholders), from the phone's copy, and updates when the answer comes.
+		await page.route('**/screen/**', async (route) => {
+			await new Promise((resolve) => setTimeout(resolve, 4_000));
+			await route.continue().catch(() => {});
+		});
+		warmed.length = 0;
+		const tabs = [
+			{
+				name: 'Plans',
+				url: /\/plans/,
+				loading: 'Loading plans',
+				content: '[data-page] a[href^="/plans/"]:not([href="/plans/new"])'
+			},
+			{ name: 'Lists', url: /\/lists$/, loading: 'Loading lists', content: '#my-lists' },
+			{ name: 'Money', url: /\/money/, loading: 'Loading money', content: '.group-card' },
+			{ name: 'Home', url: /\/home/, loading: 'Loading home', content: 'article.note' },
+			{ name: 'Today', url: /\/$/, loading: 'Loading today', content: '.coming-up' }
+		];
+		for (const tab of tabs) {
+			const tapped = Date.now();
+			await page.locator('nav').getByRole('link', { name: tab.name }).click();
+			await expect(page).toHaveURL(tab.url, { timeout: 1_500 });
+			await expect(page.locator(tab.content).first()).toBeVisible({ timeout: 1_500 });
+			expect(Date.now() - tapped).toBeLessThan(2_000);
+			await expect(page.getByRole('status', { name: tab.loading })).toHaveCount(0);
+		}
 
-	// Back on each tab, its content is there straight away: no placeholders.
-	for (const tab of tabs) {
-		await page.locator('nav').getByRole('link', { name: tab.name }).click();
-		await expect(page).toHaveURL(tab.url);
-		await expect(page.getByRole('status', { name: tab.loading })).toHaveCount(0);
-	}
-	expect(errors).toEqual([]);
+		// Lists | Tasks too.
+		await page.locator('nav').getByRole('link', { name: 'Lists' }).click();
+		await page.locator('[data-page]').getByRole('link', { name: 'Tasks', exact: true }).click();
+		await expect(page).toHaveURL(/\/lists\/tasks/, { timeout: 1_500 });
+		await expect(page.locator('.task-row').first()).toBeVisible({ timeout: 1_500 });
+		// And none of it asked the server for page data: nothing to hold a tab change up. (A build
+		// knows the tabs' +page.server.ts files only hold actions; dev mode asks anyway.)
+		if (process.env.E2E_WORKER) {
+			expect(warmed.filter((path) => path.endsWith('__data.json'))).toEqual([]);
+		}
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		expect(errors).toEqual([]);
+	});
 });
 
 test('Friends and postcards: profile, friends, a friend link, a postcard and a reply', async ({

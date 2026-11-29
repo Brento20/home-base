@@ -82,7 +82,16 @@
 	{/snippet}
 </PageHeader>
 
-<Reveal of={screen} placeholder={[374, 282, 184]} gap={40} label="Loading home">
+<Reveal
+	of={screen}
+	placeholder={[
+		{ height: 374, heading: true },
+		{ height: 282, heading: true },
+		{ height: 184, heading: true }
+	]}
+	gap={40}
+	label="Loading home"
+>
 	{#snippet children(home)}
 		<section aria-labelledby="new-heading">
 			<div class="section-heading-row">

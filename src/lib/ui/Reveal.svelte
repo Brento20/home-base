@@ -12,12 +12,12 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import type { Kept } from './kept.svelte.js';
 	import { reveal } from './page-transitions.js';
-	import Placeholder from './Placeholder.svelte';
+	import Placeholder, { type PlaceholderBlock } from './Placeholder.svelte';
 
 	interface Props {
 		of: Kept<T | null>;
-		/** Height of each placeholder block, in pixels. */
-		placeholder: number[];
+		/** Height of each placeholder block, in pixels (with `heading: true` for a titled section). */
+		placeholder: PlaceholderBlock[];
 		radius?: number;
 		/** Space between placeholder blocks: match the gap between the real sections. */
 		gap?: number;

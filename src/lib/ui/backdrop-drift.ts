@@ -53,11 +53,13 @@ const DURATION_MS = 45_000;
 
 /**
  * Background position and size can't be animated on the GPU, so every change repaints these
- * full-screen layers. At 60 frames a second that kept the phone busy for a drift you can't see
- * frame to frame (well under a pixel each), so it moves in about eight steps a second instead:
- * the same drift, a fraction of the work. Between steps nothing changes, so nothing repaints.
+ * full-screen layers. The glows are soft over hundreds of pixels and move a few pixels a
+ * second at most, so three steps a second looks the same as sixty: each step shifts an edge
+ * by a pixel or two of a gradient you can't see the edge of. Between steps nothing changes,
+ * so nothing repaints. (It was eight a second; that was most of what the phone drew while
+ * sitting still.)
  */
-const STEPS = Math.round((DURATION_MS / 1000) * 8);
+const STEPS = Math.round((DURATION_MS / 1000) * 3);
 
 function keyframes(grain: string): Keyframe[] {
 	return POSES.map((pose, index) => ({

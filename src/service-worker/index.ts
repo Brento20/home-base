@@ -3,7 +3,7 @@
  *
  * - The app shell (built JS and CSS) and the static files are cached on install, so the app opens
  *   instantly and works without signal.
- * - Pages and their data are fetched from the network first. If that fails, or takes longer than
+ * - Pages, their data and the tabs' screens (/screen/…) are fetched from the network first. If that fails, or takes longer than
  *   a few seconds, the last saved copy is shown instead, so a shopping list still opens in a shop
  *   with no reception. Pages never seen before fall back to /offline.html.
  * - Profile and feed photos are cached once fetched (their URLs change whenever the photo does).
@@ -130,9 +130,15 @@ self.addEventListener('fetch', (event) => {
 		return;
 	}
 
+	// A tab's data (src/lib/ui/screen.ts) is kept like a page, so tabs still open offline.
+	if (url.pathname.startsWith('/screen/')) {
+		event.respondWith(fromNetworkFirst(request, 'screen', event));
+		return;
+	}
+
 	const isPageData = url.pathname.endsWith('/__data.json');
 	if (request.mode === 'navigate' || isPageData) {
-		event.respondWith(fromNetworkFirst(request, isPageData, event));
+		event.respondWith(fromNetworkFirst(request, isPageData ? 'data' : 'page', event));
 	}
 });
 
@@ -161,7 +167,12 @@ async function fromCacheFirst(request: Request, cacheName: string) {
  * The network if it answers in time; otherwise the last copy saved for this page. A slow answer
  * still updates the saved copy when it eventually arrives.
  */
-async function fromNetworkFirst(request: Request, isPageData: boolean, event: FetchEvent) {
+async function fromNetworkFirst(
+	request: Request,
+	kind: 'page' | 'data' | 'screen',
+	event: FetchEvent
+) {
+	const isPageData = kind === 'data';
 	const cache = await caches.open(PAGES);
 	// Page data URLs carry a changing ?x-sveltekit-invalidated= query, so match on the path.
 	const saved = () => cache.match(request, { ignoreSearch: isPageData, ignoreVary: true });
@@ -176,7 +187,7 @@ async function fromNetworkFirst(request: Request, isPageData: boolean, event: Fe
 				cache.put(request, response.clone()).then(() => {
 					// Moving between tabs fetches a page's data rather than the page. Offline,
 					// SvelteKit can't fall back from a missing data file, so save it alongside.
-					if (!isPageData) return saveDataFor(new URL(request.url), cache);
+					if (kind === 'page') return saveDataFor(new URL(request.url), cache);
 				})
 			);
 		}
@@ -201,7 +212,7 @@ async function fromNetworkFirst(request: Request, isPageData: boolean, event: Fe
 		if (copy) return copy;
 		// A network error (rather than a 503) makes SvelteKit fall back to loading the whole page,
 		// which can then come from its saved copy.
-		if (isPageData) return Response.error();
+		if (kind !== 'page') return Response.error();
 		return (
 			(await caches.match(OFFLINE_PAGE, { ignoreVary: true })) ??
 			new Response('Offline', { status: 503 })

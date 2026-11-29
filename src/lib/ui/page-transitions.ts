@@ -1,5 +1,6 @@
 import { afterNavigate, onNavigate, preloadCode } from '$app/navigation';
 import { match } from '$app/paths';
+import { warmScreens } from './screen.js';
 import { TABS, isViewSwitch, tabIndexFor } from './tabs.js';
 
 /**
@@ -127,17 +128,21 @@ export function reveal(root: Element | null = document.querySelector('[data-page
 }
 
 /**
- * Loads every tab's code in a quiet moment after the app opens, so the first visit is quick.
- * preloadCode takes route IDs, not paths (a path is quietly skipped), so each tab's path is
- * matched to its route first.
+ * Loads every tab's code and data in a quiet moment after the app opens, so even a tab's first
+ * visit opens at once, from that copy (src/lib/ui/screen.ts). preloadCode takes route IDs, not
+ * paths (a path is quietly skipped), so each tab's path is matched to its route first.
  */
 export function preloadTabs() {
-	const load = () =>
-		TABS.forEach((tab) =>
-			match(tab.href)
-				.then((route) => route && preloadCode(route.id))
-				.catch(() => {})
+	const load = async () => {
+		await Promise.all(
+			[...TABS.map((tab) => tab.href), '/lists/tasks'].map((href) =>
+				match(href)
+					.then((route) => route && preloadCode(route.id))
+					.catch(() => {})
+			)
 		);
+		await warmScreens(['today', 'feed', 'plans', 'lists', 'tasks', 'money', 'home']);
+	};
 	const later = () => {
 		if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 3000 });
 		else setTimeout(load, 1500);

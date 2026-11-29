@@ -1,13 +1,12 @@
 import { browser } from '$app/env';
-import { KEPT_COOKIE } from '#lib/kept-hint.js';
 
 /**
  * The last version of each screen this phone has shown, so going back to a tab shows what was
  * there straight away and the fresh data updates it in place (with the animations in
  * src/lib/ui/motion.ts) rather than the slide waiting for the server.
  *
- * A loader returns a screen's data either as the value (it arrived in time) or as a promise
- * still on its way (src/lib/server/soon.ts). `kept` turns either into one steady value:
+ * A tab's load returns its data either as the value (it arrived in time) or as a promise still
+ * on its way (src/lib/ui/screen.ts). `kept` turns either into one steady value:
  *
  *   const screen = kept(() => 'today', () => data.screen);
  *   screen.current  // the freshest data there is: this load's, or the last copy, or undefined
@@ -20,18 +19,10 @@ import { KEPT_COOKIE } from '#lib/kept-hint.js';
 // A plain record, not a reactive Map: the copies themselves never drive rendering.
 const copies: Record<string, unknown> = Object.create(null);
 
-function tellServer() {
-	document.cookie = `${KEPT_COOKIE}=${Object.keys(copies).join('.')}; path=/; samesite=lax`;
-}
-
-// A fresh start has no copies, whatever the cookie says from last time.
-if (browser) document.cookie = `${KEPT_COOKIE}=; path=/; max-age=0; samesite=lax`;
-
-function remember(key: string, value: unknown) {
-	if (!key || value == null) return;
-	const known = key in copies;
+/** Keeps a copy (screen.ts does this for screens fetched ahead, before their page is shown). */
+export function remember(key: string, value: unknown) {
+	if (!browser || !key || value == null) return;
 	copies[key] = value;
-	if (browser && !known) tellServer();
 }
 
 const isPromise = <T>(value: T | Promise<T>): value is Promise<T> =>
@@ -46,7 +37,7 @@ export function kept<T>(key: () => string, source: () => T | Promise<T>) {
 	let waiting = $state(isPromise(first));
 	let failed = $state(false);
 	let shownKey = firstKey;
-	if (!isPromise(first) && browser) remember(firstKey, first);
+	if (!isPromise(first)) remember(firstKey, first);
 
 	$effect.pre(() => {
 		const name = key();

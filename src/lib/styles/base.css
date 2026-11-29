@@ -210,6 +210,12 @@ a {
  * page into exactly what's behind it.
  */
 .backdrop-paint {
+	/*
+	 * Each copy is its own layer, so when the drift (backdrop-drift.ts) repaints one, that's all
+	 * that repaints. Without this the browser drew them into the page's own layer and repainted
+	 * the whole page, every card and line of text, with every step of the drift.
+	 */
+	will-change: transform;
 	background-color: var(--colour-ground);
 	background-image: var(--grain), var(--mesh-one), var(--mesh-two), var(--mesh-three);
 	/* The glow layers overhang the screen by a fifth on every side, so they can drift. */

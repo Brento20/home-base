@@ -138,23 +138,34 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Form actions skip the people: an action may change them, and its own reads stay current.
 	let onboarded = false;
 	let savedTheme: string | null | undefined;
+	let ownLookup: SharedLookup | undefined;
 	if (locals.user) {
 		const userId = locals.user.id;
 		const withPeople = event.request.method === 'GET';
-		const { data: profile } = await timing.span('profile', async () => {
-			const answer = await supabase
-				.from('profiles')
-				.select(profileColumns(withPeople, true))
-				.eq('id', userId)
-				.maybeSingle();
-			// Before the theme migration, ask again without it rather than fail signing in.
-			if (answer.error?.code !== '42703') return answer;
-			return supabase
-				.from('profiles')
-				.select(profileColumns(withPeople, false))
-				.eq('id', userId)
-				.maybeSingle();
-		});
+		// A page fetching its own screen (src/lib/ui/screen.ts, on the server while drawing the
+		// page) comes back through here: it shares the page's lookup rather than asking again.
+		const shared = event.isSubRequest ? inFlight.get(userId) : undefined;
+		const lookup =
+			shared?.lookup ??
+			timing.span('profile', async () => {
+				const answer = await supabase
+					.from('profiles')
+					.select(profileColumns(withPeople, true))
+					.eq('id', userId)
+					.maybeSingle();
+				// Before the theme migration, ask again without it rather than fail signing in.
+				if (answer.error?.code !== '42703') return answer;
+				return supabase
+					.from('profiles')
+					.select(profileColumns(withPeople, false))
+					.eq('id', userId)
+					.maybeSingle();
+			});
+		if (!event.isSubRequest && withPeople) {
+			ownLookup = { lookup };
+			inFlight.set(userId, ownLookup);
+		}
+		const { data: profile } = await lookup;
 		const row = profile as ProfileLookup | null;
 
 		onboarded = Boolean(row?.onboarded_at);
@@ -188,11 +199,19 @@ export const handle: Handle = async ({ event, resolve }) => {
 		redirect(303, `/friend/${friendLink}`);
 	}
 
-	const response = await resolve(event, {
-		...themed(deviceTheme(event, savedTheme), locals.home, locals.display),
-		filterSerializedResponseHeaders: (name) =>
-			name === 'content-range' || name === 'x-supabase-api-version'
-	});
+	let response: Response;
+	try {
+		response = await resolve(event, {
+			...themed(deviceTheme(event, savedTheme), locals.home, locals.display),
+			filterSerializedResponseHeaders: (name) =>
+				name === 'content-range' || name === 'x-supabase-api-version'
+		});
+	} finally {
+		// The page is drawn, so nothing else will come asking.
+		if (ownLookup && locals.user && inFlight.get(locals.user.id) === ownLookup) {
+			inFlight.delete(locals.user.id);
+		}
+	}
 	response.headers.set('server-timing', timing.header());
 	// Anything you just did that someone should hear about goes to their phones now, after the
 	// response (src/lib/features/notifications/notifications.server.ts).
@@ -201,6 +220,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	return secure(response);
 };
+
+/** A page's profile lookup, while it's being drawn, for the screens it fetches (see handle). */
+interface SharedLookup {
+	lookup: Promise<{ data: unknown }>;
+}
+const inFlight = new Map<string, SharedLookup>();
 
 function readDisplayCookie(value: string | undefined): DisplayPrefs {
 	try {

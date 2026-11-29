@@ -9,7 +9,7 @@
  * What it gets right, each the fix for a glitch you could see:
  *
  *   - The instant change stays up until the fresh data is on screen, not just until the reload
- *     returns. Tabs stream their data (src/lib/server/soon.ts), so a reload can come back before
+ *     returns. Tabs stream their data (src/lib/ui/screen.ts), so a reload can come back before
  *     the data does; clearing then showed the old copy for a beat (a tick or reaction went
  *     on → off → on). `refresh` waits for the streamed data too (`settled`).
  *   - Taps in a row don't undo each other: the instant change belongs to the newest tap, and an
