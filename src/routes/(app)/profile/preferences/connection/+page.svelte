@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Slow requests on this phone (connection-log.ts), for working out why something took a while.
-	 * Deliberately linked from nowhere: open it by its address when asked for the readout.
+	 * Reached by a quiet grey link at the foot of Preferences, nowhere else.
 	 */
 	import ConnectionLog from '#lib/features/account/ConnectionLog.svelte';
 	import Icon from '#lib/ui/Icon.svelte';

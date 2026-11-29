@@ -25,6 +25,8 @@ export interface SlowRequest {
 	protocol: string;
 	/** How long the app had been back on screen: stalls tend to follow time in the background. */
 	sinceShownMs: number | null;
+	/** Fetching a fresh copy behind a saved one: shown already, nobody was waiting. */
+	background?: boolean;
 	/** Set when the service worker sent a second copy: which one answered. */
 	retried?: 'first' | 'second';
 	/**
@@ -130,6 +132,7 @@ export function startConnectionLog(): () => void {
 			which?: 'first' | 'second' | null;
 			ms?: number;
 			server?: string;
+			background?: boolean;
 		};
 		if (data?.type !== 'slow-request' || !data.path) return;
 		keep({
@@ -142,6 +145,7 @@ export function startConnectionLog(): () => void {
 			protocol: '',
 			sinceShownMs: Date.now() - shownAt,
 			...(data.which ? { retried: data.which } : {}),
+			...(data.background ? { background: true } : {}),
 			server: parseServerTiming(data.server ?? ''),
 			fromWorker: true
 		});

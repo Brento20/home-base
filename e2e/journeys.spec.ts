@@ -229,7 +229,22 @@ test('Money: reports draw their charts', async ({ page }) => {
 	await page.locator('.group-card').first().click();
 	await page.waitForURL(/\/money\/[\w-]+$/);
 	await open(page, `${new URL(page.url()).pathname.replace(/\/$/, '')}/reports`);
-	// The summary's six periods, the categories, and the day-by-day chart.
+	// The ring at a glance (a slice focuses that category, tapping it again clears), then the
+	// summary's six periods, the categories, and the day-by-day chart.
+	const ring = page.getByRole('img', { name: 'Share of spending by category' });
+	await expect(ring).toBeVisible();
+	await expect(page.locator('.ring .middle')).toContainText('Spent');
+	// Tap just clockwise of twelve o'clock, on the biggest slice (the ring's radius is 78 of 200).
+	const tapBiggest = async () => {
+		const box = (await ring.boundingBox())!;
+		await page.mouse.click(box.x + box.width / 2 + 6, box.y + (box.height * 22) / 200);
+	};
+	await page.waitForTimeout(1200);
+	await tapBiggest();
+	await page.waitForURL(/category=/);
+	await expect(page.locator('.ring .middle')).toContainText('of spending');
+	await tapBiggest();
+	await page.waitForURL((url) => !url.searchParams.has('category'));
 	await expect(page.locator('.period-bars .bars li')).toHaveCount(6);
 	await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
 	await expect(page.locator('.category-list .grouped-row').first()).toBeVisible();
@@ -1134,7 +1149,8 @@ test('Money: my own spending, a kept receipt, work for tax time, and reports by 
 	const groceryTotal = (await groceries.locator('.amount').textContent())!.trim();
 	await groceries.click();
 	await expect(page.locator('.focus')).toContainText('Groceries');
-	await expect(page.locator('.total')).toHaveText(groceryTotal);
+	await expect(page.locator('.ring .middle')).toContainText('Groceries');
+	await expect(page.locator('.category-list .selected .amount')).toHaveText(groceryTotal);
 	await page.locator('.focus').getByRole('link', { name: 'Show all categories' }).click();
 	await expect(page.locator('.focus')).toHaveCount(0);
 
@@ -1182,8 +1198,107 @@ test('A stalled request is sent again rather than left hanging', async ({ page, 
 			)
 		)
 		.toBe(true);
+	// Not shown in Preferences itself, only behind the quiet link at the foot.
 	await open(page, '/profile/preferences');
 	await expect(page.getByRole('heading', { name: 'Connection' })).toHaveCount(0);
-	await open(page, '/profile/preferences/connection');
+	await page.getByRole('link', { name: 'Connection log' }).click();
+	await page.waitForURL(/\/profile\/preferences\/connection$/);
 	await expect(page.getByText(/a second try got through/)).toBeVisible();
+});
+
+test('Saved data: a page seen a moment ago opens without asking the server, until something changes', async ({
+	page,
+	context
+}) => {
+	const errors = watchErrors(page);
+	const group = '/money/sample-group-place';
+	await open(page, group);
+	await page.reload();
+	await page.waitForLoadState('networkidle');
+	await expect
+		.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+		.toBe(true);
+
+	// What reaches the server: the service worker's own fetches (the page's go to it first).
+	const asked: string[] = [];
+	await context.route(/__data\.json/, async (route) => {
+		asked.push(new URL(route.request().url()).pathname);
+		await route.continue();
+	});
+	const reportsAsked = () => asked.filter((path) => path.endsWith('/reports/__data.json')).length;
+	const toReports = async () => {
+		await page.getByRole('link', { name: 'Reports' }).first().click();
+		await expect(page.getByRole('img', { name: 'Share of spending by category' })).toBeVisible();
+	};
+	const toGroup = async () => {
+		await page.locator('header').getByRole('link', { name: 'Our Place' }).click();
+		await page.waitForURL((url) => url.pathname === group);
+	};
+
+	// First time: from the server.
+	await toReports();
+	expect(reportsAsked()).toBe(1);
+	// Back and in again a moment later: the saved copy, nothing sent.
+	await toGroup();
+	await toReports();
+	expect(reportsAsked()).toBe(1);
+
+	// Anything that changes data forgets the saved copies: the next visit asks again.
+	await page.evaluate(() => fetch('/notifications/seen', { method: 'POST' }));
+	await toGroup();
+	await toReports();
+	expect(reportsAsked()).toBe(2);
+
+	// Pull to refresh does the same (it asks the service worker to forget, then reloads).
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) => {
+				const channel = new MessageChannel();
+				channel.port1.onmessage = () => resolve();
+				navigator.serviceWorker.controller!.postMessage({ type: 'forget-data' }, [channel.port2]);
+			})
+	);
+	await toGroup();
+	await toReports();
+	expect(reportsAsked()).toBe(3);
+
+	// A stale copy (older than a couple of minutes) shows at once and is fetched again behind it;
+	// the fresh copy differs (the group's name, here), so the page takes it.
+	await page.evaluate(async () => {
+		const cache = await caches.open('data');
+		for (const request of await cache.keys()) {
+			if (!request.url.includes('/reports/__data.json')) continue;
+			const saved = (await cache.match(request))!;
+			const headers = new Headers(saved.headers);
+			headers.set('x-hb-saved-at', String(Date.now() - 10 * 60_000));
+			const body = (await saved.text()).replaceAll('Our Place', 'Old Place');
+			await cache.put(request, new Response(body, { headers }));
+		}
+	});
+	await toGroup();
+	await page.getByRole('link', { name: 'Reports' }).first().click();
+	await expect.poll(reportsAsked).toBe(4);
+	await expect(page.locator('header').getByRole('link', { name: 'Our Place' })).toBeVisible();
+	expect(reportsAsked()).toBe(4);
+
+	// Tabs the same: back to one seen a moment ago, and nothing goes to the server.
+	const screensAsked: string[] = [];
+	await context.route(/\/screen\//, async (route) => {
+		screensAsked.push(new URL(route.request().url()).pathname);
+		await route.continue();
+	});
+	const tabs = page.getByRole('navigation', { name: 'Main' });
+	const listsAsked = () => screensAsked.filter((path) => path === '/screen/lists').length;
+	// Saved data was forgotten above, so the first visit asks.
+	await tabs.getByRole('link', { name: 'Lists' }).click();
+	await page.waitForURL(/\/lists$/);
+	await expect.poll(listsAsked).toBe(1);
+	await tabs.getByRole('link', { name: 'Money' }).click();
+	await page.waitForURL(/\/money$/);
+	await tabs.getByRole('link', { name: 'Lists' }).click();
+	await page.waitForURL(/\/lists$/);
+	await page.waitForTimeout(1000);
+	expect(listsAsked()).toBe(1);
+
+	expect(errors).toEqual([]);
 });

@@ -26,7 +26,9 @@ import { remember } from './kept.svelte.js';
  *   - Opening the app or a refresh, on the server: everything, so the first thing you see is the
  *     real screen. SvelteKit puts the answer in the page, so the phone doesn't fetch it again.
  *
- * Copies live in memory, for this session only.
+ * Copies live in memory, for this session only. Underneath, the service worker keeps each
+ * screen too and answers /screen/… itself while its copy is fresh (src/lib/saved-data.ts), so
+ * going back to a tab a moment later sends nothing at all.
  */
 
 /** How long a first visit waits for its data before showing placeholders. */

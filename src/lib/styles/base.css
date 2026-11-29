@@ -93,13 +93,27 @@ a {
 }
 
 /* A bold section heading, with an optional tinted link on the right, as in Health's Summary. */
+/*
+ * A heading sits a steady gap above the card or list it names, on every page. Pages that need a
+ * different gap set their own (a scoped rule wins over these).
+ */
+.section-label {
+	margin-bottom: 10px;
+}
+
 .section-heading-row {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
+	margin-bottom: 12px;
+}
+
+.section-heading-row .section-heading {
+	margin-bottom: 0;
 }
 
 .section-heading {
+	margin-bottom: 12px;
 	font-size: var(--text-headline);
 	font-weight: var(--weight-display-m);
 	letter-spacing: var(--tracking-display-m);

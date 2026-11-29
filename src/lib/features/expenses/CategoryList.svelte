@@ -56,7 +56,7 @@
 					class="grouped-row"
 					class:selected={isSelected}
 					href={hrefFor(isSelected ? null : category.key)}
-					data-sveltekit-noscroll
+					data-sveltekit-reset="false"
 					aria-current={isSelected ? 'true' : undefined}
 				>
 					<span class="swatch" style:background={category.colour} aria-hidden="true"></span>

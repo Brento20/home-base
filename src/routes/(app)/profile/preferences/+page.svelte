@@ -2,7 +2,8 @@
 	/**
 	 * Preferences: how home base looks and behaves for you, and only you (your housemates keep
 	 * their own). Notifications on this phone, appearance (light or dark, the background through
-	 * the day), then calmer screens and Today (display preferences). Everything saves as you tap.
+	 * the day), then calmer screens and Today (display preferences). Everything saves as you tap. A quiet
+	 * link at the foot opens the connection log.
 	 */
 	import AppearanceSettings from '#lib/features/account/AppearanceSettings.svelte';
 	import DisplaySettings from '#lib/features/account/DisplaySettings.svelte';
@@ -32,9 +33,25 @@
 
 <DisplaySettings saved={data.display} />
 
+<!-- Tucked away at the foot: the record of slow requests, for when something feels sluggish. -->
+<p class="footnote">
+	<a href="/profile/preferences/connection">Connection log</a>
+</p>
+
 <style>
 	.explain {
 		margin: 0 0 var(--space-l);
 		color: var(--colour-text-muted);
+	}
+
+	.footnote {
+		margin: var(--space-xl) 0 0;
+		text-align: center;
+		font-size: var(--text-caption);
+	}
+
+	.footnote a {
+		color: var(--colour-text-faint);
+		text-decoration: none;
 	}
 </style>

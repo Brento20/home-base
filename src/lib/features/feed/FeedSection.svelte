@@ -1,10 +1,20 @@
+<script lang="ts" module>
+	import type { FeedPost as Post } from '#lib/types.js';
+
+	// Older posts already fetched, kept for this session so coming back to Today shows them at
+	// once (and the scroll position lands where it was) instead of fetching them all again.
+	const kept: { older: Post[]; hasMore: boolean | null } = { older: [], hasMore: null };
+</script>
+
 <script lang="ts">
 	import { arrive, glide, leave } from '#lib/ui/motion.js';
 	/**
 	 * The home feed on Today. The page brings only the newest few posts (and the 20-second refresh
 	 * keeps just those fresh); scrolling near the end fetches older ones from /feed/older, a few at
 	 * a time, and adds them below. Older posts already shown are fetched again in one go whenever
-	 * the page's data changes (a reaction, a reply, the refresh), so they never go stale.
+	 * the page's data changes (a reaction, a reply, the refresh), so they never go stale. They're
+	 * kept for the session, so coming back to Today shows them at once; the service worker keeps
+	 * /feed/older answers too (src/lib/saved-data.ts), so a repeat costs nothing while fresh.
 	 * Postcards from friends come mixed in by time (listFeed) and show as PostcardCard.
 	 */
 	import { untrack } from 'svelte';
@@ -33,8 +43,12 @@
 	const emptyLine = pick(EMPTY.feed);
 
 	let end = $state<HTMLElement>();
-	let older = $state<FeedPost[]>([]);
-	let olderHasMore = $state<boolean | null>(null);
+	let older = $state<FeedPost[]>(kept.older);
+	let olderHasMore = $state<boolean | null>(kept.hasMore);
+	$effect(() => {
+		kept.older = older;
+		kept.hasMore = olderHasMore;
+	});
 	let loading = $state(false);
 	let failed = $state(false);
 

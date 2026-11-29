@@ -39,7 +39,7 @@
 		class="step"
 		href="/money/work?fy={data.year - 1}"
 		aria-label="Financial year {financialYearLabel(data.year - 1)}"
-		data-sveltekit-noscroll><Icon name="back" size={20} /></a
+		data-sveltekit-reset="false"><Icon name="back" size={20} /></a
 	>
 	<h2>{label}</h2>
 	{#if data.year < data.thisYear}
@@ -47,7 +47,7 @@
 			class="step"
 			href="/money/work?fy={data.year + 1}"
 			aria-label="Financial year {financialYearLabel(data.year + 1)}"
-			data-sveltekit-noscroll><Icon name="chevron" size={20} /></a
+			data-sveltekit-reset="false"><Icon name="chevron" size={20} /></a
 		>
 	{:else}
 		<span class="step" aria-hidden="true"></span>

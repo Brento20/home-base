@@ -286,6 +286,11 @@
 		margin-bottom: var(--space-xl);
 	}
 
+	/* Lined up with the Appearance and Display labels below it. */
+	.section-label {
+		margin-left: 4px;
+	}
+
 	.quiet {
 		margin-top: var(--space-m);
 	}

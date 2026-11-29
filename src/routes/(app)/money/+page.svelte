@@ -102,10 +102,6 @@
 		margin-top: var(--space-xl);
 	}
 
-	.yours .section-heading {
-		margin-bottom: 4px;
-	}
-
 	.work-row {
 		display: flex;
 		align-items: center;

@@ -6,6 +6,7 @@
 	import { drift } from '#lib/ui/backdrop-drift.js';
 	import { startLiveRefresh } from '#lib/ui/live-refresh.js';
 	import { startConnectionLog } from '#lib/ui/connection-log.js';
+	import { startSavedData } from '#lib/ui/saved-data.js';
 	import { setHomeSettings } from '#lib/home.js';
 	import { applyDisplay, displayPrefs } from '#lib/display.svelte.js';
 	import SnowGlobe from '#lib/ui/SnowGlobe.svelte';
@@ -46,6 +47,8 @@
 	);
 	// Notes slow requests on this phone, for Preferences › Connection (connection-log.ts).
 	onMount(startConnectionLog);
+	// Fresh copies the service worker fetched behind saved ones (src/lib/saved-data.ts).
+	onMount(startSavedData);
 </script>
 
 <!--

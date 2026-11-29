@@ -71,14 +71,14 @@
 			class:on={!mine}
 			aria-current={!mine ? 'true' : undefined}
 			data-sveltekit-replacestate
-			data-sveltekit-noscroll>Everyone</a
+			data-sveltekit-reset="false">Everyone</a
 		>
 		<a
 			href="?who=mine"
 			class:on={mine}
 			aria-current={mine ? 'true' : undefined}
 			data-sveltekit-replacestate
-			data-sveltekit-noscroll>Mine</a
+			data-sveltekit-reset="false">Mine</a
 		>
 	</div>
 </div>

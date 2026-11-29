@@ -11,6 +11,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto, preloadData } from '$app/navigation';
+	import { forgetSavedData } from './saved-data.js';
 	import { refresh as reload } from './save.svelte.js';
 	import { page } from '$app/state';
 	import Icon from './Icon.svelte';
@@ -156,7 +157,11 @@
 					// Long enough to see it happen, however quick the network is. "Done" only once the
 					// fresh data is on screen (streamed parts too); offline, the bead still goes away.
 					try {
-						await Promise.all([reload('all'), new Promise((done) => setTimeout(done, 700))]);
+						// Everything fresh from the server, not the phone's saved copies.
+						await Promise.all([
+							forgetSavedData().then(() => reload('all')),
+							new Promise((done) => setTimeout(done, 700))
+						]);
 						refresh = 'done';
 						await new Promise((done) => setTimeout(done, 450));
 					} catch {

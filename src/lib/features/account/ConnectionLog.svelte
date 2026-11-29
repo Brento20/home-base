@@ -15,6 +15,11 @@
 
 	/** What the time was mostly spent on, in a few words. */
 	function where(entry: SlowRequest) {
+		const reason = explain(entry);
+		return entry.background ? `in the background (a saved copy showed) · ${reason}` : reason;
+	}
+
+	function explain(entry: SlowRequest) {
 		const server = entry.server?.totalMs;
 		if (server !== null && server !== undefined) {
 			const connection = Math.max(0, entry.totalMs - server);

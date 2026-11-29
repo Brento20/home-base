@@ -3,6 +3,7 @@
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import { page } from '$app/state';
 	import CategoryList from '#lib/features/expenses/CategoryList.svelte';
+	import CategoryRing from '#lib/features/expenses/CategoryRing.svelte';
 	import PaceChart from '#lib/features/expenses/PaceChart.svelte';
 	import SegmentedNav from '#lib/ui/SegmentedNav.svelte';
 	import CompareBars from '#lib/features/expenses/CompareBars.svelte';
@@ -199,8 +200,9 @@
 	{@const { report } = data}
 	<!--
 		The summary, as Health and Screen Time do it: which period and its dates, with arrows to
-		step back and forward; the total, big; how many and a day's average; how it compares, in
-		words; then the last six periods as bars with the average marked.
+		step back and forward; the ring at a glance (Wallet's, with the total in the middle); how
+		many and a day's average; how it compares, in words; then the last six periods as bars
+		with the average marked.
 	-->
 	<GlassCard>
 		<div class="summary-head">
@@ -216,7 +218,7 @@
 						class="step"
 						href={periodHref(before)}
 						aria-label="Previous {data.period}"
-						data-sveltekit-noscroll><Icon name="back" size={18} /></a
+						data-sveltekit-reset="false"><Icon name="back" size={18} /></a
 					>
 					{#if data.isCurrent}
 						<span class="step off" aria-hidden="true"><Icon name="chevron" size={18} /></span>
@@ -227,7 +229,7 @@
 								? hrefWith({ at: null, from: null, to: null })
 								: periodHref(after)}
 							aria-label="Next {data.period}"
-							data-sveltekit-noscroll><Icon name="chevron" size={18} /></a
+							data-sveltekit-reset="false"><Icon name="chevron" size={18} /></a
 						>
 					{/if}
 				</div>
@@ -240,12 +242,20 @@
 			<p class="focus">
 				<span class="focus-dot" style:background={categoryColour(data.category)}></span>
 				{categoryLabel(data.category)}
-				<a href={categoryHref(null)} data-sveltekit-noscroll aria-label="Show all categories"
+				<a href={categoryHref(null)} data-sveltekit-reset="false" aria-label="Show all categories"
 					><Icon name="close" size={14} /></a
 				>
 			</p>
 		{/if}
-		<p class="total">{formatMoney(data.summary.totalCents)}</p>
+		<!-- At a glance: the split by category, the total (or the picked one's) in the middle. -->
+		<div class="glance">
+			<CategoryRing
+				categories={report.categories}
+				totalCents={report.totalCents}
+				selected={data.category}
+				hrefFor={categoryHref}
+			/>
+		</div>
 		<p class="total-sub">
 			{#if data.summary.count === 0}
 				{data.isCurrent ? 'Nothing spent yet' : 'Nothing spent'}
@@ -264,7 +274,7 @@
 		{#if hidden.size}
 			<p class="without">
 				Without {hiddenWords} ·
-				<a href={hrefWith({ hide: '', hiding: null, show: null })} data-sveltekit-noscroll
+				<a href={hrefWith({ hide: '', hiding: null, show: null })} data-sveltekit-reset="false"
 					>Show all</a
 				>
 			</p>
@@ -721,17 +731,18 @@
 		color: var(--colour-text-muted);
 	}
 
-	.focus + .total {
-		margin-top: 8px;
+	.glance {
+		margin: var(--space-m) auto var(--space-s);
+		max-width: 240px;
 	}
 
-	.total {
-		margin-top: var(--space-m);
-		font-family: var(--font-display);
-		font-size: var(--text-event-title);
-		font-weight: var(--weight-display-xl);
-		letter-spacing: var(--tracking-display-xl);
-		font-variant-numeric: tabular-nums;
+	.total-sub {
+		text-align: center;
+	}
+
+	.change,
+	.without {
+		text-align: center;
 	}
 
 	.total-sub,

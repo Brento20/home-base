@@ -51,7 +51,7 @@
 				<li class:current={isCurrent}>
 					<a
 						href={hrefFor(entry.range)}
-						data-sveltekit-noscroll
+						data-sveltekit-reset="false"
 						aria-current={isCurrent ? 'true' : undefined}
 						aria-label="{unit} of {entry.label}: {formatMoney(entry.cents)}"
 					>
