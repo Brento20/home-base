@@ -122,8 +122,12 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies }) => 
 	const report = buildReport(expenses, range);
 	const previous = buildReport(all, before);
 	const picked = category ? expenses.filter((e) => e.category === category).sort(byNewest) : null;
-	// Charts over time follow the picked category, so you can see how one kind of spending moves.
+	// A picked category is what the page is about: the summary, the bars, the charts and who paid
+	// all follow it. Only the categories list keeps showing every category, with it picked out.
 	const focus = category ? all.filter((e) => e.category === category) : all;
+	const focusNow = picked ?? expenses;
+	const summary = category ? buildReport(focusNow, range) : report;
+	const summaryBefore = category ? buildReport(focus, before) : previous;
 	const isCurrent = range.from <= today && today <= range.to;
 	// While a period is still going, each category is measured against the same point in the
 	// one before (day 3 of this week against days 1–3 of last), not all of it.
@@ -146,7 +150,9 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies }) => 
 				? `this time in ${previousName(period, range, today)}`
 				: `this time ${period ? previousName(period, range, today) : 'before'}`,
 		report,
-		previous: { range: before, totalCents: previous.totalCents },
+		// The summary's figures: the picked category's when there is one.
+		summary: { totalCents: summary.totalCents, count: summary.count },
+		previous: { range: before, totalCents: summaryBefore.totalCents },
 		// How each category moved against the period before, for the bars.
 		changes: Object.fromEntries(
 			compareReports(soFar, report).categories.map((change) => [change.key, change.changeCents])
@@ -154,7 +160,7 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies }) => 
 		history: period ? periodHistory(focus, period, range) : [],
 		trend: picked ? buildReport(picked, range).series : report.series,
 		pace: { now: paceOf(focus, range, today), before: paceOf(focus, before) },
-		paidBy: paidByTotals(expenses, range),
+		paidBy: paidByTotals(focusNow, range),
 		biggest: biggestExpenses(expenses, range),
 		drill: picked,
 		isCurrent,

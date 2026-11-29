@@ -2,9 +2,10 @@
  * A record, kept on this phone only, of requests to home base that took more than SLOW_MS, with
  * where the time went. The server answers in well under a second, so a slow one is the phone's
  * connection: this says whether it was the wait for the first byte (the request stalled on its
- * way or back), the service worker starting, or the download. Preferences › Connection shows it,
- * with a button to copy it. Also notes each time the service worker had to send a request twice
- * (`hedgedFetch` in src/service-worker) and which copy answered.
+ * way or back), the service worker starting, or the download. /profile/preferences/connection
+ * (linked from nowhere) shows it,
+ * with a button to copy it. The service worker also reports each slow request it fetched, with
+ * the server's own timing and, if it had to send it twice (`hedgedFetch`), which copy answered.
  */
 
 const KEY = 'hb-slow-requests';
@@ -26,6 +27,34 @@ export interface SlowRequest {
 	sinceShownMs: number | null;
 	/** Set when the service worker sent a second copy: which one answered. */
 	retried?: 'first' | 'second';
+	/**
+	 * The server's own account (its Server-Timing header), from the service worker: its total,
+	 * the sign-in check, and the database. A small server total on a slow request means the time
+	 * was the connection.
+	 */
+	server?: {
+		totalMs: number | null;
+		authMs: number | null;
+		dbMs: number | null;
+		calls: number | null;
+	};
+	/** Seen by the service worker (its own fetch), rather than by the page. */
+	fromWorker?: boolean;
+}
+
+/** Reads "auth;dur=1.2, db;desc=\"3 calls\";dur=40.5, total;dur=52.0". */
+export function parseServerTiming(header: string): NonNullable<SlowRequest['server']> {
+	const dur = (name: string) => {
+		const match = header.match(new RegExp(`(?:^|,\\s*)${name}(?:;[^,]*?)?;dur=([\\d.]+)`));
+		return match ? Math.round(Number(match[1])) : null;
+	};
+	const calls = header.match(/db;desc="(\d+) calls?"/);
+	return {
+		totalMs: dur('total'),
+		authMs: dur('auth'),
+		dbMs: dur('db'),
+		calls: calls ? Number(calls[1]) : null
+	};
 }
 
 let shownAt = Date.now();
@@ -98,10 +127,11 @@ export function startConnectionLog(): () => void {
 		const data = event.data as {
 			type?: string;
 			path?: string;
-			which?: 'first' | 'second';
+			which?: 'first' | 'second' | null;
 			ms?: number;
+			server?: string;
 		};
-		if (data?.type !== 'hedged' || !data.path) return;
+		if (data?.type !== 'slow-request' || !data.path) return;
 		keep({
 			at: new Date().toLocaleTimeString('en-AU'),
 			path: tidy(data.path),
@@ -111,7 +141,9 @@ export function startConnectionLog(): () => void {
 			downloadMs: null,
 			protocol: '',
 			sinceShownMs: Date.now() - shownAt,
-			retried: data.which
+			...(data.which ? { retried: data.which } : {}),
+			server: parseServerTiming(data.server ?? ''),
+			fromWorker: true
 		});
 	};
 	navigator.serviceWorker?.addEventListener('message', onMessage);

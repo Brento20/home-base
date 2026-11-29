@@ -2,8 +2,7 @@
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import { page } from '$app/state';
-	import CategoryBars from '#lib/features/expenses/CategoryBars.svelte';
-	import CategoryRing from '#lib/features/expenses/CategoryRing.svelte';
+	import CategoryList from '#lib/features/expenses/CategoryList.svelte';
 	import PaceChart from '#lib/features/expenses/PaceChart.svelte';
 	import SegmentedNav from '#lib/ui/SegmentedNav.svelte';
 	import CompareBars from '#lib/features/expenses/CompareBars.svelte';
@@ -45,7 +44,6 @@
 	}
 
 	const categoryHref = (key: string | null) => hrefWith({ category: key });
-	const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 	/** A week, fortnight or month: by a day in it, with the category and dates cleared. */
 	const periodHref = (range: DateRange) =>
@@ -53,6 +51,8 @@
 
 	// Categories left out of every figure ("without rent"), and the picker for them.
 	let picking = $state(false);
+	// Any dates you like.
+	let choosing = $state(false);
 	const hidden = $derived(new Set(data.hidden));
 	const hiddenWords = $derived(
 		CATEGORIES.filter((c) => hidden.has(c.key))
@@ -77,20 +77,20 @@
 	// measured against the same point last month, not all of it, so day 5 isn't "down 80%".
 	const headline = $derived.by(() => {
 		if (data.mode !== 'overview') return null;
-		const { report, previous, pace } = data;
+		const { report, summary, previous, pace } = data;
 		const soFar = data.isCurrent && pace.now.length > 0;
 		const days = soFar ? pace.now.length : daysBetween(report.range.from, report.range.to) + 1;
 		const against = soFar
 			? (pace.before[Math.min(pace.now.length, pace.before.length) - 1] ?? 0)
 			: previous.totalCents;
-		const change = report.totalCents - against;
+		const change = summary.totalCents - against;
 		const ratio = against > 0 ? change / against : null;
 		const when = soFar ? data.soFarName : data.beforeName;
 		return {
-			daily: Math.round(report.totalCents / Math.max(days, 1)),
+			daily: Math.round(summary.totalCents / Math.max(days, 1)),
 			change,
 			words:
-				against === 0 && report.totalCents === 0
+				against === 0 && summary.totalCents === 0
 					? null
 					: against === 0
 						? `Nothing spent by ${when}`
@@ -114,6 +114,18 @@
 			><Icon name="back" size={18} /> {data.group.name}</a
 		>
 	{/snippet}
+	{#snippet trailing()}
+		<button
+			type="button"
+			class="button-quiet filter-button"
+			class:on={hidden.size > 0}
+			onclick={() => (picking = true)}
+			aria-label={hidden.size ? `Filter: ${hidden.size} left out` : 'Filter categories'}
+		>
+			<Icon name="filter" size={18} />
+			{hidden.size ? `${hidden.size} hidden` : 'Filter'}
+		</button>
+	{/snippet}
 </PageHeader>
 
 <div class="modes">
@@ -126,32 +138,14 @@
 	/>
 </div>
 
-<div class="filters">
-	<button
-		type="button"
-		class="filter-chip"
-		class:on={hidden.size > 0}
-		onclick={() => (picking = true)}
-	>
-		<Icon name="filter" size={16} />
-		{hidden.size ? `Without ${hiddenWords}` : 'All categories'}
-	</button>
-	{#if hidden.size}
-		<a
-			class="button-quiet"
-			href={hrefWith({ hide: '', hiding: null, show: null })}
-			data-sveltekit-noscroll>Show all</a
-		>
-	{/if}
-</div>
-
+<!-- Leaving categories out of every figure ("without rent"): opened from Filter, top right. -->
 <Sheet open={picking} title="Categories" onclose={() => (picking = false)}>
 	<form method="GET" action={base} class="picker" onsubmit={() => (picking = false)}>
 		{#each carried as [key, value] (key + value)}
 			<input type="hidden" name={key} {value} />
 		{/each}
 		<input type="hidden" name="hiding" value="1" />
-		<p class="picker-note">Turn off anything you want left out, like rent.</p>
+		<p class="picker-note">Turn off anything you want left out of the figures, like rent.</p>
 		<ul class="grouped">
 			{#each CATEGORIES as category (category.key)}
 				<li>
@@ -180,16 +174,20 @@
 	{#if expenses.length === 0}
 		<p class="quiet">Nothing in this category.</p>
 	{:else}
-		<ul class="drill">
+		<ul class="grouped">
 			{#each expenses as expense (expense.id)}
 				<li>
-					<a href="/money/{data.group.id}/expenses/{expense.id}">
-						<span class="drill-date">{shortDate(expense.spentOn)}</span>
-						<span class="drill-text">
-							<span>{expense.description}</span>
-							<span class="drill-meta">{nameOf(data.people, expense.paidBy, data.me.id)} paid</span>
-						</span>
-						<span class="drill-amount">{formatMoney(expense.amountCents)}</span>
+					<a class="grouped-row" href="/money/{data.group.id}/expenses/{expense.id}">
+						<span class="grouped-label"
+							>{expense.description}<span class="grouped-sub"
+								>{shortDate(expense.spentOn)}{data.group.personal
+									? ''
+									: ` · ${nameOf(data.people, expense.paidBy, data.me.id)} paid`}</span
+							></span
+						>
+						<span class="amount">{formatMoney(expense.amountCents)}</span>
+						<span class="grouped-chevron" aria-hidden="true"><Icon name="chevron" size={16} /></span
+						>
 					</a>
 				</li>
 			{/each}
@@ -199,134 +197,120 @@
 
 {#if data.mode === 'overview'}
 	{@const { report } = data}
-	<div class="period">
-		{#if data.period}
-			{@const before = shiftPeriod(data.period, report.range, -1)}
-			{@const after = shiftPeriod(data.period, report.range, 1)}
-			<a
-				class="step"
-				href={periodHref(before)}
-				aria-label="Previous {data.period}"
-				data-sveltekit-noscroll><Icon name="back" size={20} /></a
-			>
-			<span class="period-title">
-				<h2>{data.title}</h2>
-				{#if data.title !== data.dates}<span class="period-dates">{data.dates}</span>{/if}
-			</span>
-			{#if data.isCurrent}
-				<span class="step" aria-hidden="true"></span>
-			{:else}
-				<a
-					class="step"
-					href={after.from > data.today
-						? hrefWith({ at: null, from: null, to: null })
-						: periodHref(after)}
-					aria-label="Next {data.period}"
-					data-sveltekit-noscroll><Icon name="chevron" size={20} /></a
-				>
-			{/if}
-		{:else}
-			<span class="period-title"><h2>{data.title}</h2></span>
-			<a class="button-quiet" href={hrefWith({ from: null, to: null, at: null })}>Back to now</a>
-		{/if}
-	</div>
-
-	<details class="custom" open={!data.period}>
-		<summary>Pick dates&nbsp;·&nbsp;<a href="{base}?mode=compare">compare two ranges</a></summary>
-		<form method="GET" action={base} class="range-form">
-			<label class="field">
-				<span class="field-label">From</span>
-				<input class="field-input" type="date" name="from" value={report.range.from} required />
-			</label>
-			<label class="field">
-				<span class="field-label">To</span>
-				<input class="field-input" type="date" name="to" value={report.range.to} required />
-			</label>
-			<button class="button-secondary">Show</button>
-		</form>
-	</details>
-
+	<!--
+		The summary, as Health and Screen Time do it: which period and its dates, with arrows to
+		step back and forward; the total, big; how many and a day's average; how it compares, in
+		words; then the last six periods as bars with the average marked.
+	-->
 	<GlassCard>
-		<p class="total">{formatMoney(report.totalCents)}</p>
-		<p class="total-label">
-			{data.category ? `on ${categoryLabel(data.category).toLowerCase()} · ` : ''}spent across {count(
-				report.count
-			)}
-		</p>
-		{#if headline}
-			<div class="facts">
-				{#if headline.words}
-					<p class="fact">
-						<span
-							class="change"
-							class:up={headline.change > 0}
-							class:down={headline.change < 0}
-							aria-hidden="true">{headline.change > 0 ? '↑' : headline.change < 0 ? '↓' : '='}</span
+		<div class="summary-head">
+			<div class="summary-when">
+				<h2 class="period-name">{data.title}</h2>
+				{#if data.title !== data.dates}<p class="period-dates">{data.dates}</p>{/if}
+			</div>
+			{#if data.period}
+				{@const before = shiftPeriod(data.period, report.range, -1)}
+				{@const after = shiftPeriod(data.period, report.range, 1)}
+				<div class="steppers">
+					<a
+						class="step"
+						href={periodHref(before)}
+						aria-label="Previous {data.period}"
+						data-sveltekit-noscroll><Icon name="back" size={18} /></a
+					>
+					{#if data.isCurrent}
+						<span class="step off" aria-hidden="true"><Icon name="chevron" size={18} /></span>
+					{:else}
+						<a
+							class="step"
+							href={after.from > data.today
+								? hrefWith({ at: null, from: null, to: null })
+								: periodHref(after)}
+							aria-label="Next {data.period}"
+							data-sveltekit-noscroll><Icon name="chevron" size={18} /></a
 						>
-						{headline.words}
-					</p>
-				{/if}
-				<p class="fact">
-					<span class="fact-figure">{formatMoney(headline.daily)}</span> a day on average
-				</p>
+					{/if}
+				</div>
+			{:else}
+				<a class="button-quiet" href={hrefWith({ from: null, to: null, at: null })}>Back to now</a>
+			{/if}
+		</div>
+
+		{#if data.category}
+			<p class="focus">
+				<span class="focus-dot" style:background={categoryColour(data.category)}></span>
+				{categoryLabel(data.category)}
+				<a href={categoryHref(null)} data-sveltekit-noscroll aria-label="Show all categories"
+					><Icon name="close" size={14} /></a
+				>
+			</p>
+		{/if}
+		<p class="total">{formatMoney(data.summary.totalCents)}</p>
+		<p class="total-sub">
+			{#if data.summary.count === 0}
+				{data.isCurrent ? 'Nothing spent yet' : 'Nothing spent'}
+			{:else}
+				{count(data.summary.count)}{headline ? ` · ${formatMoney(headline.daily)} a day` : ''}
+			{/if}
+		</p>
+		{#if headline?.words}
+			<p class="change">
+				<span class="change-mark" aria-hidden="true"
+					>{headline.change > 0 ? '▲' : headline.change < 0 ? '▼' : '='}</span
+				>
+				{headline.words}
+			</p>
+		{/if}
+		{#if hidden.size}
+			<p class="without">
+				Without {hiddenWords} ·
+				<a href={hrefWith({ hide: '', hiding: null, show: null })} data-sveltekit-noscroll
+					>Show all</a
+				>
+			</p>
+		{/if}
+
+		{#if data.period && data.history.length}
+			<div class="history">
+				<PeriodBars
+					history={data.history}
+					current={report.range}
+					hrefFor={periodHref}
+					unit={data.period}
+					colour={data.category ? categoryColour(data.category) : 'var(--chart-1)'}
+				/>
 			</div>
 		{/if}
 	</GlassCard>
 
-	{#if data.period && data.history.length}
-		<section aria-labelledby="history-heading">
-			<h2 id="history-heading" class="section-label caption-label">
-				{data.category
-					? `${categoryLabel(data.category)}, ${data.period} by ${data.period}`
-					: capitalise(`${data.period} by ${data.period}`)}
-			</h2>
-			<PeriodBars
-				history={data.history}
-				current={report.range}
-				hrefFor={periodHref}
-				unit={data.period}
-				colour={data.category ? categoryColour(data.category) : 'var(--chart-1)'}
-			/>
-		</section>
-	{/if}
-
-	{#if report.count === 0}
-		<p class="quiet spaced">No expenses in {describeRange(report.range)}.</p>
-	{:else}
+	{#if report.count > 0}
 		<section aria-labelledby="where-heading">
-			<h2 id="where-heading" class="section-label caption-label">Where it went</h2>
-			<CategoryRing
+			<h2 id="where-heading" class="section-label caption-label">Categories</h2>
+			<CategoryList
 				categories={report.categories}
-				totalCents={report.totalCents}
-				selected={data.category}
-				hrefFor={categoryHref}
-			/>
-			<CategoryBars
-				categories={report.categories}
-				selected={data.category}
-				hrefFor={categoryHref}
 				changes={data.changes}
 				against={data.isCurrent ? data.soFarName : data.beforeName}
+				selected={data.category}
+				hrefFor={categoryHref}
 			/>
 		</section>
 
 		{#if data.category && data.drill}
 			<section aria-labelledby="drill-heading">
-				<div class="drill-head">
-					<h2 id="drill-heading" class="section-label caption-label">
-						{categoryLabel(data.category)} · {count(data.drill.length)}
-					</h2>
-					<a class="button-quiet" href={categoryHref(null)} data-sveltekit-reset="false"
-						>All categories</a
-					>
-				</div>
+				<h2 id="drill-heading" class="section-label caption-label">
+					{categoryLabel(data.category)} · {count(data.drill.length)}
+				</h2>
 				{@render drillList(data.drill)}
 			</section>
 		{/if}
 
 		<section aria-labelledby="trend-heading">
 			<h2 id="trend-heading" class="section-label caption-label">
-				{data.category ? `${categoryLabel(data.category)} over time` : 'Over time'}
+				{report.bucket === 'day'
+					? 'Each day'
+					: report.bucket === 'week'
+						? 'Each week'
+						: 'Each month'}
 			</h2>
 			<TrendChart
 				series={data.trend}
@@ -334,17 +318,6 @@
 				colour={data.category ? categoryColour(data.category) : 'var(--chart-1)'}
 				title={data.category ? categoryLabel(data.category) : 'Spending'}
 				today={data.today}
-			/>
-		</section>
-
-		<section aria-labelledby="pace-heading">
-			<h2 id="pace-heading" class="section-label caption-label">Pace</h2>
-			<PaceChart
-				now={data.pace.now}
-				before={data.pace.before}
-				nowLabel={data.title}
-				beforeLabel={capitalise(data.beforeName)}
-				colour={data.category ? categoryColour(data.category) : 'var(--chart-1)'}
 			/>
 		</section>
 
@@ -362,13 +335,16 @@
 						></span>
 					{/each}
 				</div>
-				<ul class="split-key">
+				<ul class="grouped">
 					{#each data.paidBy as row (row.personId)}
-						<li>
+						<li class="grouped-row">
 							<span class="split-dot" style:background={personColour(row.personId)}></span>
-							<span class="split-name">{nameOf(data.people, row.personId, data.me.id)}</span>
-							<span class="split-share">{Math.round((row.cents / paidTotal) * 100)}%</span>
-							<span class="drill-amount">{formatMoney(row.cents)}</span>
+							<span class="grouped-label"
+								>{nameOf(data.people, row.personId, data.me.id)}<span class="grouped-sub"
+									>{Math.round((row.cents / paidTotal) * 100)}% of the total</span
+								></span
+							>
+							<span class="amount">{formatMoney(row.cents)}</span>
 						</li>
 					{/each}
 				</ul>
@@ -382,6 +358,44 @@
 			</section>
 		{/if}
 	{/if}
+
+	<section aria-labelledby="other-heading">
+		<h2 id="other-heading" class="section-label caption-label">Other dates</h2>
+		<ul class="grouped">
+			<li>
+				<button type="button" class="grouped-row" onclick={() => (choosing = true)}>
+					<span class="grouped-icon" style:--icon-colour="var(--chart-1)"
+						><Icon name="calendar" size={16} /></span
+					>
+					<span class="grouped-label">Choose dates</span>
+					<span class="grouped-chevron" aria-hidden="true"><Icon name="chevron" size={16} /></span>
+				</button>
+			</li>
+			<li>
+				<a class="grouped-row" href="{base}?mode=compare">
+					<span class="grouped-icon" style:--icon-colour="var(--chart-3)"
+						><Icon name="chart" size={16} /></span
+					>
+					<span class="grouped-label">Compare two periods</span>
+					<span class="grouped-chevron" aria-hidden="true"><Icon name="chevron" size={16} /></span>
+				</a>
+			</li>
+		</ul>
+	</section>
+
+	<Sheet open={choosing} title="Choose dates" onclose={() => (choosing = false)}>
+		<form method="GET" action={base} class="picker" onsubmit={() => (choosing = false)}>
+			<label class="field">
+				<span class="field-label">From</span>
+				<input class="field-input" type="date" name="from" value={report.range.from} required />
+			</label>
+			<label class="field">
+				<span class="field-label">To</span>
+				<input class="field-input" type="date" name="to" value={report.range.to} required />
+			</label>
+			<button class="button-primary">Show</button>
+		</form>
+	</Sheet>
 {:else}
 	{@const { comparison } = data}
 	{@const aLabel = describeRange(comparison.a.range)}
@@ -501,46 +515,15 @@
 {/if}
 
 <style>
-	.filters {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin: 14px 0 var(--space-m);
-	}
-
-	.filter-chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		max-width: 100%;
-		min-height: 36px;
-		padding: 0 14px 0 12px;
-		overflow: hidden;
-		border: 1px solid var(--colour-fill-strong);
-		border-radius: var(--radius-pill);
-		background: var(--colour-fill);
-		color: var(--colour-text-muted);
-		font-size: var(--text-small);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.filter-chip.on {
-		border-color: var(--colour-accent);
-		color: var(--colour-text);
-	}
-
 	.picker {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-m);
 	}
-
 	.picker-note {
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
 	}
-
 	.picker-label {
 		display: flex;
 		flex-direction: row;
@@ -549,149 +532,22 @@
 		gap: 10px;
 		text-align: left;
 	}
-
 	.picker .swatch {
 		width: 10px;
 		height: 10px;
 		border-radius: 50%;
 		background: var(--swatch);
 	}
-
-	.period-title {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 2px;
-		text-align: center;
-	}
-
 	.period-dates {
 		font-size: var(--text-small);
 		color: var(--colour-text-faint);
 	}
-
 	.modes {
 		margin-bottom: var(--space-l);
 	}
-
-	.period {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-s);
-	}
-
-	.period h2 {
-		flex: 1;
-		font-size: var(--text-headline);
-		font-weight: var(--weight-display-m);
-		letter-spacing: var(--tracking-display-m);
-		text-align: center;
-		font-family: var(--font-display);
-	}
-
-	.step {
-		display: grid;
-		place-items: center;
-		width: var(--tap-target);
-		height: var(--tap-target);
-		border-radius: 50%;
-		color: var(--colour-text-muted);
-	}
-
 	a.step:active {
 		background: var(--colour-accent-soft);
 	}
-
-	.custom {
-		margin: var(--space-s) 0 var(--space-l);
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-		text-align: center;
-	}
-
-	.custom summary {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--tap-target);
-		cursor: pointer;
-		list-style: none;
-	}
-
-	.custom summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.range-form {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-		align-items: end;
-		gap: var(--space-s);
-		margin-top: var(--space-s);
-		text-align: left;
-	}
-
-	.range-form .button-secondary {
-		min-height: 50px;
-		padding: 0 18px;
-	}
-
-	.total {
-		font-size: var(--text-event-title);
-		line-height: 1.05;
-		font-family: var(--font-display);
-		font-weight: var(--weight-display-xl);
-		letter-spacing: var(--tracking-display-xl);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.total-label {
-		margin-top: var(--space-xs);
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-	}
-
-	.facts {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		margin-top: var(--space-m);
-		padding-top: var(--space-s);
-		border-top: var(--hairline) solid var(--colour-separator);
-	}
-
-	.fact {
-		font-size: var(--text-small);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.fact-figure {
-		font-weight: var(--weight-strong);
-	}
-
-	/* Spending more is worth noticing, not alarming: the arrow carries it, words say it. */
-	.change {
-		display: inline-grid;
-		place-items: center;
-		width: 20px;
-		height: 20px;
-		margin-right: 4px;
-		border-radius: 50%;
-		background: var(--colour-fill);
-		font-size: 0.75rem;
-		font-weight: var(--weight-strong);
-		vertical-align: 1px;
-	}
-
-	.change.up {
-		background: color-mix(in oklab, var(--colour-danger) 22%, transparent);
-	}
-
-	.change.down {
-		background: color-mix(in oklab, var(--colour-veg) 26%, transparent);
-	}
-
-	/* Who paid: one bar split in each person's colour, a 2px gap between. */
 	.split {
 		display: flex;
 		gap: 2px;
@@ -699,8 +555,6 @@
 		overflow: hidden;
 		border-radius: 6px;
 	}
-
-	/* A hairline edge, so a pale colour (Silver) still shows on a light background. */
 	.split-part {
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		flex-basis: 0;
@@ -709,159 +563,72 @@
 		animation-delay: calc(var(--i) * 80ms);
 		transform-origin: left;
 	}
-
 	@keyframes split-in {
 		from {
 			transform: scaleX(0);
 		}
 	}
-
-	.split-key {
-		margin: var(--space-s) 0 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.split-key li {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 40px;
-		font-size: var(--text-small);
-	}
-
 	.split-dot {
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator-strong);
 		width: 10px;
 		height: 10px;
 		border-radius: 50%;
 	}
-
-	.split-name {
-		flex: 1;
-	}
-
-	.split-share {
-		font-size: var(--text-caption);
-		color: var(--colour-text-faint);
-	}
-
 	@media (prefers-reduced-motion: reduce) {
 		.split-part {
 			animation: none;
 		}
 	}
-
 	section {
 		margin-top: var(--space-xl);
 	}
-
 	.section-label {
 		margin-bottom: var(--space-s);
 	}
-
 	.quiet {
 		color: var(--colour-text-muted);
 	}
-
-	.spaced {
-		margin-top: var(--space-l);
-	}
-
 	.drill-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 	}
-
 	.drill-head .section-label {
 		margin: 0;
 	}
-
 	.drill-range {
 		margin: var(--space-m) 0 var(--space-xs);
 		font-size: var(--text-small);
 		font-weight: var(--weight-medium);
 	}
-
-	.drill {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.drill a {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 56px;
-		border-bottom: var(--hairline) solid var(--colour-separator);
-		color: inherit;
-		text-decoration: none;
-	}
-
-	.drill-date {
-		width: 48px;
-		flex: none;
-		font-size: var(--text-caption);
-		color: var(--colour-text-faint);
-	}
-
-	.drill-text {
-		display: flex;
-		flex: 1;
-		flex-direction: column;
-		min-width: 0;
-	}
-
-	.drill-meta {
-		font-size: var(--text-caption);
-		color: var(--colour-text-muted);
-	}
-
-	.drill-amount {
-		font-variant-numeric: tabular-nums;
-	}
-
 	.compare-form {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-m);
 		margin-bottom: var(--space-l);
 	}
-
 	.range-row {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-s);
 	}
-
-	.range-row .field-input,
-	.range-form .field-input {
-		min-width: 0;
-	}
-
 	.compare-actions {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 	}
-
 	.compare-actions .button-secondary {
 		min-height: 44px;
 	}
-
 	.versus {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space-m);
 	}
-
 	.versus-label {
 		font-size: var(--text-caption);
 		color: var(--colour-text-muted);
 	}
-
 	.versus-total {
 		margin-top: 2px;
 		font-size: var(--text-page-title);
@@ -870,11 +637,131 @@
 		font-variant-numeric: tabular-nums;
 		font-family: var(--font-display);
 	}
-
 	.versus-change {
 		margin-top: var(--space-m);
 		padding-top: var(--space-s);
 		border-top: var(--hairline) solid var(--colour-separator);
 		font-size: var(--text-small);
+	}
+
+	/* Filter, top right, as an iOS bar button: accent when something's left out. */
+	.filter-button {
+		gap: 6px;
+	}
+
+	.filter-button.on {
+		color: var(--colour-accent);
+	}
+
+	.summary-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.period-name {
+		font-family: var(--font-display);
+		font-size: var(--text-headline);
+		font-weight: var(--weight-display-m);
+		letter-spacing: var(--tracking-display-m);
+	}
+
+	.period-dates {
+		margin-top: 2px;
+		font-size: var(--text-caption);
+		color: var(--colour-text-muted);
+	}
+
+	.steppers {
+		display: flex;
+		flex: none;
+		gap: 8px;
+	}
+
+	.step {
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+		background: var(--colour-fill);
+		color: var(--colour-text);
+	}
+
+	.step.off {
+		color: var(--colour-text-faint);
+		opacity: 0.4;
+	}
+
+	/* The picked category, as a removable token above the figure. */
+	.focus {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: var(--space-m);
+		padding: 4px 6px 4px 12px;
+		border-radius: var(--radius-pill);
+		background: var(--colour-fill);
+		font-size: var(--text-small);
+	}
+
+	.focus-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+	}
+
+	.focus a {
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		color: var(--colour-text-muted);
+	}
+
+	.focus + .total {
+		margin-top: 8px;
+	}
+
+	.total {
+		margin-top: var(--space-m);
+		font-family: var(--font-display);
+		font-size: var(--text-event-title);
+		font-weight: var(--weight-display-xl);
+		letter-spacing: var(--tracking-display-xl);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.total-sub,
+	.change,
+	.without {
+		margin-top: 4px;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	.change-mark {
+		font-size: 0.75em;
+	}
+
+	.without a {
+		color: var(--colour-accent);
+	}
+
+	.history {
+		margin-top: var(--space-l);
+		padding-top: var(--space-m);
+		border-top: var(--hairline) solid var(--colour-separator);
+	}
+
+	.amount {
+		flex: none;
+		font-variant-numeric: tabular-nums;
+	}
+
+	section {
+		margin-top: var(--space-xl);
 	}
 </style>

@@ -229,8 +229,11 @@ test('Money: reports draw their charts', async ({ page }) => {
 	await page.locator('.group-card').first().click();
 	await page.waitForURL(/\/money\/[\w-]+$/);
 	await open(page, `${new URL(page.url()).pathname.replace(/\/$/, '')}/reports`);
-	await expect(page.locator('.pace svg')).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Where it went' })).toBeVisible();
+	// The summary's six periods, the categories, and the day-by-day chart.
+	await expect(page.locator('.period-bars .bars li')).toHaveCount(6);
+	await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+	await expect(page.locator('.category-list .grouped-row').first()).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Each day' })).toBeVisible();
 	expect(errors).toEqual([]);
 });
 
@@ -1112,17 +1115,31 @@ test('Money: my own spending, a kept receipt, work for tax time, and reports by 
 	await open(page, '/money/sample-group-place/reports');
 	await page.getByRole('link', { name: 'Week', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Week by week' })).toBeVisible();
-	await page.getByRole('button', { name: 'All categories' }).click();
+	await expect(page.getByRole('link', { name: /^week of 30 Nov/ })).toHaveAttribute(
+		'aria-current',
+		'true'
+	);
+	await page.getByRole('button', { name: 'Filter categories' }).click();
 	await page.getByRole('dialog').getByText('Rent', { exact: true }).click();
 	await expect(page.getByRole('dialog').getByRole('switch', { name: 'Rent' })).not.toBeChecked();
 	await page.getByRole('dialog').getByRole('button', { name: 'Show' }).click();
-	await expect(page.getByRole('button', { name: 'Without Rent' })).toBeVisible();
+	await expect(page.getByText(/Without Rent/)).toBeVisible();
 	await open(page, '/money/sample-group-place/reports?period=month');
-	await expect(page.getByRole('button', { name: 'Without Rent' })).toBeVisible();
-	await expect(page.locator('.bars').getByText('Rent', { exact: true })).toHaveCount(0);
+	await expect(page.getByText(/Without Rent/)).toBeVisible();
+	await expect(page.getByRole('button', { name: /1 left out/ })).toBeVisible();
+	await expect(page.locator('.category-list').getByText('Rent', { exact: true })).toHaveCount(0);
+
+	// Picking a category: every figure in the summary is that category's.
+	const groceries = page.locator('.category-list').getByRole('link', { name: /Groceries/ });
+	const groceryTotal = (await groceries.locator('.amount').textContent())!.trim();
+	await groceries.click();
+	await expect(page.locator('.focus')).toContainText('Groceries');
+	await expect(page.locator('.total')).toHaveText(groceryTotal);
+	await page.locator('.focus').getByRole('link', { name: 'Show all categories' }).click();
+	await expect(page.locator('.focus')).toHaveCount(0);
+
 	await page.getByRole('link', { name: 'Show all' }).click();
-	await expect(page.getByRole('button', { name: 'All categories' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Filter categories' })).toBeVisible();
 
 	expect(errors).toEqual([]);
 });
@@ -1155,7 +1172,7 @@ test('A stalled request is sent again rather than left hanging', async ({ page, 
 	expect(copies).toBe(2);
 	expect(ms).toBeLessThan(4_000);
 
-	// And the phone's connection log says so (Preferences › Connection).
+	// And the phone's connection log says so, on its unlinked page (not in Preferences).
 	await expect
 		.poll(() =>
 			page.evaluate(() =>
@@ -1166,5 +1183,7 @@ test('A stalled request is sent again rather than left hanging', async ({ page, 
 		)
 		.toBe(true);
 	await open(page, '/profile/preferences');
-	await expect(page.getByText('stalled; a second try got through')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Connection' })).toHaveCount(0);
+	await open(page, '/profile/preferences/connection');
+	await expect(page.getByText(/a second try got through/)).toBeVisible();
 });

@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
-	 * Preferences › Connection: the slow requests this phone has noted (connection-log.ts), newest
-	 * first, with where the time went. For working out why something took a while; Copy puts it
-	 * all on the clipboard to send on.
+	 * The slow requests this phone has noted (connection-log.ts), newest first, with where the time
+	 * went. Not linked from anywhere: it's at /profile/preferences/connection, for working out why
+	 * something took a while. Copy puts it all on the clipboard to send on.
 	 */
 	import { onMount } from 'svelte';
 	import { clearSlowRequests, slowRequests, type SlowRequest } from '#lib/ui/connection-log.js';
@@ -15,6 +15,12 @@
 
 	/** What the time was mostly spent on, in a few words. */
 	function where(entry: SlowRequest) {
+		const server = entry.server?.totalMs;
+		if (server !== null && server !== undefined) {
+			const connection = Math.max(0, entry.totalMs - server);
+			const retry = entry.retried === 'second' ? ' · a second try got through' : '';
+			return `server ${seconds(server)}, connection ${seconds(connection)}${retry}`;
+		}
 		if (entry.retried)
 			return entry.retried === 'second'
 				? 'stalled; a second try got through'

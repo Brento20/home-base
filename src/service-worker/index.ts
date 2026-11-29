@@ -28,6 +28,8 @@ const NETWORK_TIMEOUT_MS = 4000;
  * background, and a fresh request usually gets through while the stuck one is still waiting.
  */
 const HEDGE_MS = 1500;
+/** Slower than this, a request is noted in the connection log (src/lib/ui/connection-log.ts). */
+const SLOW_MS = 1500;
 
 // Splash screens are only read by iOS when the app is added to the home screen, so they aren't
 // worth downloading again for offline use.
@@ -177,7 +179,20 @@ function hedgedFetch(request: Request, event: FetchEvent): Promise<Response> {
 					done = true;
 					clearTimeout(timer);
 					for (const other of copies) if (other !== copy) other.controller.abort();
-					if (copies.length > 1) event.waitUntil(tell({ path, which, ms: Date.now() - started }));
+					const ms = Date.now() - started;
+					// Slow, or needed a second copy: tell the connection log, with the server's own
+					// account of its time (Server-Timing), so a slow answer can be pinned on the
+					// connection or the server.
+					if (copies.length > 1 || ms > SLOW_MS) {
+						event.waitUntil(
+							tell({
+								path,
+								which: copies.length > 1 ? which : null,
+								ms,
+								server: response.headers.get('server-timing') ?? ''
+							})
+						);
+					}
 					resolve(response);
 				},
 				(error) => {
@@ -196,10 +211,15 @@ function hedgedFetch(request: Request, event: FetchEvent): Promise<Response> {
 	});
 }
 
-/** Tells open pages that a request needed a second copy (and which copy answered). */
-async function tell(detail: { path: string; which: 'first' | 'second'; ms: number }) {
+/** Tells open pages about a slow request: how long, which copy answered, the server's timing. */
+async function tell(detail: {
+	path: string;
+	which: 'first' | 'second' | null;
+	ms: number;
+	server: string;
+}) {
 	const windows = await self.clients.matchAll({ type: 'window' });
-	for (const window of windows) window.postMessage({ type: 'hedged', ...detail });
+	for (const window of windows) window.postMessage({ type: 'slow-request', ...detail });
 }
 
 /** Saves the data SvelteKit fetches when moving to this page within the app. */
