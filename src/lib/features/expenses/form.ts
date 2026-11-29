@@ -19,9 +19,15 @@ export interface ExpenseFormValues {
 	included: string[];
 	/** Per person, as typed: dollars for exact amounts, or a percentage. */
 	inputs: Record<string, string>;
+	/** The receipt kept with it: its stored path, a scanned one waiting to be saved, or ''. */
+	receipt: string;
+	/** Yours alone: whether you're claiming it as a work expense, and how much of it (1–100). */
+	work: boolean;
+	workPercent: string;
 }
 
-export type ExpenseField = 'description' | 'amount' | 'spentOn' | 'paidBy' | 'split';
+export type ExpenseField =
+	'description' | 'amount' | 'spentOn' | 'paidBy' | 'split' | 'receipt' | 'workPercent';
 
 export interface ExpenseInput {
 	description: string;
@@ -37,7 +43,8 @@ export interface ExpenseInput {
 export function expenseFormValues(
 	memberIds: string[],
 	me: string,
-	expense?: Expense
+	expense?: Expense,
+	workPercent: number | null = null
 ): ExpenseFormValues {
 	if (!expense)
 		return {
@@ -48,7 +55,10 @@ export function expenseFormValues(
 			paidBy: me,
 			splitMethod: 'equal',
 			included: memberIds,
-			inputs: {}
+			inputs: {},
+			receipt: '',
+			work: false,
+			workPercent: '100'
 		};
 
 	const inputs: Record<string, string> = {};
@@ -65,6 +75,9 @@ export function expenseFormValues(
 		paidBy: expense.paidBy,
 		splitMethod: expense.splitMethod,
 		included: expense.shares.map((share) => share.profileId),
-		inputs
+		inputs,
+		receipt: expense.receiptPath ?? '',
+		work: workPercent !== null,
+		workPercent: String(workPercent ?? 100)
 	};
 }

@@ -17,7 +17,7 @@
 		event.preventDefault();
 		history.back();
 	}
-	const UPDATED = '21 November 2026';
+	const UPDATED = '30 November 2026';
 </script>
 
 <svelte:head>
@@ -56,9 +56,13 @@
 			</li>
 			<li>
 				<strong>Your home:</strong> what you and the people you live with put in it: tasks, lists (and
-				what you keep in the pantry), plans, recipes (and their photos), money (including bills that repeat),
-				posts, photos and notes. A recipe imported from a link brings the dish’s photo from that page,
-				kept privately for your home only.
+				what you keep in the pantry), plans, recipes (and their photos), money (including bills that repeat
+				and the receipts you scan or attach), posts, photos and notes. A recipe imported from a link brings
+				the dish’s photo from that page, kept privately for your home only.
+			</li>
+			<li>
+				<strong>Just yours:</strong> your own spending, and which expenses you’ve marked as work (and
+				how much of each). These are for you alone.
 			</li>
 			<li>
 				<strong>Friends and postcards:</strong> who your friends are, anyone you’ve blocked, the postcards
@@ -87,9 +91,11 @@
 	<section>
 		<h2>Who can see it</h2>
 		<p>
-			Everything in a home is visible to everyone in that home, and to no one else. Notes marked
-			secret are hidden behind dots on screen and locked (encrypted) in the database, so they can’t
-			be read from the database alone.
+			Everything in a home is visible to everyone in that home, and to no one else, with two
+			exceptions. Money in a group (and its receipts) is seen by the people in that group. Your own
+			spending and your work marks are seen only by you. Notes marked secret are hidden behind dots
+			on screen and locked (encrypted) in the database, so they can’t be read from the database
+			alone.
 		</p>
 		<p>
 			Anyone signed in to home base can see your public profile: your name, colour, your home’s
@@ -148,7 +154,8 @@
 		<p>
 			A few small cookies, all needed for the app to work: one keeps you signed in, one remembers
 			your theme, one holds an invite link while you sign up, and a couple remember screen choices
-			(like which Plans view you last used). None are for tracking.
+			(like which Plans view you last used, or the categories you've hidden in a report). None are
+			for tracking.
 		</p>
 	</section>
 

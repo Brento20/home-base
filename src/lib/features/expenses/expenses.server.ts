@@ -51,6 +51,7 @@ interface ExpenseRow {
 	split_method: SplitMethod;
 	created_at: string;
 	recurring_id: string | null;
+	receipt_path: string | null;
 	expense_shares: { profile_id: string; owed_cents: number; split_input: number | null }[];
 }
 
@@ -65,7 +66,7 @@ interface SettlementRow {
 }
 
 const EXPENSE_COLUMNS =
-	'id, group_id, description, amount_cents, paid_by, spent_on, category, split_method, created_at, recurring_id, expense_shares ( profile_id, owed_cents, split_input )';
+	'id, group_id, description, amount_cents, paid_by, spent_on, category, split_method, created_at, recurring_id, receipt_path, expense_shares ( profile_id, owed_cents, split_input )';
 const SETTLEMENT_COLUMNS = 'id, group_id, paid_by, paid_to, amount_cents, paid_on, created_at';
 
 const toExpense = (row: ExpenseRow): Expense => ({
@@ -79,6 +80,7 @@ const toExpense = (row: ExpenseRow): Expense => ({
 	splitMethod: row.split_method,
 	createdAt: row.created_at,
 	recurringId: row.recurring_id,
+	receiptPath: row.receipt_path,
 	shares: row.expense_shares.map((share) => ({
 		profileId: share.profile_id,
 		owedCents: share.owed_cents,
@@ -147,7 +149,7 @@ export async function listGroups(locals: App.Locals): Promise<ExpenseGroupSummar
 	const [{ data, error: problem }, { data: rows, error: balanceProblem }] = await Promise.all([
 		locals.supabase
 			.from('expense_groups')
-			.select('id, name, expense_group_members ( profile_id )')
+			.select('id, name, personal, expense_group_members ( profile_id )')
 			.eq('household_id', await getHouseholdId(locals))
 			.order('created_at'),
 		locals.supabase.rpc('household_group_balances')
@@ -167,6 +169,7 @@ export async function listGroups(locals: App.Locals): Promise<ExpenseGroupSummar
 			{
 				id: row.id,
 				name: row.name,
+				personal: row.personal,
 				memberIds: row.expense_group_members.map((m: { profile_id: string }) => m.profile_id)
 			},
 			balancesByGroup.get(row.id) ?? []
@@ -179,7 +182,7 @@ export async function getGroup(locals: App.Locals, id: string): Promise<ExpenseG
 
 	const { data, error: problem } = await locals.supabase
 		.from('expense_groups')
-		.select('id, name, expense_group_members ( profile_id, joined_at )')
+		.select('id, name, personal, expense_group_members ( profile_id, joined_at )')
 		.eq('id', id)
 		.maybeSingle();
 	fail500(problem);
@@ -188,6 +191,7 @@ export async function getGroup(locals: App.Locals, id: string): Promise<ExpenseG
 	return {
 		id: data.id,
 		name: data.name,
+		personal: data.personal,
 		memberIds: [...data.expense_group_members]
 			.sort((a: { joined_at: string }, b: { joined_at: string }) =>
 				a.joined_at.localeCompare(b.joined_at)
@@ -236,6 +240,26 @@ export async function createGroup(
 	});
 	if (problem) return { id: null, message: friendlyMessage(problem) };
 	return { id: data as string, message: null };
+}
+
+/**
+ * Your own spending's group, made the first time it's asked for (my_personal_expense_group in
+ * 20261203000000_money_personal_receipts.sql): only you are ever in it.
+ */
+export async function personalGroupId(locals: App.Locals): Promise<string> {
+	const me = meId(locals);
+	if (!locals.supabase) {
+		const found = sampleExpenseGroups.find((group) => group.personal && group.memberIds[0] === me);
+		if (found) return found.id;
+		const id = crypto.randomUUID();
+		sampleExpenseGroups.push({ id, name: 'My spending', memberIds: [me], personal: true });
+		return id;
+	}
+	const { data, error: problem } = await locals.supabase.rpc('my_personal_expense_group', {
+		target_household: await getHouseholdId(locals)
+	});
+	fail500(problem);
+	return data as string;
 }
 
 export async function renameGroup(locals: App.Locals, id: string, name: string) {
@@ -361,7 +385,10 @@ export function parseExpenseForm(form: FormData, memberIds: string[]) {
 		paidBy: text('paidBy'),
 		splitMethod: isSplitMethod(splitMethod) ? splitMethod : 'equal',
 		included,
-		inputs
+		inputs,
+		receipt: text('receipt'),
+		work: form.get('work') === 'on',
+		workPercent: text('workPercent') || '100'
 	};
 
 	const errors: FieldErrors<ExpenseField> = {};
@@ -373,6 +400,9 @@ export function parseExpenseForm(form: FormData, memberIds: string[]) {
 	if (amountCents === null || amountCents <= 0) errors.amount = 'Enter an amount, like 42.50.';
 	if (!isValidDateISO(values.spentOn)) errors.spentOn = 'Pick a date.';
 	if (!memberIds.includes(values.paidBy)) errors.paidBy = 'Choose who paid.';
+	const workPercent = Number(values.workPercent);
+	if (values.work && !(Number.isInteger(workPercent) && workPercent >= 1 && workPercent <= 100))
+		errors.workPercent = 'A whole number from 1 to 100.';
 
 	const entries = included.map((profileId) => {
 		const typed = inputs[profileId] ?? '';
@@ -402,22 +432,23 @@ export async function saveExpense(
 	groupId: string,
 	expenseId: string | null,
 	input: ExpenseInput
-): Promise<{ message: string | null }> {
+): Promise<{ id: string | null; message: string | null }> {
 	if (!locals.supabase) {
 		const existing = expenseId ? await getExpense(locals, groupId, expenseId) : null;
 		const saved: Expense = {
 			id: existing?.id ?? crypto.randomUUID(),
 			groupId,
 			createdAt: existing?.createdAt ?? new Date().toISOString(),
+			receiptPath: existing?.receiptPath ?? null,
 			...input,
 			shares: input.shares
 		};
 		if (existing) Object.assign(existing, saved);
 		else sampleExpenses.push(saved);
-		return { message: null };
+		return { id: saved.id, message: null };
 	}
 
-	const { error: problem } = await locals.supabase.rpc('save_expense', {
+	const { data, error: problem } = await locals.supabase.rpc('save_expense', {
 		target_expense: expenseId,
 		target_group: groupId,
 		expense_description: input.description,
@@ -432,7 +463,8 @@ export async function saveExpense(
 			split_input: share.input
 		}))
 	});
-	return { message: problem ? friendlyMessage(problem) : null };
+	if (problem) return { id: null, message: friendlyMessage(problem) };
+	return { id: data as string, message: null };
 }
 
 export async function deleteExpense(locals: App.Locals, groupId: string, id: string) {

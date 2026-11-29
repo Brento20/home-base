@@ -67,7 +67,7 @@
 		</ul>
 	</section>
 
-	{#if outsiders.length > 0}
+	{#if outsiders.length > 0 && !data.group.personal}
 		<GlassCard>
 			<form method="POST" action="?/add" class="form-stack" use:enhance={adding.enhance}>
 				<fieldset class="field">

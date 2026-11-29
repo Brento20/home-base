@@ -14,9 +14,13 @@
 		groupId: string;
 		people: Profile[];
 		me: string;
+		/** Your own spending: no "who paid" or balances, just what it was. */
+		personal?: boolean;
+		/** You've marked it as work (your mark only). */
+		work?: boolean;
 	}
 
-	let { item, groupId, people, me }: Props = $props();
+	let { item, groupId, people, me, personal = false, work = false }: Props = $props();
 
 	const day = $derived(Number(item.date.slice(8)));
 
@@ -51,17 +55,27 @@
 					>{expense.description}{#if expense.recurringId}<span
 							class="repeats"
 							aria-label="Recurring bill"><Icon name="repeat" size={12} /></span
+						>{/if}{#if expense.receiptPath}<span class="tag" aria-label="Receipt kept"
+							><Icon name="receipt" size={12} /></span
+						>{/if}{#if work}<span class="tag work" aria-label="Work expense"
+							><Icon name="suitcase" size={12} /></span
 						>{/if}</span
 				>
 				<span class="meta">
-					{nameOf(people, expense.paidBy, me)} paid {formatMoney(
-						expense.amountCents
-					)}{categoryLabel(expense.category) === expense.description
-						? ''
-						: ` · ${categoryLabel(expense.category)}`}
+					{#if personal}
+						{categoryLabel(expense.category)}
+					{:else}
+						{nameOf(people, expense.paidBy, me)} paid {formatMoney(
+							expense.amountCents
+						)}{categoryLabel(expense.category) === expense.description
+							? ''
+							: ` · ${categoryLabel(expense.category)}`}
+					{/if}
 				</span>
 			</span>
-			{#if yourPart}
+			{#if personal}
+				<span class="part amount">{formatMoney(expense.amountCents)}</span>
+			{:else if yourPart}
 				<span class="part {yourPart.tone}">{yourPart.text}</span>
 			{:else}
 				<span class="part">{expense.paidBy === me ? 'just you' : 'not involved'}</span>
@@ -158,6 +172,24 @@
 
 	.part.borrowed {
 		color: var(--colour-text-muted);
+	}
+
+	.part.amount {
+		font-size: var(--text-small);
+		color: var(--colour-text);
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* A receipt kept, or marked as work. */
+	.tag {
+		display: inline-flex;
+		margin-left: 6px;
+		color: var(--colour-text-faint);
+		vertical-align: -1px;
+	}
+
+	.tag.work {
+		color: var(--colour-accent);
 	}
 
 	/* Added by a recurring bill. */

@@ -20,6 +20,19 @@
 	let { data }: PageProps = $props();
 
 	const me = $derived(data.me.id);
+	const personal = $derived(Boolean(data.group.personal));
+	const work = $derived(new Set(data.workIds));
+	// Your own spending's card: this month so far.
+	const thisMonth = $derived.by(() => {
+		const month = todayISO().slice(0, 7);
+		return data.activity.reduce(
+			(sum, item) =>
+				item.kind === 'expense' && item.date.startsWith(month)
+					? sum + item.expense.amountCents
+					: sum,
+			0
+		);
+	});
 	const myNet = $derived(data.balances.find((b) => b.profileId === me)?.netCents ?? 0);
 	const other = $derived(onlyOther(data.people, me));
 	// Two people: one sentence says it all ("You owe Brenton $2.50"). More: your position, then
@@ -82,31 +95,50 @@
 	{/snippet}
 </PageHeader>
 
-<GlassCard glow={myNet !== 0}>
-	<div class="summary">
-		<p class="headline" class:owed={myNet > 0}>{headline}</p>
-		{#if debts.length > 0 && !other}
-			<ul class="debts">
-				{#each debts as debt (debt.from + debt.to)}
-					<li>{describeDebt(debt, data.people, me)}</li>
-				{/each}
-			</ul>
-		{:else if !other && debts.length === 0 && data.activity.length > 0}
-			<p class="quiet">Nobody owes anything right now.</p>
-		{/if}
-		<div class="actions">
-			<a class="button-primary" href="/money/{data.group.id}/expenses/new">Add expense</a>
-			{#if debts.length > 0}
-				<a class="button-secondary" href="/money/{data.group.id}/settle">Settle up</a>
-			{/if}
+{#if personal}
+	<GlassCard>
+		<div class="summary">
+			<p class="headline">
+				{formatMoney(thisMonth)} <span class="headline-quiet">this month</span>
+			</p>
+			<p class="quiet private"><Icon name="lock" size={14} /> Only you can see this.</p>
+			<div class="actions">
+				<a class="button-primary" href="/money/{data.group.id}/expenses/new">Add spending</a>
+			</div>
 		</div>
-	</div>
-</GlassCard>
+	</GlassCard>
 
-<nav class="links" aria-label="Group">
-	<a href="/money/{data.group.id}/reports">Reports</a>
-	<a href="/money/{data.group.id}/settings">Group settings</a>
-</nav>
+	<nav class="links" aria-label="Your spending">
+		<a href="/money/{data.group.id}/reports">Reports</a>
+		<a href="/money/work">Work expenses</a>
+	</nav>
+{:else}
+	<GlassCard glow={myNet !== 0}>
+		<div class="summary">
+			<p class="headline" class:owed={myNet > 0}>{headline}</p>
+			{#if debts.length > 0 && !other}
+				<ul class="debts">
+					{#each debts as debt (debt.from + debt.to)}
+						<li>{describeDebt(debt, data.people, me)}</li>
+					{/each}
+				</ul>
+			{:else if !other && debts.length === 0 && data.activity.length > 0}
+				<p class="quiet">Nobody owes anything right now.</p>
+			{/if}
+			<div class="actions">
+				<a class="button-primary" href="/money/{data.group.id}/expenses/new">Add expense</a>
+				{#if debts.length > 0}
+					<a class="button-secondary" href="/money/{data.group.id}/settle">Settle up</a>
+				{/if}
+			</div>
+		</div>
+	</GlassCard>
+
+	<nav class="links" aria-label="Group">
+		<a href="/money/{data.group.id}/reports">Reports</a>
+		<a href="/money/{data.group.id}/settings">Group settings</a>
+	</nav>
+{/if}
 
 {#if data.recurring.length}
 	<!-- Bills that add themselves; each opens to change, pause or stop it. -->
@@ -137,7 +169,9 @@
 
 {#if months.length === 0}
 	<p class="empty">
-		No expenses yet. Add the first one and everyone’s share is worked out for you.
+		{personal
+			? 'Nothing yet. Add what you spend, scan receipts as you go, and the reports show where it goes.'
+			: 'No expenses yet. Add the first one and everyone’s share is worked out for you.'}
 	</p>
 {:else}
 	{#each months as month (month.key)}
@@ -145,7 +179,14 @@
 			<h2 id="month-{month.key}" class="section-label caption-label">{month.label}</h2>
 			<ul>
 				{#each month.items as item (item.kind === 'expense' ? item.expense.id : item.settlement.id)}
-					<ActivityRow {item} groupId={data.group.id} people={data.people} {me} />
+					<ActivityRow
+						{item}
+						groupId={data.group.id}
+						people={data.people}
+						{me}
+						{personal}
+						work={item.kind === 'expense' && work.has(item.expense.id)}
+					/>
 				{/each}
 			</ul>
 		</section>
@@ -169,6 +210,20 @@
 		font-family: var(--font-display);
 		font-weight: var(--weight-display-l);
 		letter-spacing: var(--tracking-display-l);
+	}
+
+	.headline-quiet {
+		font-family: var(--font-sans);
+		font-size: var(--text-body);
+		font-weight: var(--weight-regular, 400);
+		letter-spacing: 0;
+		color: var(--colour-text-muted);
+	}
+
+	.private {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 
 	.headline.owed {

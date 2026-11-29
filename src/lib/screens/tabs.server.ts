@@ -1,5 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { listGroups } from '#lib/features/expenses/expenses.server.js';
+import { listGroups, listReportExpenses } from '#lib/features/expenses/expenses.server.js';
+import { monthRange } from '#lib/features/expenses/report.js';
 import { addDueRecurring } from '#lib/features/expenses/recurring.server.js';
 import { listActiveLists } from '#lib/features/lists/lists.server.js';
 import { listNotes } from '#lib/features/notes/notes.server.js';
@@ -73,7 +74,19 @@ export async function tasksScreen({ locals }: RequestEvent) {
 export async function moneyScreen({ locals }: RequestEvent) {
 	// Bills that have come due go in first, so every balance includes them.
 	await addDueRecurring(locals);
-	return { screen: { groups: await listGroups(locals) } };
+	const all = await listGroups(locals);
+	// Your own spending (a group of one, only yours) has its own card: this month so far.
+	const mine = all.find((group) => group.personal) ?? null;
+	const month = monthRange(todayISO());
+	const spent = mine ? await listReportExpenses(locals, mine.id, month.from, month.to) : [];
+	return {
+		screen: {
+			groups: all.filter((group) => !group.personal),
+			personal: mine
+				? { id: mine.id, monthCents: spent.reduce((sum, e) => sum + e.amountCents, 0) }
+				: null
+		}
+	};
 }
 
 export async function homeScreen({ locals }: RequestEvent) {

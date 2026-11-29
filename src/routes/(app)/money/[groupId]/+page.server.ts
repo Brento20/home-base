@@ -4,6 +4,7 @@ import {
 	billsDueCheck,
 	listRecurring
 } from '#lib/features/expenses/recurring.server.js';
+import { workMarkedIds } from '#lib/features/expenses/work.server.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, parent, params, cookies }) => {
@@ -17,10 +18,20 @@ export const load: PageServerLoad = async ({ locals, parent, params, cookies }) 
 	activity.catch(() => {});
 	recurring.catch(() => {});
 	const [{ group }] = await Promise.all([parent(), bills]);
-	const [{ balances, debts }, activityList, recurringList] = await Promise.all([
+	const [{ balances, debts }, activityList, recurringList, work] = await Promise.all([
 		getGroupBalances(locals, group),
 		activity,
-		recurring
+		recurring,
+		workMarkedIds(locals)
 	]);
-	return { balances, debts, activity: activityList, recurring: recurringList };
+	return {
+		balances,
+		debts,
+		activity: activityList,
+		recurring: recurringList,
+		// Your work marks, for the tag on each row (only yours: nobody else sees them).
+		workIds: activityList.flatMap((item) =>
+			item.kind === 'expense' && work.has(item.expense.id) ? [item.expense.id] : []
+		)
+	};
 };

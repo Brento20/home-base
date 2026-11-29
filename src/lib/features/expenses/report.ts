@@ -287,3 +287,105 @@ export function previousRange(range: DateRange): DateRange {
 	const days = daysBetween(range.from, range.to) + 1;
 	return { from: addDays(range.from, -days), to: addDays(range.from, -1) };
 }
+
+// Periods ----------------------------------------------------------------------------------------
+
+/** How reports step: a week (Monday to Sunday), a fortnight, or a calendar month. */
+export type Period = 'week' | 'fortnight' | 'month';
+export const PERIODS: { key: Period; label: string }[] = [
+	{ key: 'week', label: 'Week' },
+	{ key: 'fortnight', label: 'Fortnight' },
+	{ key: 'month', label: 'Month' }
+];
+export const isPeriod = (value: unknown): value is Period =>
+	value === 'week' || value === 'fortnight' || value === 'month';
+
+/**
+ * Fortnights line up with this Monday, so everyone's fortnights are the same two weeks and they
+ * don't shift as months go by.
+ */
+const FORTNIGHT_ANCHOR = '2024-01-01';
+
+/** The week, fortnight or month containing a date. */
+export function periodRange(period: Period, dateISO: string): DateRange {
+	if (period === 'month') return monthRange(dateISO);
+	const monday = weekStart(dateISO);
+	if (period === 'week') return { from: monday, to: addDays(monday, 6) };
+	const weeks = Math.floor(daysBetween(FORTNIGHT_ANCHOR, monday) / 7);
+	const from = addDays(monday, ((weeks % 2) + 2) % 2 === 1 ? -7 : 0);
+	return { from, to: addDays(from, 13) };
+}
+
+/** The period before or after (negative steps go back). */
+export function shiftPeriod(period: Period, range: DateRange, steps: number): DateRange {
+	if (period === 'month') return shiftMonth(range, steps);
+	const days = period === 'week' ? 7 : 14;
+	return periodRange(period, addDays(range.from, steps * days));
+}
+
+/** Whether a range is exactly one week, fortnight or month, and which. */
+export function periodOf(range: DateRange): Period | null {
+	for (const period of ['week', 'fortnight', 'month'] as const) {
+		const exact = periodRange(period, range.from);
+		if (exact.from === range.from && exact.to === range.to) return period;
+	}
+	return null;
+}
+
+const PERIOD_WORDS: Record<Period, { now: string; before: string }> = {
+	week: { now: 'This week', before: 'Last week' },
+	fortnight: { now: 'This fortnight', before: 'Last fortnight' },
+	month: { now: 'This month', before: 'Last month' }
+};
+
+/** "This week", "Last fortnight", or the dates ("10 Nov to 16 Nov 2026"; "October 2026"). */
+export function describePeriod(period: Period, range: DateRange, today: string): string {
+	const current = periodRange(period, today);
+	if (range.from === current.from) return PERIOD_WORDS[period].now;
+	if (range.from === shiftPeriod(period, current, -1).from) return PERIOD_WORDS[period].before;
+	return describeRange(range);
+}
+
+/** The dates under the title: "24 Nov to 30 Nov", or "November 2026" for a month. */
+export function periodDates(range: DateRange): string {
+	if (isWholeMonth(range)) return describeRange(range);
+	return `${shortDate(range.from)} to ${shortDate(range.to)}`;
+}
+
+/** How the comparison reads in a sentence: "last week", "the fortnight before", "October". */
+export function previousName(period: Period, range: DateRange, today: string): string {
+	const before = shiftPeriod(period, range, -1);
+	const current = periodRange(period, today);
+	if (period === 'month') return MONTHS_LONG[monthIndex(before.from)];
+	if (range.from === current.from) return `last ${period}`;
+	return `the ${period} before`;
+}
+
+export interface PeriodTotal {
+	range: DateRange;
+	label: string;
+	cents: number;
+}
+
+/** Totals for the last few periods up to and including this one, oldest first. */
+export function periodHistory(
+	expenses: ReportExpense[],
+	period: Period,
+	range: DateRange,
+	count = 6
+): PeriodTotal[] {
+	const totals: PeriodTotal[] = [];
+	for (let step = count - 1; step >= 0; step -= 1) {
+		const each = shiftPeriod(period, range, -step);
+		const cents = expenses
+			.filter((e) => e.spentOn >= each.from && e.spentOn <= each.to)
+			.reduce((sum, e) => sum + e.amountCents, 0);
+		const label = period === 'month' ? MONTHS[monthIndex(each.from)] : shortDate(each.from);
+		totals.push({ range: each, label, cents });
+	}
+	return totals;
+}
+
+/** Where `count` periods of history start, for one read that covers them all. */
+export const historyStart = (period: Period, range: DateRange, count = 6) =>
+	shiftPeriod(period, range, -(count - 1)).from;

@@ -27,6 +27,7 @@
 
 {#key data.expense.id}
 	<ExpenseForm
+		groupId={data.group.id}
 		values={form?.values ?? data.values}
 		errors={form?.errors}
 		people={data.people}

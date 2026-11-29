@@ -36,7 +36,9 @@
 		busyLabel="Reading the receipt…"
 		photoBusyLabel="Reading the receipt…"
 		outcome={form && 'assist' in form ? form.assist : null}
-		filledNote="Filled in from the receipt. Who paid and the split are as usual."
+		filledNote={data.group.personal
+			? 'Filled in from the receipt, and it’s kept with it.'
+			: 'Filled in from the receipt, and it’s kept with it. Who paid and the split are as usual.'}
 		focusOnFail="#expense-amount"
 	/>
 {/if}
@@ -44,6 +46,7 @@
 <!-- A receipt fill swaps in a fresh form with the new values. -->
 {#key form}
 	<ExpenseForm
+		groupId={data.group.id}
 		values={form && 'values' in form && form.values ? form.values : data.values}
 		errors={form && 'errors' in form ? form.errors : undefined}
 		people={data.people}

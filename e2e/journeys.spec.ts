@@ -1027,3 +1027,89 @@ test('Note photos: a note of named QR codes, hidden from Home until it’s opene
 	await expect(page.locator('.photo-name')).toHaveText(['Back deck']);
 	expect(errors).toEqual([]);
 });
+
+test('Money: my own spending, a kept receipt, work for tax time, and reports by week', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	const png = {
+		name: `receipt-${run}.png`,
+		mimeType: 'image/png',
+		buffer: Buffer.from(
+			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+			'base64'
+		)
+	};
+
+	// Your own spending: on the Money tab, just yours.
+	await open(page, '/money');
+	await page.getByRole('link', { name: /My spending/ }).click();
+	await expect(page.getByText('Only you can see this.')).toBeVisible();
+	const groupUrl = page.url();
+
+	// Add some, with a receipt, marked as half for work. No "who paid" or dividing up.
+	await page.getByRole('link', { name: 'Add spending' }).click();
+	await expect(page.getByText('Who paid')).toHaveCount(0);
+	await page.locator('#expense-amount').fill('42.00');
+	await page.getByLabel('What was it for?').fill(`Desk lamp ${run}`);
+	await page.locator('label[for="expense-pick-receipt"]').click();
+	await page.locator('input[name="receipt_file"]').setInputFiles(png);
+	await expect(page.getByText('Kept with this when you save')).toBeVisible();
+	await page.locator('label[for="expense-pick-work"]').click();
+	await page.locator('.work-switch').click();
+	await expect(page.getByRole('switch', { name: /For work/ })).toBeChecked();
+	await page.getByLabel('Percent for work').fill('50');
+	await page
+		.getByRole('button', { name: 'Save' })
+		.or(page.getByRole('button', { name: 'Add it' }))
+		.click();
+	await expect(page).toHaveURL(groupUrl);
+
+	const row = page.getByRole('link', { name: new RegExp(`Desk lamp ${run}`) });
+	await expect(row.getByLabel('Receipt kept')).toBeVisible();
+	await expect(row.getByLabel('Work expense')).toBeVisible();
+
+	// Open it again: the receipt shows, and so does the work mark.
+	await row.click();
+	await expect(page.getByRole('button', { name: 'View the receipt' })).toBeVisible();
+	const receipt = page.locator('.receipt-thumb img');
+	await expect(receipt).toHaveJSProperty('complete', true);
+	expect(await receipt.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(
+		0
+	);
+	await expect(page.getByRole('switch', { name: /For work/ })).toBeChecked();
+	await expect(page.getByLabel('Percent for work')).toHaveValue('50');
+
+	// Tax time: it's there at half, and the download is a zip with the spreadsheet and receipt.
+	await open(page, '/money/work');
+	const listed = page.getByRole('link', { name: new RegExp(`Desk lamp ${run}`) });
+	await expect(listed).toContainText('$21.00');
+	await expect(listed).toContainText('50% of $42.00');
+	const href = await page.getByRole('link', { name: 'Download for tax' }).getAttribute('href');
+	const download = await page.request.get(href!);
+	expect(download.headers()['content-type']).toBe('application/zip');
+	const zip = await download.body();
+	expect(zip.subarray(0, 4).toString('hex')).toBe('504b0304');
+	const text = zip.toString('latin1');
+	expect(text).toContain('.csv');
+	expect(text).toContain(`Desk lamp ${run} 42.00.jpg`);
+	expect(text).toMatch(new RegExp(`Desk lamp ${run},\\w+,My spending,42.00,50,21.00`));
+
+	// Reports: by the week, and without a category, remembered on this phone.
+	await open(page, '/money/sample-group-place/reports');
+	await page.getByRole('link', { name: 'Week', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Week by week' })).toBeVisible();
+	await page.getByRole('button', { name: 'All categories' }).click();
+	await page.getByRole('dialog').getByText('Rent', { exact: true }).click();
+	await expect(page.getByRole('dialog').getByRole('switch', { name: 'Rent' })).not.toBeChecked();
+	await page.getByRole('dialog').getByRole('button', { name: 'Show' }).click();
+	await expect(page.getByRole('button', { name: 'Without Rent' })).toBeVisible();
+	await open(page, '/money/sample-group-place/reports?period=month');
+	await expect(page.getByRole('button', { name: 'Without Rent' })).toBeVisible();
+	await expect(page.locator('.bars').getByText('Rent', { exact: true })).toHaveCount(0);
+	await page.getByRole('link', { name: 'Show all' }).click();
+	await expect(page.getByRole('button', { name: 'All categories' })).toBeVisible();
+
+	expect(errors).toEqual([]);
+});

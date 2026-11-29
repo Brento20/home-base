@@ -7,16 +7,19 @@
 	import PaceChart from '#lib/features/expenses/PaceChart.svelte';
 	import SegmentedNav from '#lib/ui/SegmentedNav.svelte';
 	import CompareBars from '#lib/features/expenses/CompareBars.svelte';
+	import PeriodBars from '#lib/features/expenses/PeriodBars.svelte';
+	import Sheet from '#lib/ui/Sheet.svelte';
 	import TrendChart from '#lib/features/expenses/TrendChart.svelte';
-	import { categoryColour, categoryLabel } from '#lib/features/expenses/categories.js';
+	import { CATEGORIES, categoryColour, categoryLabel } from '#lib/features/expenses/categories.js';
 	import { nameOf } from '#lib/features/expenses/describe.js';
 	import { formatMoney } from '#lib/features/expenses/money.js';
 	import { daysBetween } from '#lib/time.js';
 	import {
 		describeChange,
 		describeRange,
-		isWholeMonth,
-		shiftMonth,
+		PERIODS,
+		shiftPeriod,
+		type DateRange,
 		type ReportExpense
 	} from '#lib/features/expenses/report.js';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
@@ -42,6 +45,26 @@
 	}
 
 	const categoryHref = (key: string | null) => hrefWith({ category: key });
+	const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+	/** A week, fortnight or month: by a day in it, with the category and dates cleared. */
+	const periodHref = (range: DateRange) =>
+		hrefWith({ at: range.from, from: null, to: null, category: null });
+
+	// Categories left out of every figure ("without rent"), and the picker for them.
+	let picking = $state(false);
+	const hidden = $derived(new Set(data.hidden));
+	const hiddenWords = $derived(
+		CATEGORIES.filter((c) => hidden.has(c.key))
+			.map((c) => c.label)
+			.join(', ')
+	);
+	/** The page's query, less what the picker sets, for its hidden fields. */
+	const carried = $derived(
+		[...page.url.searchParams].filter(
+			([key]) => !['hide', 'show', 'hiding', 'category'].includes(key)
+		)
+	);
 	const shortDate = (dateISO: string) =>
 		new Date(`${dateISO}T00:00:00Z`).toLocaleDateString('en-AU', {
 			day: 'numeric',
@@ -50,29 +73,19 @@
 		});
 	const count = (n: number) => `${n} ${n === 1 ? 'expense' : 'expenses'}`;
 
-	/** A short name for a range in a sentence: "October", or "the 14 days before". */
-	function rangeName(range: { from: string; to: string }) {
-		return isWholeMonth(range)
-			? new Date(`${range.from}T00:00:00Z`).toLocaleDateString('en-AU', {
-					month: 'long',
-					timeZone: 'UTC'
-				})
-			: describeRange(range);
-	}
-
 	// Overview's headline: the total, how it compares, and the daily average. This month is
 	// measured against the same point last month, not all of it, so day 5 isn't "down 80%".
 	const headline = $derived.by(() => {
 		if (data.mode !== 'overview') return null;
 		const { report, previous, pace } = data;
-		const soFar = data.isCurrentMonth && pace.now.length > 0;
+		const soFar = data.isCurrent && pace.now.length > 0;
 		const days = soFar ? pace.now.length : daysBetween(report.range.from, report.range.to) + 1;
 		const against = soFar
 			? (pace.before[Math.min(pace.now.length, pace.before.length) - 1] ?? 0)
 			: previous.totalCents;
 		const change = report.totalCents - against;
 		const ratio = against > 0 ? change / against : null;
-		const when = soFar ? `this time in ${rangeName(previous.range)}` : rangeName(previous.range);
+		const when = soFar ? data.soFarName : data.beforeName;
 		return {
 			daily: Math.round(report.totalCents / Math.max(days, 1)),
 			change,
@@ -105,13 +118,63 @@
 
 <div class="modes">
 	<SegmentedNav
-		label="Report type"
-		items={[
-			{ href: base, label: 'Overview' },
-			{ href: `${base}?mode=compare`, label: 'Compare' }
-		]}
+		label="Report by"
+		items={PERIODS.map((period) => ({ href: `${base}?period=${period.key}`, label: period.label }))}
+		active={data.mode === 'overview' && data.period
+			? PERIODS.findIndex((period) => period.key === data.period)
+			: -1}
 	/>
 </div>
+
+<div class="filters">
+	<button
+		type="button"
+		class="filter-chip"
+		class:on={hidden.size > 0}
+		onclick={() => (picking = true)}
+	>
+		<Icon name="filter" size={16} />
+		{hidden.size ? `Without ${hiddenWords}` : 'All categories'}
+	</button>
+	{#if hidden.size}
+		<a
+			class="button-quiet"
+			href={hrefWith({ hide: '', hiding: null, show: null })}
+			data-sveltekit-noscroll>Show all</a
+		>
+	{/if}
+</div>
+
+<Sheet open={picking} title="Categories" onclose={() => (picking = false)}>
+	<form method="GET" action={base} class="picker" onsubmit={() => (picking = false)}>
+		{#each carried as [key, value] (key + value)}
+			<input type="hidden" name={key} {value} />
+		{/each}
+		<input type="hidden" name="hiding" value="1" />
+		<p class="picker-note">Turn off anything you want left out, like rent.</p>
+		<ul class="grouped">
+			{#each CATEGORIES as category (category.key)}
+				<li>
+					<label class="grouped-row switch-row">
+						<span class="grouped-label picker-label"
+							><span class="swatch" style:--swatch={category.colour}></span>{category.label}</span
+						>
+						<input
+							class="hidden-input"
+							type="checkbox"
+							role="switch"
+							name="show"
+							value={category.key}
+							checked={!hidden.has(category.key)}
+						/>
+						<span class="switch" aria-hidden="true"></span>
+					</label>
+				</li>
+			{/each}
+		</ul>
+		<button class="button-primary">Show</button>
+	</form>
+</Sheet>
 
 {#snippet drillList(expenses: ReportExpense[])}
 	{#if expenses.length === 0}
@@ -136,36 +199,40 @@
 
 {#if data.mode === 'overview'}
 	{@const { report } = data}
-	{@const whole = isWholeMonth(report.range)}
 	<div class="period">
-		{#if whole}
-			{@const previous = shiftMonth(report.range, -1)}
-			{@const next = shiftMonth(report.range, 1)}
+		{#if data.period}
+			{@const before = shiftPeriod(data.period, report.range, -1)}
+			{@const after = shiftPeriod(data.period, report.range, 1)}
 			<a
 				class="step"
-				href={hrefWith({ from: previous.from, to: previous.to, category: null })}
-				aria-label="Previous month"
-				data-sveltekit-reset="false"><Icon name="back" size={20} /></a
+				href={periodHref(before)}
+				aria-label="Previous {data.period}"
+				data-sveltekit-noscroll><Icon name="back" size={20} /></a
 			>
-			<h2>{describeRange(report.range)}</h2>
-			{#if data.isCurrentMonth}
+			<span class="period-title">
+				<h2>{data.title}</h2>
+				{#if data.title !== data.dates}<span class="period-dates">{data.dates}</span>{/if}
+			</span>
+			{#if data.isCurrent}
 				<span class="step" aria-hidden="true"></span>
 			{:else}
 				<a
 					class="step"
-					href={hrefWith({ from: next.from, to: next.to, category: null })}
-					aria-label="Next month"
-					data-sveltekit-reset="false"><Icon name="chevron" size={20} /></a
+					href={after.from > data.today
+						? hrefWith({ at: null, from: null, to: null })
+						: periodHref(after)}
+					aria-label="Next {data.period}"
+					data-sveltekit-noscroll><Icon name="chevron" size={20} /></a
 				>
 			{/if}
 		{:else}
-			<h2>{describeRange(report.range)}</h2>
-			<a class="button-quiet" href={base}>This month</a>
+			<span class="period-title"><h2>{data.title}</h2></span>
+			<a class="button-quiet" href={hrefWith({ from: null, to: null, at: null })}>Back to now</a>
 		{/if}
 	</div>
 
-	<details class="custom" open={!whole}>
-		<summary>Custom dates</summary>
+	<details class="custom" open={!data.period}>
+		<summary>Pick dates&nbsp;·&nbsp;<a href="{base}?mode=compare">compare two ranges</a></summary>
 		<form method="GET" action={base} class="range-form">
 			<label class="field">
 				<span class="field-label">From</span>
@@ -206,6 +273,23 @@
 		{/if}
 	</GlassCard>
 
+	{#if data.period && data.history.length}
+		<section aria-labelledby="history-heading">
+			<h2 id="history-heading" class="section-label caption-label">
+				{data.category
+					? `${categoryLabel(data.category)}, ${data.period} by ${data.period}`
+					: capitalise(`${data.period} by ${data.period}`)}
+			</h2>
+			<PeriodBars
+				history={data.history}
+				current={report.range}
+				hrefFor={periodHref}
+				unit={data.period}
+				colour={data.category ? categoryColour(data.category) : 'var(--chart-1)'}
+			/>
+		</section>
+	{/if}
+
 	{#if report.count === 0}
 		<p class="quiet spaced">No expenses in {describeRange(report.range)}.</p>
 	{:else}
@@ -221,6 +305,8 @@
 				categories={report.categories}
 				selected={data.category}
 				hrefFor={categoryHref}
+				changes={data.changes}
+				against={data.isCurrent ? data.soFarName : data.beforeName}
 			/>
 		</section>
 
@@ -256,8 +342,8 @@
 			<PaceChart
 				now={data.pace.now}
 				before={data.pace.before}
-				nowLabel={rangeName(report.range)}
-				beforeLabel={rangeName(data.previous.range)}
+				nowLabel={data.title}
+				beforeLabel={capitalise(data.beforeName)}
 				colour={data.category ? categoryColour(data.category) : 'var(--chart-1)'}
 			/>
 		</section>
@@ -415,6 +501,75 @@
 {/if}
 
 <style>
+	.filters {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 14px 0 var(--space-m);
+	}
+
+	.filter-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		max-width: 100%;
+		min-height: 36px;
+		padding: 0 14px 0 12px;
+		overflow: hidden;
+		border: 1px solid var(--colour-fill-strong);
+		border-radius: var(--radius-pill);
+		background: var(--colour-fill);
+		color: var(--colour-text-muted);
+		font-size: var(--text-small);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.filter-chip.on {
+		border-color: var(--colour-accent);
+		color: var(--colour-text);
+	}
+
+	.picker {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-m);
+	}
+
+	.picker-note {
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	.picker-label {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 10px;
+		text-align: left;
+	}
+
+	.picker .swatch {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--swatch);
+	}
+
+	.period-title {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
+		text-align: center;
+	}
+
+	.period-dates {
+		font-size: var(--text-small);
+		color: var(--colour-text-faint);
+	}
+
 	.modes {
 		margin-bottom: var(--space-l);
 	}

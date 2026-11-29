@@ -1,6 +1,8 @@
 <script lang="ts">
 	import IconEtching from '#lib/icons/IconEtching.svelte';
 	import GroupCard from '#lib/features/expenses/GroupCard.svelte';
+	import PersonalCard from '#lib/features/expenses/PersonalCard.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import RoundButton from '#lib/ui/RoundButton.svelte';
 	import { kept } from '#lib/ui/kept.svelte.js';
@@ -27,8 +29,13 @@
 	{/snippet}
 </PageHeader>
 
-<Reveal of={screen} placeholder={[84, 84]} gap={14} label="Loading money">
-	{#snippet children({ groups })}
+<Reveal
+	of={screen}
+	placeholder={[84, 84, { height: 124, heading: true }]}
+	gap={14}
+	label="Loading money"
+>
+	{#snippet children({ groups, personal })}
 		{#if groups.length === 0}
 			<span class="empty-motif"><IconEtching icon="split-expense" /></span>
 			<p class="empty">
@@ -50,6 +57,19 @@
 				{/each}
 			</div>
 		{/if}
+
+		<section class="yours" aria-labelledby="yours-heading">
+			<h2 id="yours-heading" class="section-heading">Just you</h2>
+			<PersonalCard personal={personal ?? null} />
+			<a class="work-row" href="/money/work">
+				<Icon name="suitcase" size={20} />
+				<span class="work-text">
+					<span>Work expenses</span>
+					<span class="work-detail">Receipts and totals for tax time</span>
+				</span>
+				<Icon name="chevron" size={16} />
+			</a>
+		</section>
 	{/snippet}
 </Reveal>
 
@@ -73,5 +93,45 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+	}
+
+	.yours {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		margin-top: var(--space-xl);
+	}
+
+	.yours .section-heading {
+		margin-bottom: 4px;
+	}
+
+	.work-row {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		padding: 10px 6px 10px 18px;
+		color: var(--colour-text);
+		text-decoration: none;
+	}
+
+	.work-row > :global(.icon) {
+		color: var(--colour-text-muted);
+	}
+
+	.work-row > :global(.icon:last-child) {
+		color: var(--colour-text-faint);
+	}
+
+	.work-text {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.work-detail {
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
 	}
 </style>

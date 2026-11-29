@@ -24,6 +24,9 @@ export const actions: Actions = {
 			.filter((id) => household.members.some((p) => p.id === id) && !group.memberIds.includes(id));
 		if (memberIds.length === 0) return fail(400, { add: { message: 'Pick someone to add.' } });
 
+		// Your own spending is just yours (the database refuses too).
+		if (group.personal)
+			return fail(400, { add: { message: 'Your own spending is just for you.' } });
 		const { message } = await addGroupMembers(locals, group.id, memberIds);
 		if (message) return fail(400, { add: { message } });
 		return { add: { message: null, saved: true } };

@@ -12,9 +12,13 @@
 		selected: string | null;
 		/** Where tapping a category goes (null clears the selection). */
 		hrefFor: (key: string | null) => string;
+		/** How much each moved against the period before (cents, by category key). */
+		changes?: Record<string, number>;
+		/** That period, in a sentence: "last week". */
+		against?: string;
 	}
 
-	let { categories, selected, hrefFor }: Props = $props();
+	let { categories, selected, hrefFor, changes, against = 'before' }: Props = $props();
 
 	const max = $derived(Math.max(1, ...categories.map((c) => c.cents)));
 	const percent = (share: number) =>
@@ -34,7 +38,15 @@
 				)} of spending, {category.count} {category.count === 1 ? 'expense' : 'expenses'}"
 			>
 				<span class="row">
-					<span class="label">{category.label}</span>
+					<span class="label"
+						>{category.label}{#if changes && changes[category.key]}{@const change =
+								changes[category.key]}<span
+								class="change"
+								class:up={change > 0}
+								title="{change > 0 ? 'Up' : 'Down'} {formatMoney(Math.abs(change))} on {against}"
+								>{change > 0 ? '↑' : '↓'} {formatMoney(Math.abs(change))}</span
+							>{/if}</span
+					>
 					<span class="share">{percent(category.share)}</span>
 					<span class="amount">{formatMoney(category.cents)}</span>
 				</span>
@@ -52,6 +64,18 @@
 </ul>
 
 <style>
+	.change {
+		margin-left: 8px;
+		font-size: var(--text-micro);
+		font-weight: var(--weight-strong);
+		color: var(--colour-text-faint);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.change.up {
+		color: var(--colour-accent);
+	}
+
 	.bars {
 		display: flex;
 		flex-direction: column;

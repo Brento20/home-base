@@ -350,7 +350,8 @@ export const sampleImportedUids = new Set<string>();
  */
 export const sampleExpenseGroups: ExpenseGroup[] = [
 	{ id: 'sample-group-place', name: 'Our Place', memberIds: [brenton.id, chris.id] },
-	{ id: 'sample-group-car', name: 'Car', memberIds: [brenton.id, chris.id] }
+	{ id: 'sample-group-car', name: 'Car', memberIds: [brenton.id, chris.id] },
+	{ id: 'sample-group-mine', name: 'My spending', memberIds: [brenton.id], personal: true }
 ];
 
 const halves = (amountCents: number) => [
@@ -380,6 +381,17 @@ const sampleExpense = (
 
 const place = 'sample-group-place';
 const car = 'sample-group-car';
+
+/** Brenton's own spending: his alone, so no halves. */
+const mine = (
+	daysAgo: number,
+	description: string,
+	amountCents: number,
+	category: Expense['category']
+): Expense => ({
+	...sampleExpense('sample-group-mine', daysAgo, description, amountCents, category, brenton.id),
+	shares: [{ profileId: brenton.id, owedCents: amountCents, input: null }]
+});
 
 /** The sample home's internet, split in half and added each month (see sampleExpenses' Internet). */
 export const sampleRecurring: RecurringBill[] = [
@@ -424,8 +436,43 @@ export const sampleExpenses: Expense[] = [
 	sampleExpense(place, 83, 'Groceries', 10450, 'groceries', brenton.id),
 	sampleExpense(car, 5, 'Petrol', 8200, 'transport', chris.id),
 	sampleExpense(car, 26, 'Rego', 41200, 'transport', brenton.id),
-	sampleExpense(car, 48, 'Petrol', 7650, 'transport', brenton.id)
+	sampleExpense(car, 48, 'Petrol', 7650, 'transport', brenton.id),
+	...[
+		mine(1, 'Coffee', 550, 'eating_out'),
+		{ ...mine(2, 'Officeworks: printer ink', 8495, 'other'), id: 'sample-expense-ink' },
+		mine(4, 'Lunch with Sam', 3400, 'eating_out'),
+		{ ...mine(8, 'Phone bill', 6500, 'utilities'), id: 'sample-expense-phone' },
+		mine(9, 'Haircut', 4500, 'other'),
+		mine(13, 'Opal top-up', 5000, 'transport'),
+		mine(16, 'Coffee', 550, 'eating_out'),
+		mine(22, 'Gym', 3600, 'other'),
+		mine(30, 'Opal top-up', 5000, 'transport'),
+		mine(38, 'Phone bill', 6500, 'utilities')
+	].map((expense) =>
+		expense.id === 'sample-expense-ink'
+			? { ...expense, receiptPath: 'sample-group-mine/sample-receipt-ink.svg' }
+			: expense
+	)
 ];
+
+/** Receipts kept in sample mode, by path (receipt-files.server.ts). */
+export const sampleReceiptFiles = new Map<string, { bytes: Uint8Array; type: string }>([
+	[
+		'sample-group-mine/sample-receipt-ink.svg',
+		{
+			type: 'image/svg+xml',
+			bytes: new TextEncoder().encode(
+				`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="560" viewBox="0 0 360 560"><rect width="360" height="560" fill="#fbfaf7"/><g font-family="Courier, monospace" fill="#222" font-size="18"><text x="180" y="60" text-anchor="middle" font-size="24" font-weight="bold">OFFICEWORKS</text><text x="180" y="88" text-anchor="middle" font-size="14">Sample receipt</text><text x="30" y="160">Ink cartridge x2</text><text x="330" y="160" text-anchor="end">84.95</text><line x1="30" y1="200" x2="330" y2="200" stroke="#222" stroke-dasharray="4 4"/><text x="30" y="236" font-weight="bold">TOTAL</text><text x="330" y="236" text-anchor="end" font-weight="bold">$84.95</text><text x="30" y="270" font-size="14">GST included 7.72</text></g></svg>`
+			)
+		}
+	]
+]);
+
+/** Work marks in sample mode: expense id → how much of it was for work (work.server.ts). */
+export const sampleWorkMarks = new Map<string, number>([
+	['sample-expense-ink', 100],
+	['sample-expense-phone', 40]
+]);
 
 const sampleSettlement = (
 	groupId: string,

@@ -187,6 +187,8 @@ export interface ExpenseGroup {
 	id: string;
 	name: string;
 	memberIds: string[];
+	/** Your own spending: a group of one that only you can see (no splits or balances). */
+	personal?: boolean;
 }
 
 /** A group on the Money tab, with where the signed-in person stands in it. */
@@ -218,6 +220,8 @@ export interface Expense {
 	createdAt: string;
 	/** The recurring bill that added it, if one did. */
 	recurringId?: string | null;
+	/** Its receipt in storage (<group id>/<file>), if one was kept. */
+	receiptPath?: string | null;
 }
 
 /** A repayment recorded with Settle up. */
