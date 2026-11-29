@@ -6,8 +6,8 @@
  * keeps the line until then: at most one AI call a day unless something changes.
  */
 import { formatMoneyShort } from '#lib/features/expenses/money.js';
-import { addDays, zonedParts } from '#lib/time.js';
-import type { Plan, Profile, Task } from '#lib/types.js';
+import { addDays, todayISO, zonedParts } from '#lib/time.js';
+import type { ExpenseGroupSummary, Plan, Profile, Task } from '#lib/types.js';
 
 export interface MoneyLine {
 	name: string;
@@ -194,4 +194,30 @@ export function numbersCheckOut(line: string, facts: WeekFacts): boolean {
 	];
 	for (const n of counts) if (n > 0) known.add(String(n));
 	return plainNumbers(line).every((n) => known.has(n));
+}
+
+/** Your settle-up amounts with each person, added up across groups: positive, they owe you. */
+export function debtsWithYou(groups: ExpenseGroupSummary[], me: string): DebtsWithYou {
+	const debts: DebtsWithYou = new Map();
+	for (const group of groups) {
+		for (const debt of group.myDebts) {
+			const other = debt.from === me ? debt.to : debt.from;
+			const signed = debt.from === me ? -debt.cents : debt.cents;
+			debts.set(other, (debts.get(other) ?? 0) + signed);
+		}
+	}
+	return debts;
+}
+
+/** The day's facts, the plain line and the key the friendly line is kept under. */
+export function summariseWeek(
+	me: string,
+	plans: Plan[],
+	tasks: Task[],
+	groups: ExpenseGroupSummary[],
+	people: Profile[]
+) {
+	const today = todayISO();
+	const facts = weekFacts(plans, tasks, debtsWithYou(groups, me), people, me, today);
+	return { facts, plain: plainSummary(facts), key: factsKey(facts, today) };
 }

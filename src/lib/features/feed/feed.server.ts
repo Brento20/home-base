@@ -20,8 +20,9 @@ export const REPLY_BODY_MAX = 1000;
  * Today loads only the newest few posts with the page; older ones come a few at a time from
  * /feed/older as you scroll (FeedSection), so the page and its 20-second refresh stay light.
  */
-export const FEED_FIRST_PAGE = 3;
-export const FEED_PAGE = 5;
+import { FEED_FIRST_PAGE } from './pages.js';
+
+export { FEED_FIRST_PAGE, FEED_PAGE } from './pages.js';
 /** The most one /feed/older request will return. */
 export const FEED_MAX = 50;
 

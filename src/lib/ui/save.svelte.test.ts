@@ -5,7 +5,11 @@ const navigation = vi.hoisted(() => ({
 	invalidate: vi.fn(async (_key: string) => {})
 }));
 const state = vi.hoisted(() => ({
-	page: { data: {} as Record<string, unknown>, url: { href: 'https://home.test/' } }
+	page: {
+		data: {} as Record<string, unknown>,
+		url: { href: 'https://home.test/' },
+		route: { id: '/(app)' as string | null }
+	}
 }));
 vi.mock('$app/navigation', () => navigation);
 vi.mock('$app/state', () => state);

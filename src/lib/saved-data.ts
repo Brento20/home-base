@@ -4,8 +4,8 @@
  * src/lib/ui/saved-data.ts).
  *
  * The server answers in well under a second; a phone's connection can take several to carry
- * the answer back. So the fastest request is the one not made: a page's data (its __data.json),
- * a tab's screen (/screen/…) and older feed posts are kept on the phone, and
+ * the answer back. So the fastest request is the one not made: a page's data (its __data.json)
+ * and older feed posts are kept on the phone (the tabs' own data is kept by src/lib/data), and
  *
  *   - under FRESH_MS old: used as is, nothing sent;
  *   - older, up to KEEP_MS: used straight away, and fetched again quietly behind it; if the
@@ -25,15 +25,15 @@ export const KEEP_MS = 24 * 60 * 60_000;
 export const SAVED_AT = 'x-hb-saved-at';
 
 /** Which saved copy a request is for. */
-export type SavedKind = 'data' | 'screen' | 'json';
+export type SavedKind = 'data' | 'json';
 
 /**
- * Whether a GET is one the service worker keeps (and of which kind): page data, a tab's screen,
- * or one of the JSON lists a page fetches as you scroll (older posts, later plans).
+ * Whether a GET is one the service worker keeps (and of which kind): page data, or one of the JSON
+ * lists a page fetches as you scroll (older posts, later plans). The tabs' data (/data) isn't:
+ * the phone's data layer (src/lib/data) keeps that, with its own rules per kind of data.
  */
 export function savedKind(url: URL, accept: string | null): SavedKind | null {
 	if (url.pathname.endsWith('/__data.json')) return 'data';
-	if (url.pathname.startsWith('/screen/')) return 'screen';
 	if (
 		(url.pathname === '/feed/older' || url.pathname === '/plans/later') &&
 		accept?.includes('application/json')
@@ -72,7 +72,7 @@ export function keepableData(body: string): boolean {
 
 /**
  * The page a saved page-data URL belongs to ("/money/x/reports?period=week"), to tell whether
- * it's the one on screen. Null for screens and lists.
+ * it's the one on screen. Null for anything else.
  */
 export function pageOfData(url: URL): string | null {
 	if (!url.pathname.endsWith('/__data.json')) return null;
@@ -81,10 +81,4 @@ export function pageOfData(url: URL): string | null {
 	for (const name of [...search.keys()]) if (name.startsWith('x-sveltekit-')) search.delete(name);
 	const query = search.toString();
 	return query ? `${path}?${query}` : path;
-}
-
-/** The screen a saved /screen/… URL is ("money"), or null. */
-export function screenOf(url: URL): string | null {
-	const match = /^\/screen\/([\w-]+)$/.exec(url.pathname);
-	return match ? match[1] : null;
 }

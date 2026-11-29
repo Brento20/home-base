@@ -6,8 +6,7 @@ import {
 	pageOfData,
 	savedKey,
 	savedKind,
-	savedUse,
-	screenOf
+	savedUse
 } from './saved-data.js';
 
 const at = (path: string) => new URL(path, 'https://home.test');
@@ -17,7 +16,7 @@ describe('saved data', () => {
 		expect(savedKind(at('/money/g1/reports/__data.json?x-sveltekit-invalidated=001'), null)).toBe(
 			'data'
 		);
-		expect(savedKind(at('/screen/money'), 'application/json')).toBe('screen');
+		expect(savedKind(at('/data?d=scores'), 'application/json')).toBeNull();
 		expect(savedKind(at('/feed/older?before=x&limit=5'), 'application/json')).toBe('json');
 		expect(savedKind(at('/feed/older?before=x'), 'text/html')).toBeNull();
 		expect(savedKind(at('/money/g1/receipt?expense=1'), 'application/json')).toBeNull();
@@ -52,16 +51,13 @@ describe('saved data', () => {
 		).toBe(false);
 	});
 
-	it('knows which page or screen a saved copy is for', () => {
+	it('knows which page a saved copy is for', () => {
 		expect(pageOfData(at('/__data.json?x-sveltekit-invalidated=01'))).toBe('/');
 		expect(
 			pageOfData(
 				at('/money/g1/reports/__data.json?period=week&x-sveltekit-trailing-slash=1&hide=Rent')
 			)
 		).toBe('/money/g1/reports?period=week&hide=Rent');
-		expect(pageOfData(at('/screen/money'))).toBeNull();
-		expect(screenOf(at('/screen/money'))).toBe('money');
-		expect(screenOf(at('/screen/plans?month=2026-11'))).toBe('plans');
-		expect(screenOf(at('/money/__data.json'))).toBeNull();
+		expect(pageOfData(at('/data?d=scores'))).toBeNull();
 	});
 });

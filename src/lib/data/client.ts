@@ -1,0 +1,194 @@
+import { browser, version } from '$app/env';
+import { QueryClient } from '@tanstack/svelte-query';
+import { persistQueryClient } from '@tanstack/query-persist-client-core';
+import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
+import * as devalue from 'devalue';
+import { del, get, keys as storedKeys, set } from 'idb-keyval';
+import { domainOf, freshFor, type DataKey } from './domains.js';
+
+/**
+ * The phone's copy of the app's data (domains.ts), held by TanStack Query: one copy per piece,
+ * shared by every screen that shows it, used as is while fresh, shown at once and fetched again
+ * behind it when stale, and saved to the phone (IndexedDB, per person) so the app opens with
+ * what it last had. Requests are batched: whatever pieces are asked for in the same moment go in
+ * one /data request, and a piece already on its way is never asked for twice.
+ *
+ * On the server (rendering a page) there's no cache: each page render fetches what it needs,
+ * in one batch, and SvelteKit puts the answer in the page so the phone doesn't ask again.
+ */
+
+/** One piece's answer from /data. */
+type Answer = { value: unknown } | { failed: number };
+
+export class DataError extends Error {
+	constructor(
+		readonly key: string,
+		readonly status: number
+	) {
+		super(`Couldn’t load ${key} (${status})`);
+	}
+}
+
+/** How long a copy is kept at all (shown while a fresh one is fetched), and saved to the phone. */
+const KEEP_MS = 24 * 60 * 60_000;
+
+export const queryClient = new QueryClient({
+	defaultOptions: {
+		queries: {
+			gcTime: KEEP_MS,
+			retry: 1,
+			// Each load says when to refetch (screen.ts); nothing refetches by itself.
+			refetchOnWindowFocus: false,
+			refetchOnReconnect: false,
+			networkMode: 'always'
+		}
+	}
+});
+
+const queryKey = (key: string) => [domainOf(key), key] as const;
+
+/** Fetches pieces in one request, in a fixed order (so a page and its hydration ask alike). */
+async function fetchPieces(fetcher: typeof fetch, keys: string[]): Promise<Record<string, Answer>> {
+	const query = [...keys].sort().join(',');
+	const response = await fetcher(`/data?d=${encodeURIComponent(query)}`, {
+		headers: { accept: 'application/json' }
+	});
+	// Sent to sign in: the session has gone. The whole app starts again from there.
+	if (response.redirected && browser) {
+		location.assign(response.url);
+		throw new Error('Signed out');
+	}
+	if (!response.ok) throw new DataError(query, response.status);
+	return devalue.parse(await response.text()) as Record<string, Answer>;
+}
+
+interface Batch {
+	keys: Set<string>;
+	answers: Promise<Record<string, Answer>>;
+}
+
+// Batches waiting to go, by the fetch they'll use (each page render on the server has its own).
+const waiting = new WeakMap<typeof fetch, Batch>();
+
+/** Asks for one piece, in the batch going out this moment. */
+function fetchPiece(fetcher: typeof fetch, key: string): Promise<unknown> {
+	let batch = waiting.get(fetcher);
+	if (!batch) {
+		const keys = new Set<string>();
+		batch = {
+			keys,
+			answers: new Promise((resolve) => setTimeout(resolve, 0)).then(() => {
+				waiting.delete(fetcher);
+				return fetchPieces(fetcher, [...keys]);
+			})
+		};
+		waiting.set(fetcher, batch);
+	}
+	batch.keys.add(key);
+	return batch.answers.then((answers) => {
+		const answer = answers[key];
+		if (!answer) throw new DataError(key, 500);
+		if ('failed' in answer) throw new DataError(key, answer.failed);
+		return answer.value;
+	});
+}
+
+/**
+ * The phone's copy of a piece, if it has one: whether it's still fresh, and whether a save (or
+ * pull to refresh) has marked it changed, so it must be fetched again before it's trusted.
+ */
+export function peek(key: DataKey): { value: unknown; fresh: boolean; changed: boolean } | null {
+	if (!browser) return null;
+	const state = queryClient.getQueryState(queryKey(key));
+	if (!state || state.data === undefined) return null;
+	const fresh = !state.isInvalidated && Date.now() - state.dataUpdatedAt < freshFor(key);
+	return { value: state.data, fresh, changed: state.isInvalidated };
+}
+
+/**
+ * The pieces, from the phone's copy where it's fresh (or `fresh: false` asks for none), the rest
+ * in one request. On the server, always fetched.
+ */
+export async function ensure(
+	fetcher: typeof fetch,
+	keys: readonly DataKey[],
+	options: { refetch?: boolean } = {}
+): Promise<Record<string, unknown>> {
+	const values = await Promise.all(
+		keys.map((key) =>
+			browser
+				? queryClient.fetchQuery({
+						queryKey: queryKey(key),
+						queryFn: () => fetchPiece(fetcher, key),
+						staleTime: options.refetch ? 0 : freshFor(key)
+					})
+				: fetchPiece(fetcher, key)
+		)
+	);
+	return Object.fromEntries(keys.map((key, index) => [key, values[index]]));
+}
+
+/** Marks every piece in these domains out of date (a save changed them). */
+export function staleDomains(domains: readonly string[] | 'all') {
+	return queryClient.invalidateQueries({
+		predicate: (query) => domains === 'all' || domains.includes(String(query.queryKey[0])),
+		refetchType: 'none'
+	});
+}
+
+/** Puts a piece the server sent with something else (a save's answer) straight in. */
+export function putData(key: DataKey, value: unknown) {
+	queryClient.setQueryData(queryKey(key), value);
+}
+
+// Saved to the phone ------------------------------------------------------------------------
+
+const PREFIX = 'hb-data-';
+let stopSaving: (() => void) | null = null;
+
+/**
+ * Saves the copy to the phone for this person and brings back what was saved last time.
+ * Another person's saved data is deleted: a shared phone never shows the wrong home.
+ */
+export async function keepOnPhone(personId: string) {
+	if (!browser || stopSaving || typeof indexedDB === 'undefined') return;
+	const name = `${PREFIX}${personId}`;
+	try {
+		for (const key of await storedKeys())
+			if (String(key).startsWith(PREFIX) && key !== name) await del(key);
+	} catch {
+		return; // Storage refused (private mode): the copy just lives in memory.
+	}
+	const persister = createAsyncStoragePersister({
+		storage: {
+			getItem: async (key) => (await get<string>(key)) ?? null,
+			setItem: (key, value) => set(key, value),
+			removeItem: (key) => del(key)
+		},
+		key: name,
+		throttleTime: 1000,
+		serialize: (data) => devalue.stringify(data),
+		deserialize: (text) => devalue.parse(text)
+	});
+	const [unsubscribe, restored] = persistQueryClient({
+		queryClient,
+		persister,
+		maxAge: KEEP_MS,
+		buster: version
+	});
+	stopSaving = unsubscribe;
+	await restored.catch(() => {});
+}
+
+/** Forgets every copy, in memory and on the phone (signing out, or pull to refresh). */
+export async function forgetData({ onPhone = false } = {}) {
+	queryClient.removeQueries();
+	if (!onPhone || !browser) return;
+	stopSaving?.();
+	stopSaving = null;
+	try {
+		for (const key of await storedKeys()) if (String(key).startsWith(PREFIX)) await del(key);
+	} catch {
+		// Nothing saved, or storage refused.
+	}
+}

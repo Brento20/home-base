@@ -11,6 +11,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto, preloadData } from '$app/navigation';
+	import { staleDomains } from '#lib/data/client.js';
 	import { forgetSavedData } from './saved-data.js';
 	import { refresh as reload } from './save.svelte.js';
 	import { page } from '$app/state';
@@ -159,7 +160,7 @@
 					try {
 						// Everything fresh from the server, not the phone's saved copies.
 						await Promise.all([
-							forgetSavedData().then(() => reload('all')),
+							Promise.all([forgetSavedData(), staleDomains('all')]).then(() => reload('all')),
 							new Promise((done) => setTimeout(done, 700))
 						]);
 						refresh = 'done';

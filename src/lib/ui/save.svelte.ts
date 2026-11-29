@@ -17,8 +17,10 @@
  *     to be answered, so the server sees them in the order they were made.
  *   - Reloads after saves are shared (`refresh`): ten ticks in the supermarket make one or two
  *     reloads, not ten.
- *   - `refresh` says what to reload: everything (the default), a few `depends` keys, or nothing
- *     (the tap's own change is the whole story, as with reactions).
+ *   - What a save changed is marked stale in the phone's data (src/lib/data), worked out from
+ *     the action's address (`domainsTouchedBy`), and only the screens built from it reload.
+ *     `refresh` can say otherwise: a few `depends` keys, everything, or nothing (the tap's own
+ *     change is the whole story, as with reactions; the data is still marked stale).
  *
  * `saveEach` is the same for a list of rows, with the instant change and busy flag per row:
  * `ticks.for(item.id)` for the form, `ticks.pending(item.id)` and `ticks.busy(item.id)` to show.
@@ -28,6 +30,9 @@ import { SvelteMap } from 'svelte/reactivity';
 import { invalidate, refreshAll } from '$app/navigation';
 import { page } from '$app/state';
 import type { ActionResult, SubmitFunction } from '$app/forms';
+import { staleDomains } from '#lib/data/client.js';
+import { domainsTouchedBy } from '#lib/data/domains.js';
+import { onTab } from './screen.js';
 
 /** What to reload once a save is in: everything, the loads that `depends` on these keys, or nothing. */
 export type Refresh = 'all' | 'none' | readonly string[];
@@ -104,8 +109,12 @@ export function refresh(what: Refresh = 'all'): Promise<void> {
 		wantAll = false;
 		wantKeys.clear();
 		queued = null;
+		// Data keys ("data:tasks") rerun the tab loads built from that data (screen.ts); on any
+		// other page, its own loads rerun too, since they read the database themselves.
+		const everything =
+			all || (keys.some((key) => key.startsWith('data:')) && !onTab(page.route.id));
 		const run = (async () => {
-			await (all ? refreshAll() : Promise.all(keys.map((key) => invalidate(key))));
+			await (everything ? refreshAll() : Promise.all(keys.map((key) => invalidate(key))));
 			await settled();
 		})();
 		running = run;
@@ -181,6 +190,7 @@ export class SaveEach<P = true> {
 			input.controller.signal.addEventListener('abort', () => finish(null), { once: true });
 
 			if (options.serial && before) await before;
+			const touched = domainsTouchedBy(input.action);
 
 			return async ({ result, update }) => {
 				markAnswered();
@@ -190,10 +200,15 @@ export class SaveEach<P = true> {
 						typeof options.reset === 'function' ? options.reset(result) : (options.reset ?? false);
 					const was = page.url.href;
 					const own = options.quiet && (result.type === 'success' || result.type === 'failure');
+					// What the save changed is stale wherever it's kept (src/lib/data), before
+					// anything reloads or a redirect opens another tab.
+					if (result.type === 'success' || result.type === 'redirect') await staleDomains(touched);
 					if (!own) await update({ reset, refreshAll: false, navigate: options.navigate ?? true });
 					// A redirect or a move to the action's page has loaded fresh data already.
 					if (result.type === 'success' && page.url.href === was) {
-						await refresh(options.refresh ?? 'all');
+						await refresh(
+							options.refresh ?? (touched === 'all' ? 'all' : touched.map((d) => `data:${d}`))
+						);
 					}
 				} finally {
 					finish(result);

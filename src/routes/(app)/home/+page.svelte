@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { forgetData, staleDomains } from '#lib/data/client.js';
 	import { pick } from '#lib/copy/pick.js';
 	import { EMPTY } from '#lib/copy/voice.js';
 	import ChoreRoster from '#lib/features/home/ChoreRoster.svelte';
@@ -52,7 +53,10 @@
 		if (!data.unread) return;
 		const timer = setTimeout(async () => {
 			const response = await fetch('/notifications/seen', { method: 'POST' }).catch(() => null);
-			if (response?.ok) await invalidate('app:unread');
+			if (response?.ok) {
+				staleDomains(['notifications']);
+				await invalidate('app:unread');
+			}
 		}, 1500);
 		return () => clearTimeout(timer);
 	});
@@ -239,7 +243,7 @@
 	</li>
 	{#if !data.sampleMode}
 		<li>
-			<form method="POST" action="/logout">
+			<form method="POST" action="/logout" onsubmit={() => forgetData({ onPhone: true })}>
 				<button class="grouped-row danger">Sign out</button>
 			</form>
 		</li>

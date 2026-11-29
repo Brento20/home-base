@@ -52,7 +52,11 @@
 		"@fontsource-variable/geist": "^5.3.0",
 		"@supabase/ssr": "^0.12.7",
 		"@supabase/supabase-js": "^2.119.0",
+		"@tanstack/query-async-storage-persister": "^5.108.4",
+		"@tanstack/query-persist-client-core": "^5.108.4",
+		"@tanstack/svelte-query": "^6.4.7",
 		"ical.js": "^2.2.1",
+		"idb-keyval": "^6.3.0",
 		"uqr": "^0.1.3"
 	}
 }

@@ -384,11 +384,12 @@ test('Live refresh: Today reloads its own data each minute, other screens nothin
 	page
 }) => {
 	await page.clock.install();
+	// Page data, and the pieces of the tabs' data each /data request asks for.
 	const loads: string[] = [];
 	page.on('request', (request) => {
 		const url = new URL(request.url());
-		if (url.pathname.endsWith('__data.json') || url.pathname.startsWith('/screen/'))
-			loads.push(url.pathname);
+		if (url.pathname.endsWith('__data.json')) loads.push(url.pathname);
+		if (url.pathname === '/data') loads.push(...(url.searchParams.get('d') ?? '').split(','));
 	});
 
 	await open(page, '/');
@@ -398,8 +399,17 @@ test('Live refresh: Today reloads its own data each minute, other screens nothin
 	loads.length = 0;
 	await page.clock.runFor(61_000);
 	await expect.poll(() => loads.length).toBeGreaterThan(0);
-	// Only Today's own screen and feed reload; the layouts above it don't.
-	expect(loads.every((path) => path === '/screen/today' || path === '/screen/feed')).toBe(true);
+	// Only Today's own pieces that have gone stale come again; nothing above it reloads.
+	const today = [
+		'plans:upcoming',
+		'tasks:week',
+		'lists:active',
+		'scores',
+		'money:groups',
+		'start',
+		'feed'
+	];
+	expect(loads.every((key) => today.includes(key))).toBe(true);
 
 	await page.locator('nav').getByRole('link', { name: 'Plans' }).click();
 	await expect(page).toHaveURL(/\/plans/);
@@ -421,13 +431,13 @@ test.describe(() => {
 		const warmed: string[] = [];
 		page.on('request', (request) => warmed.push(new URL(request.url()).pathname));
 		await open(page, '/');
-		// Once the app has settled, the other tabs' data is fetched ahead.
-		await expect.poll(() => warmed.includes('/screen/home'), { timeout: 20_000 }).toBe(true);
+		// Once the app has settled, the other tabs' data is fetched ahead, in one request.
+		await expect.poll(() => warmed.includes('/data'), { timeout: 20_000 }).toBe(true);
 		await page.waitForLoadState('networkidle');
 
 		// From now on the server takes four seconds to answer. Each tab still opens straight away,
 		// whole (no placeholders), from the phone's copy, and updates when the answer comes.
-		await page.route('**/screen/**', async (route) => {
+		await page.route('**/data?**', async (route) => {
 			await new Promise((resolve) => setTimeout(resolve, 4_000));
 			await route.continue().catch(() => {});
 		});
@@ -1282,23 +1292,23 @@ test('Saved data: a page seen a moment ago opens without asking the server, unti
 	expect(reportsAsked()).toBe(4);
 
 	// Tabs the same: back to one seen a moment ago, and nothing goes to the server.
-	const screensAsked: string[] = [];
-	await context.route(/\/screen\//, async (route) => {
-		screensAsked.push(new URL(route.request().url()).pathname);
-		await route.continue();
+	const listsAsked: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (url.pathname === '/data' && url.searchParams.get('d')?.includes('lists:active'))
+			listsAsked.push(url.href);
 	});
 	const tabs = page.getByRole('navigation', { name: 'Main' });
-	const listsAsked = () => screensAsked.filter((path) => path === '/screen/lists').length;
-	// Saved data was forgotten above, so the first visit asks.
 	await tabs.getByRole('link', { name: 'Lists' }).click();
 	await page.waitForURL(/\/lists$/);
-	await expect.poll(listsAsked).toBe(1);
+	await page.waitForLoadState('networkidle');
+	const afterFirst = listsAsked.length;
 	await tabs.getByRole('link', { name: 'Money' }).click();
 	await page.waitForURL(/\/money$/);
 	await tabs.getByRole('link', { name: 'Lists' }).click();
 	await page.waitForURL(/\/lists$/);
 	await page.waitForTimeout(1000);
-	expect(listsAsked()).toBe(1);
+	expect(listsAsked.length).toBe(afterFirst);
 
 	expect(errors).toEqual([]);
 });

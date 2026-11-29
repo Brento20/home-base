@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { staleDomains } from '#lib/data/client.js';
 	/**
 	 * Every notification from the last two months, newest first, split into new and earlier. The
 	 * newest few also show at the top of Home. Phone notifications are set in Preferences.
@@ -19,7 +20,10 @@
 		if (!data.unread) return;
 		const timer = setTimeout(async () => {
 			const response = await fetch('/notifications/seen', { method: 'POST' }).catch(() => null);
-			if (response?.ok) await invalidate('app:unread');
+			if (response?.ok) {
+				staleDomains(['notifications']);
+				await invalidate('app:unread');
+			}
 		}, 1500);
 		return () => clearTimeout(timer);
 	});

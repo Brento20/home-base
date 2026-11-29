@@ -141,7 +141,7 @@ export function preloadTabs() {
 					.catch(() => {})
 			)
 		);
-		await warmScreens(['today', 'feed', 'plans', 'lists', 'tasks', 'money', 'home']);
+		await warmScreens();
 	};
 	const later = () => {
 		if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 3000 });

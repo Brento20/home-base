@@ -1,209 +1,136 @@
 import { browser } from '$app/env';
 import { invalidate } from '$app/navigation';
 import type { LoadEvent } from '@sveltejs/kit';
-import * as devalue from 'devalue';
-import { monthFromParam } from '#lib/features/plans/calendar.js';
+import { ensure, peek } from '#lib/data/client.js';
+import { domainOf, type DataKey } from '#lib/data/domains.js';
 import { LIVE_DATA } from '#lib/live-data.js';
-import type { ScreenData, ScreenName } from '#lib/screens/index.server.js';
-import { todayISO } from '#lib/time.js';
-import { remember } from './kept.svelte.js';
+import {
+	monthFor,
+	PLANS_VIEW_COOKIE,
+	plansView,
+	SCREENS,
+	TAB_KEYS,
+	type ScreenContext,
+	type ScreenData,
+	type ScreenName
+} from '#lib/screens/compose.js';
 
 /**
  * How the tabs load, so moving between them never waits on the server.
  *
- * Each tab's data comes from /screen/<name> (src/routes/(app)/screen, src/lib/screens), fetched
- * by the tab's +page.ts with `screen(event, name)`, never by a +page.server.ts load. That's the
- * point: SvelteKit can't start moving to a page until every server load for it has answered,
- * so a tab with a server load waited a full trip to the server on every tap, copy or no copy.
- * A +page.ts runs on the phone and can answer at once:
+ * Each tab is built from the app's shared data (src/lib/data: one copy of each piece, held by
+ * TanStack Query) by its +page.ts: `export const load = (event) => screen(event, 'lists')`.
+ * Never a +page.server.ts load: SvelteKit can't start moving to a page until every server load
+ * for it has answered, and a +page.ts can answer at once:
  *
- *   - Back to a screen this phone has shown (or fetched ahead, `warmScreens`): straight away,
- *     with the last copy. The fresh data streams in and updates it in place (kept.svelte.ts,
- *     Reveal.svelte, motion.ts).
- *   - A first visit: waits up to FIRST_VISIT_MS for the data, so it usually arrives whole; after
- *     that it shows placeholders where the screen can be drawn without its data (`guess`), or
- *     keeps waiting where it can't. Plans guesses list or month from how this phone last saw it.
- *   - Opening the app or a refresh, on the server: everything, so the first thing you see is the
- *     real screen. SvelteKit puts the answer in the page, so the phone doesn't fetch it again.
- *
- * Copies live in memory, for this session only. Underneath, the service worker keeps each
- * screen too and answers /screen/… itself while its copy is fresh (src/lib/saved-data.ts), so
- * going back to a tab a moment later sends nothing at all.
+ *   - Every piece on the phone and fresh: straight away, nothing sent.
+ *   - On the phone but stale: straight away from the copy; the pieces are fetched again behind
+ *     it (one request) and, if they changed, the tab reloads from the new copy.
+ *   - Changed by a save (marked stale by save.svelte.ts): the parts that come from those pieces
+ *     arrive when the fresh copy does, so a tick stays ticked until the server agrees.
+ *   - A piece the phone doesn't have: waits up to FIRST_VISIT_MS, then shows placeholders where
+ *     the tab can be drawn without it (`guess`, compose.ts) while it arrives.
+ *   - Opening the app or a refresh, on the server: everything, in one request SvelteKit puts in
+ *     the page, so the phone doesn't fetch it again.
  */
 
 /** How long a first visit waits for its data before showing placeholders. */
 export const FIRST_VISIT_MS = 150;
-
-type Data<N extends ScreenName> = ScreenData<N>;
 
 /** A screen's data with its streaming parts as the value or the promise of it. */
 type Streamed<D, S extends PropertyKey> = D extends unknown
 	? { [K in keyof D]: K extends S ? D[K] | Promise<D[K]> : D[K] }
 	: never;
 
-interface Spec<N extends ScreenName, S extends keyof Data<N>> {
-	/**
-	 * The parts that can arrive after the screen is up, each with the key the page keeps it under
-	 * (its kept() call), so a copy fetched ahead is found there.
-	 */
-	streams: { [K in S]: string | ((data: Data<N>) => string) };
-	/** Worked out on the phone each time rather than kept: today's date, the time. */
-	fresh?: () => Partial<Data<N>>;
-	/** What's needed to draw the screen before its data (placeholders), or null to wait for it. */
-	guess?: (url: URL) => Omit<Data<N>, S> | null;
-	/** Other things that reload it, for invalidate() (Today's minute-by-minute refresh). */
-	depends?: `${string}:${string}`[];
-}
+/** The tabs that refresh themselves while open (live-refresh.ts). */
+const LIVE: ScreenName[] = ['today', 'feed'];
 
-const spec = <N extends ScreenName, S extends keyof Data<N>>(_name: N, value: Spec<N, S>) => value;
+/** The route the last tab load was for: saves on a tab reload just what they changed. */
+let tabRoute: string | null = null;
+export const onTab = (routeId: string | null) => routeId !== null && routeId === tabRoute;
 
-const today = () => ({ today: todayISO() });
-
-/** Every screen, with its kept keys: these must match the pages' kept() calls. */
-export const SPECS = {
-	today: spec('today', {
-		streams: { screen: 'today' },
-		fresh: today,
-		guess: () => today(),
-		depends: [LIVE_DATA]
-	}),
-	feed: spec('feed', { streams: { feed: 'today-feed' }, guess: () => ({}), depends: [LIVE_DATA] }),
-	plans: spec('plans', {
-		streams: {
-			list: 'plans',
-			entries: (data) => (data.view === 'calendar' ? `plans-${data.month}` : '')
-		},
-		fresh: () => ({ today: todayISO(), now: new Date().toISOString() }),
-		// Drawn straight away even on a first visit: a month's grid needs no data, and the bare
-		// tab opens the way this phone last saw it (`lastPlansView`), list if never. A wrong guess
-		// is put right as the data lands (see `screen`).
-		guess: (url) => {
-			const asked = url.searchParams.get('view');
-			const view =
-				asked === 'calendar' || asked === 'list'
-					? asked
-					: url.searchParams.has('month')
-						? 'calendar'
-						: lastPlansView();
-			const base = { today: todayISO(), now: new Date().toISOString() };
-			type Outline = Omit<Data<'plans'>, 'list' | 'entries'>;
-			if (view === 'list') return { view, ...base } as Outline;
-			const month = monthFromParam(url.searchParams.get('month'), base.today);
-			return { view, month, ...base } as Outline;
-		}
-	}),
-	lists: spec('lists', { streams: { screen: 'lists' }, fresh: today, guess: () => today() }),
-	tasks: spec('tasks', { streams: { screen: 'tasks' }, fresh: today, guess: () => today() }),
-	money: spec('money', { streams: { screen: 'money' }, guess: () => ({}) }),
-	home: spec('home', { streams: { screen: 'home' }, guess: () => ({}) })
-};
-
-const PLANS_VIEW_KEY = 'hb-plans-view';
-
-/** List or month: how this phone last saw Plans (the server's cookie can't be read here). */
-function lastPlansView(): 'list' | 'calendar' {
+function rememberedView(): string | null {
 	try {
-		return localStorage.getItem(PLANS_VIEW_KEY) === 'calendar' ? 'calendar' : 'list';
+		return new RegExp(`(?:^|; )${PLANS_VIEW_COOKIE}=(\\w+)`).exec(document.cookie)?.[1] ?? null;
 	} catch {
-		return 'list';
+		return null;
 	}
 }
 
-/** The last whole answer for each screen (and its query), on this phone. */
-const last: Record<string, unknown> = Object.create(null);
-
-const keyOf = (name: ScreenName, search: string) => `${name}${search}`;
-
-async function fetchScreen<N extends ScreenName>(
-	fetcher: typeof fetch,
-	name: N,
-	search: string
-): Promise<Data<N>> {
-	const response = await fetcher(`/screen/${name}${search}`, {
-		headers: { accept: 'application/json' }
-	});
-	// Sent to sign in: the session has gone. The whole app starts again from there.
-	if (response.redirected && browser) {
-		location.assign(response.url);
-		throw new Error('Signed out');
-	}
-	if (!response.ok) throw new Error(`Couldn’t load ${name} (${response.status})`);
-	return devalue.parse(await response.text()) as Data<N>;
-}
-
-/** Keeps a fresh answer: as the screen's last copy, and each streaming part for its page. */
-function keep<N extends ScreenName>(name: N, search: string, data: Data<N>) {
-	if (!browser) return;
-	last[keyOf(name, search)] = data;
-	if (name === 'plans') {
-		try {
-			localStorage.setItem(PLANS_VIEW_KEY, (data as Data<'plans'>).view);
-		} catch {
-			// Private mode, say: the guess is just list.
-		}
-	}
-	const streams = SPECS[name].streams as Record<string, string | ((data: Data<N>) => string)>;
-	for (const [field, key] of Object.entries(streams)) {
-		if (!(field in (data as object))) continue;
-		remember(typeof key === 'function' ? key(data) : key, (data as Record<string, unknown>)[field]);
+function rememberView(view: string) {
+	try {
+		document.cookie = `${PLANS_VIEW_COOKIE}=${view}; path=/; max-age=31536000; samesite=lax`;
+	} catch {
+		// Cookies off: Plans opens as a list.
 	}
 }
 
 const wait = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
-/** Everything but the streaming parts and the ones worked out each time, to compare two answers. */
-function outline<N extends ScreenName>(name: N, data: Data<N>) {
-	const skip = new Set([
-		...Object.keys(SPECS[name].streams),
-		...Object.keys((SPECS[name] as Spec<N, never>).fresh?.() ?? {})
-	]);
-	return JSON.stringify(
-		Object.entries(data as object)
-			.filter(([key]) => !skip.has(key))
-			.sort(([a], [b]) => (a < b ? -1 : 1))
-	);
-}
-
-/**
- * A tab's load (its +page.ts): `export const load = (event) => screen(event, 'lists');`
- */
 export async function screen<N extends ScreenName>(
 	event: LoadEvent,
 	name: N
-): Promise<Streamed<Data<N>, keyof (typeof SPECS)[N]['streams']>> {
-	type Out = Streamed<Data<N>, keyof (typeof SPECS)[N]['streams']>;
-	const options = SPECS[name] as unknown as Spec<N, keyof Data<N>>;
-	event.depends(`screen:${name}`, ...(options.depends ?? []));
-	const search = event.url.search;
-	const arriving = fetchScreen(event.fetch, name, search);
+): Promise<Streamed<ScreenData<N>, (typeof SCREENS)[N]['streams'][number]>> {
+	type Out = Streamed<ScreenData<N>, (typeof SCREENS)[N]['streams'][number]>;
+	const spec = SCREENS[name];
+	const parent = (await event.parent()) as unknown as ScreenContext & { plansView?: string };
+	const view = plansView(event.url, browser ? rememberedView() : parent.plansView);
+	const month = monthFor(event.url);
+	const keys = spec.keys(event.url, view, month);
+	const compose = (pieces: Record<string, unknown>) =>
+		spec.compose(pieces, parent, view, month) as ScreenData<N>;
 
-	// The server (opening the app, a refresh): the whole screen, nothing streamed.
-	if (!browser) return (await arriving) as Out;
-
-	const shell = last[keyOf(name, search)] as Data<N> | undefined;
-	const start = shell ?? options.guess?.(event.url) ?? null;
-	arriving.then(
-		(data) => {
-			keep(name, search, data);
-			// Started from a copy or a guess that doesn't match (Plans switched to the month on
-			// another phone, say): load again, now from the fresh copy, so it's all of a piece.
-			if (start && outline(name, start as Data<N>) !== outline(name, data))
-				invalidate(`screen:${name}`);
-		},
-		() => {}
+	event.depends(
+		`screen:${name}`,
+		...new Set(keys.map((key) => `data:${domainOf(key)}` as const)),
+		...(LIVE.includes(name) ? ([LIVE_DATA] as const) : [])
 	);
 
-	if (!shell) {
-		// A first visit: a moment for it to arrive whole (it usually does, and on hydration it's
-		// already in the page).
-		const quick = await Promise.race([arriving.catch(() => null), wait(FIRST_VISIT_MS)]);
-		if (quick) return quick as Out;
-		if (!start) return (await arriving) as Out;
+	// The server (opening the app, a refresh): the whole screen, nothing streamed.
+	if (!browser) return compose(await ensure(event.fetch, keys)) as Out;
+
+	tabRoute = event.route.id;
+	if (name === 'plans') rememberView(view);
+
+	const copies = keys.map((key) => [key, peek(key)] as const);
+	const have = copies.every(([, copy]) => copy);
+	const changedBySave = copies.some(([, copy]) => copy?.changed);
+	const shown = Object.fromEntries(copies.map(([key, copy]) => [key, copy?.value]));
+
+	// All on the phone, none changed by a save: straight away. Stale ones are fetched behind it,
+	// and if any came back different, the tab reloads (from the copy just saved, so at once).
+	if (have && !changedBySave) {
+		if (copies.some(([, copy]) => !copy?.fresh)) {
+			ensure(event.fetch, keys).then(
+				() => {
+					// TanStack keeps an unchanged piece as the same object, so this is cheap.
+					if (keys.some((key) => peek(key)?.value !== shown[key])) invalidate(`screen:${name}`);
+				},
+				() => {
+					// Offline or stalled: the copy stands; the next visit tries again.
+				}
+			);
+		}
+		return compose(shown) as Out;
 	}
 
-	const out: Record<string, unknown> = { ...start, ...options.fresh?.() };
-	for (const field of Object.keys(options.streams)) {
-		if (shell && !(field in shell)) continue;
+	const arriving = ensure(event.fetch, keys).then(compose);
+
+	// Something's missing: a moment for it to arrive whole (it usually does, and on hydration
+	// it's already in the page).
+	if (!have) {
+		const quick = await Promise.race([arriving.catch(() => null), wait(FIRST_VISIT_MS)]);
+		if (quick) return quick as Out;
+	}
+
+	// The outline from the copy (a save's change) or the guess; the data parts as they come.
+	const start = have ? compose(shown) : spec.guess(event.url, view, month);
+	const out: Record<string, unknown> = { ...start };
+	// Plans streams only the part its view has.
+	const streams = (spec.streams as readonly string[]).filter(
+		(field) => name !== 'plans' || field === (view === 'list' ? 'list' : 'entries')
+	);
+	for (const field of streams) {
 		const part = arriving.then((data) => (data as Record<string, unknown>)[field]);
 		part.catch(() => {}); // the page shows a failure (kept.svelte.ts); don't report it twice
 		out[field] = part;
@@ -212,16 +139,15 @@ export async function screen<N extends ScreenName>(
 }
 
 /**
- * Fetches tabs ahead, quietly, so even a tab's first visit opens at once. Only those this phone
- * has no copy of; one at a time, so it never competes with what you're doing.
+ * Fetches every tab's data ahead, quietly, in one request, so even a tab's first visit opens at
+ * once. Only pieces the phone doesn't already have fresh.
  */
-export async function warmScreens(names: ScreenName[]) {
-	for (const name of names) {
-		if (keyOf(name, '') in last) continue;
-		try {
-			keep(name, '', await fetchScreen(fetch, name, ''));
-		} catch {
-			return; // offline, or signed out: try again another time
-		}
+export async function warmScreens() {
+	const missing = TAB_KEYS.filter((key) => !peek(key)?.fresh);
+	if (!missing.length) return;
+	try {
+		await ensure(fetch, missing as DataKey[]);
+	} catch {
+		// Offline, or signed out: try again another time.
 	}
 }

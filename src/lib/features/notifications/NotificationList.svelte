@@ -7,6 +7,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { staleDomains } from '#lib/data/client.js';
 	import { homeSettings } from '#lib/home.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -83,6 +84,7 @@
 							answering = item.id;
 							return async ({ update }) => {
 								await update({ reset: false });
+								await staleDomains('all');
 								await invalidateAll();
 								answering = null;
 							};

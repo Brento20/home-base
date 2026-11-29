@@ -3,43 +3,17 @@ import { getHousehold, myId } from '#lib/features/household/household.server.js'
 import { listUpcomingPlans, plansYoureIn } from '#lib/features/plans/plans.server.js';
 import { listTasksComingUp } from '#lib/features/tasks/tasks.server.js';
 import { askForJson } from '#lib/server/ai.js';
-import { todayISO } from '#lib/time.js';
 import type { ExpenseGroupSummary, Plan, Profile, Task } from '#lib/types.js';
-import {
-	factsKey,
-	numbersCheckOut,
-	plainSummary,
-	weekFacts,
-	type DebtsWithYou,
-	type WeekFacts
-} from './week-summary.js';
-
-/** Your settle-up amounts with each person, added up across groups: positive, they owe you. */
-function debtsWithYou(groups: ExpenseGroupSummary[], me: string): DebtsWithYou {
-	const debts: DebtsWithYou = new Map();
-	for (const group of groups) {
-		for (const debt of group.myDebts) {
-			const other = debt.from === me ? debt.to : debt.from;
-			const signed = debt.from === me ? -debt.cents : debt.cents;
-			debts.set(other, (debts.get(other) ?? 0) + signed);
-		}
-	}
-	return debts;
-}
+import { numbersCheckOut, summariseWeek, type WeekFacts } from './week-summary.js';
 
 /** The day's facts from data Today has already loaded. */
-export function weekSummary(
+export const weekSummary = (
 	locals: App.Locals,
 	plans: Plan[],
 	tasks: Task[],
 	groups: ExpenseGroupSummary[],
 	people: Profile[]
-) {
-	const me = myId(locals);
-	const today = todayISO();
-	const facts = weekFacts(plans, tasks, debtsWithYou(groups, me), people, me, today);
-	return { facts, plain: plainSummary(facts), key: factsKey(facts, today) };
-}
+) => summariseWeek(myId(locals), plans, tasks, groups, people);
 
 /** Loads everything itself, for the summary endpoint. */
 export async function loadWeekSummary(locals: App.Locals) {

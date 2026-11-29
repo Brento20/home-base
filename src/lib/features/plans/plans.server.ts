@@ -1,4 +1,7 @@
 import { error } from '@sveltejs/kit';
+import { PLANS_PAGE } from './coming.js';
+
+export { PLANS_PAGE, pickComingUp, plansYoureIn } from './coming.js';
 import { dbError } from '#lib/server/db.js';
 import { getHouseholdId, myId } from '#lib/features/household/household.server.js';
 import {
@@ -180,7 +183,6 @@ export function parsePlanForm(form: FormData) {
  * the end. A long list is slow to slide in and out of however little data it is (the browser
  * draws and photographs the whole page for the transition), so the list grows only as needed.
  */
-export const PLANS_PAGE = 12;
 export const PLANS_PAGE_MAX = 100;
 
 /**
@@ -257,27 +259,6 @@ export async function listPlansBetween(
 
 	if (readError) dbError(readError);
 	return ((data ?? []) as unknown as PlanRow[]).map((row) => toPlan(row, you));
-}
-
-/** Leaves out plans another home invited you to that you've said you're not going to. */
-export const plansYoureIn = (plans: Plan[]) =>
-	plans.filter((plan) => !(plan.invitedBy && plan.myResponse === 'not_going'));
-
-/**
- * What's still on, soonest first: an all-day plan counts for its whole day, a timed plan
- * until it ends (or 30 minutes after it starts when it has no end time).
- */
-export function pickComingUp(plans: Plan[], count: number, now = new Date()): Plan[] {
-	const today = todayISO(now);
-	return plans
-		.filter((plan) => {
-			if (plan.allDay) return zonedParts(new Date(plan.startsAt)).date >= today;
-			const finishes = plan.endsAt
-				? new Date(plan.endsAt).getTime()
-				: new Date(plan.startsAt).getTime() + 30 * 60_000;
-			return finishes >= now.getTime();
-		})
-		.slice(0, count);
 }
 
 export async function getPlan(locals: App.Locals, id: string): Promise<Plan> {

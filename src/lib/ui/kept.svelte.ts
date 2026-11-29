@@ -13,14 +13,15 @@ import { browser } from '$app/env';
  *   screen.waiting  // fresh data is still on its way
  *   screen.failed   // it couldn't be fetched (what's showing, if anything, is the last copy)
  *
- * Copies live in memory for this session only: nothing is written to the phone's storage.
+ * The data itself lives in the data layer (src/lib/data); these are only the last values drawn,
+ * so a part that's streaming (after a save) keeps showing what it showed until it lands.
  */
 
 // A plain record, not a reactive Map: the copies themselves never drive rendering.
 const copies: Record<string, unknown> = Object.create(null);
 
-/** Keeps a copy (screen.ts does this for screens fetched ahead, before their page is shown). */
-export function remember(key: string, value: unknown) {
+/** Keeps the last value shown under a key. */
+function remember(key: string, value: unknown) {
 	if (!browser || !key || value == null) return;
 	copies[key] = value;
 }

@@ -7,6 +7,7 @@
 	import { startLiveRefresh } from '#lib/ui/live-refresh.js';
 	import { startConnectionLog } from '#lib/ui/connection-log.js';
 	import { startSavedData } from '#lib/ui/saved-data.js';
+	import { keepOnPhone } from '#lib/data/client.js';
 	import { setHomeSettings } from '#lib/home.js';
 	import { applyDisplay, displayPrefs } from '#lib/display.svelte.js';
 	import SnowGlobe from '#lib/ui/SnowGlobe.svelte';
@@ -49,6 +50,10 @@
 	onMount(startConnectionLog);
 	// Fresh copies the service worker fetched behind saved ones (src/lib/saved-data.ts).
 	onMount(startSavedData);
+	// The tabs' data, saved on this phone for this person between visits (src/lib/data).
+	onMount(() => {
+		keepOnPhone(data.me.id);
+	});
 </script>
 
 <!--

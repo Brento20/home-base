@@ -1,6 +1,5 @@
-import { invalidate } from '$app/navigation';
 import { navigating } from '$app/state';
-import { pageOfData, screenOf } from '#lib/saved-data.js';
+import { pageOfData } from '#lib/saved-data.js';
 import { refresh } from './save.svelte.js';
 
 /**
@@ -53,12 +52,6 @@ export function startSavedData() {
 		if (event.data?.type !== 'data-updated' || typeof event.data.url !== 'string') return;
 		if (editing()) return;
 		const url = new URL(event.data.url, location.origin);
-		const screen = screenOf(url);
-		// A tab's screen: only the loads using it rerun (a tab not on screen ignores it).
-		if (screen) {
-			invalidate(`screen:${screen}`);
-			return;
-		}
 		// A page's data: if it's the page on screen.
 		// A page's data: if it's the page on screen, or the one being moved to (the fresh copy can
 		// beat the move itself), once it's there.

@@ -1,139 +1,168 @@
 import * as devalue from 'devalue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const env = vi.hoisted(() => ({ browser: true }));
+const env = vi.hoisted(() => ({ browser: true, version: 'test' }));
 const navigation = vi.hoisted(() => ({ invalidate: vi.fn(async (_key: string) => {}) }));
 vi.mock('$app/env', () => env);
 vi.mock('$app/navigation', () => navigation);
 
 const { FIRST_VISIT_MS, screen, warmScreens } = await import('./screen.js');
+const { queryClient, staleDomains } = await import('#lib/data/client.js');
 
-/** A server that answers each screen after `ms`, with `body`. */
-function server(body: (path: string) => unknown, ms = 0) {
-	const calls: string[] = [];
+type Pieces = Record<string, unknown>;
+
+/** A server that answers /data after `ms`, from `pieces` (a function, to change between calls). */
+function server(pieces: () => Pieces, ms = 0) {
+	const calls: string[][] = [];
 	const fetcher = vi.fn(async (input: string) => {
-		calls.push(input);
+		const keys = decodeURIComponent(
+			new URL(input, 'https://home.test').searchParams.get('d')!
+		).split(',');
+		calls.push(keys);
 		await new Promise((resolve) => setTimeout(resolve, ms));
-		return new Response(devalue.stringify(body(input)), { status: 200 });
+		const all = pieces();
+		const body = Object.fromEntries(
+			keys.map((key) => [key, key in all ? { value: all[key] } : { failed: 500 }])
+		);
+		return new Response(devalue.stringify(body), { status: 200 });
 	});
 	return { fetcher: fetcher as unknown as typeof fetch, calls };
 }
 
+const context = {
+	me: { id: 'me' },
+	household: { members: [] },
+	display: { settleNudge: 0 }
+};
+
 function event(path: string, fetcher: typeof fetch) {
 	const url = new URL(path, 'https://home.test');
-	return { url, fetch: fetcher, depends: vi.fn() } as unknown as Parameters<typeof screen>[0];
+	return {
+		url,
+		fetch: fetcher,
+		depends: vi.fn(),
+		parent: async () => context,
+		route: { id: `/(app)${url.pathname}` }
+	} as unknown as Parameters<typeof screen>[0];
 }
 
 const isPromise = (value: unknown) => typeof (value as Promise<unknown>)?.then === 'function';
+
+const groups = [
+	{ id: 'g1', personal: false, myDebts: [] },
+	{ id: 'mine', personal: true, myDebts: [] }
+];
+const money = (): Pieces => ({
+	'money:groups': groups,
+	'money:personal': { id: 'mine', monthCents: 1200 }
+});
 
 describe('screen', () => {
 	beforeEach(() => {
 		vi.useRealTimers();
 		navigation.invalidate.mockClear();
+		queryClient.clear();
 	});
 
-	it('a first visit that answers quickly arrives whole', async () => {
-		const { fetcher, calls } = server(() => ({ screen: { groups: [1] } }), 5);
+	it('a first visit that answers quickly arrives whole, in one request', async () => {
+		const { fetcher, calls } = server(money, 5);
 		const data = await screen(event('/money', fetcher), 'money');
-		expect(data).toEqual({ screen: { groups: [1] } });
-		expect(calls).toEqual(['/screen/money']);
+		expect(data).toEqual({
+			screen: { groups: [groups[0]], personal: { id: 'mine', monthCents: 1200 } }
+		});
+		expect(calls).toEqual([['money:groups', 'money:personal']]);
 	});
 
-	it('a slow first visit shows placeholders after a moment, then fills in', async () => {
-		const { fetcher } = server(
-			() => ({ screen: { lists: [], dinners: 2 }, today: '2026-12-01' }),
-			400
-		);
-		const started = Date.now();
-		const data = await screen(event('/lists', fetcher), 'lists');
-		expect(Date.now() - started).toBeLessThan(FIRST_VISIT_MS + 150);
+	it('back to a tab a moment later: from the phone, nothing sent', async () => {
+		const { fetcher, calls } = server(money);
+		await screen(event('/money', fetcher), 'money');
+		const again = await screen(event('/money', fetcher), 'money');
+		expect(isPromise(again.screen)).toBe(false);
+		expect(calls).toHaveLength(1);
+	});
+
+	it('a stale copy shows at once, is fetched behind it, and reloads the tab only if it changed', async () => {
+		let cents = 1200;
+		const { fetcher, calls } = server(() => ({
+			'money:groups': groups,
+			'money:personal': { id: 'mine', monthCents: cents }
+		}));
+		await screen(event('/money', fetcher), 'money');
+		await queryClient.invalidateQueries({ refetchType: 'none' });
+		// Stale by time, not changed by a save: emulate by ageing the copies.
+		for (const query of queryClient.getQueryCache().getAll())
+			query.setState({ isInvalidated: false, dataUpdatedAt: Date.now() - 10 * 60_000 });
+
+		const same = await screen(event('/money', fetcher), 'money');
+		expect(isPromise(same.screen)).toBe(false);
+		await vi.waitFor(() => expect(calls).toHaveLength(2));
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(navigation.invalidate).not.toHaveBeenCalled();
+
+		for (const query of queryClient.getQueryCache().getAll())
+			query.setState({ dataUpdatedAt: Date.now() - 10 * 60_000 });
+		cents = 5000;
+		await screen(event('/money', fetcher), 'money');
+		await vi.waitFor(() => expect(navigation.invalidate).toHaveBeenCalledWith('screen:money'));
+	});
+
+	it('after a save, the data it changed arrives fresh rather than from the copy', async () => {
+		let cents = 1200;
+		const { fetcher } = server(() => ({
+			'money:groups': groups,
+			'money:personal': { id: 'mine', monthCents: cents }
+		}));
+		await screen(event('/money', fetcher), 'money');
+		cents = 3400;
+		await staleDomains(['money']);
+		const data = await screen(event('/money', fetcher), 'money');
 		expect(isPromise(data.screen)).toBe(true);
-		expect(typeof data.today).toBe('string');
+		expect((await data.screen).personal).toEqual({ id: 'mine', monthCents: 3400 });
+	});
+
+	it('tabs that share data share the copy: Home after Today asks only for what Today lacked', async () => {
+		const all: Pieces = {
+			'plans:upcoming': [],
+			'tasks:week': [],
+			'lists:active': [],
+			scores: { week: [], allTime: [] },
+			'money:groups': [],
+			start: null,
+			notes: [],
+			notifications: []
+		};
+		const { fetcher, calls } = server(() => all);
+		await screen(event('/', fetcher), 'today');
+		await screen(event('/home', fetcher), 'home');
+		expect(calls).toHaveLength(2);
+		expect(calls[1]).toEqual(['notes', 'notifications']);
+	});
+
+	it('a slow first visit draws its outline, with the data on its way', async () => {
+		const { fetcher } = server(
+			() => ({ 'lists:active': [], 'tasks:dinners': 2 }),
+			FIRST_VISIT_MS * 3
+		);
+		const data = await screen(event('/lists', fetcher), 'lists');
+		expect(data.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		expect(isPromise(data.screen)).toBe(true);
 		expect(await data.screen).toEqual({ lists: [], dinners: 2 });
 	});
 
-	it('back to a screen it has a copy of: at once, however slow the server', async () => {
-		const first = server(() => ({ screen: { notes: ['a'] } }));
-		await screen(event('/home', first.fetcher), 'home');
-
-		const slow = server(() => ({ screen: { notes: ['a', 'b'] } }), 2_000);
-		const started = Date.now();
-		const data = await screen(event('/home', slow.fetcher), 'home');
-		expect(Date.now() - started).toBeLessThan(50);
-		expect(isPromise(data.screen)).toBe(true);
+	it('a piece that fails makes its part fail, for the page to say so', async () => {
+		const { fetcher: failing } = server(() => ({}), FIRST_VISIT_MS * 2);
+		const data = await screen(event('/lists/tasks', failing), 'tasks');
+		await expect(data.screen).rejects.toThrow();
 	});
 
-	it('fetched ahead counts as a copy', async () => {
-		const { fetcher } = server((path) => ({ screen: { tasks: [path] }, today: '2026-12-01' }));
+	it('fetches every tab ahead in one request, only what the phone lacks', async () => {
+		const { fetcher, calls } = server(() => new Proxy({}, { has: () => true, get: () => [] }));
 		vi.stubGlobal('fetch', fetcher);
-		await warmScreens(['tasks']);
+		await warmScreens();
+		await warmScreens();
+		expect(calls).toHaveLength(1);
+		expect(calls[0]).toContain('tasks:open');
+		expect(calls[0]).toContain('money:personal');
 		vi.unstubAllGlobals();
-
-		const slow = server(() => ({ screen: { tasks: [] }, today: '2026-12-01' }), 2_000);
-		const started = Date.now();
-		const data = await screen(event('/lists/tasks', slow.fetcher), 'tasks');
-		expect(Date.now() - started).toBeLessThan(50);
-		expect(isPromise(data.screen)).toBe(true);
-	});
-
-	it('Plans opens at once even on a first visit: the way this phone last saw it', async () => {
-		const plans = server(
-			(path) =>
-				path.includes('month') || path.includes('cal')
-					? { view: 'calendar', month: '2027-01', entries: { plans: [], dinners: [] } }
-					: { view: 'list', list: { plans: [], hasMore: false } },
-			400
-		);
-		let started = Date.now();
-		const tab = await screen(event('/plans?first=1', plans.fetcher), 'plans');
-		expect(Date.now() - started).toBeLessThan(FIRST_VISIT_MS + 150);
-		expect(tab.view).toBe('list');
-		expect(isPromise((tab as { list: unknown }).list)).toBe(true);
-
-		started = Date.now();
-		const month = await screen(event('/plans?view=calendar&month=2027-01', plans.fetcher), 'plans');
-		expect(Date.now() - started).toBeLessThan(FIRST_VISIT_MS + 150);
-		expect(month).toMatchObject({ view: 'calendar', month: '2027-01' });
-		expect(isPromise((month as { entries: unknown }).entries)).toBe(true);
-
-		// Guessed list, but it's the month: loads again once the answer says so.
-		navigation.invalidate.mockClear();
-		await screen(event('/plans?cal=1', plans.fetcher), 'plans');
-		await new Promise((resolve) => setTimeout(resolve, 450));
-		expect(navigation.invalidate).toHaveBeenCalledWith('screen:plans');
-	});
-
-	it('a copy that no longer matches (the other view) loads again from the fresh one', async () => {
-		const list = server(() => ({ view: 'list', list: { plans: [], hasMore: false } }));
-		await screen(event('/plans?x=1', list.fetcher), 'plans');
-
-		const calendar = server(() => ({
-			view: 'calendar',
-			month: '2026-12',
-			entries: { plans: [], dinners: [] }
-		}));
-		const data = await screen(event('/plans?x=1', calendar.fetcher), 'plans');
-		expect(data.view).toBe('list');
-		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(navigation.invalidate).toHaveBeenCalledWith('screen:plans');
-	});
-
-	it("a failure reaches the page's copy as a rejection, not an error", async () => {
-		const good = server(() => ({ screen: { groups: [] } }));
-		await screen(event('/money?y=1', good.fetcher), 'money');
-		const broken = vi.fn(async () => new Response('nope', { status: 500 }));
-		const data = await screen(event('/money?y=1', broken as unknown as typeof fetch), 'money');
-		await expect(data.screen).rejects.toThrow(/500/);
-	});
-
-	it('on the server, everything is waited for', async () => {
-		env.browser = false;
-		try {
-			const { fetcher } = server(() => ({ screen: { groups: [2] } }), 300);
-			const data = await screen(event('/money?z=1', fetcher), 'money');
-			expect(data).toEqual({ screen: { groups: [2] } });
-		} finally {
-			env.browser = true;
-		}
 	});
 });

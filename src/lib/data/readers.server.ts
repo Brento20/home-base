@@ -1,0 +1,121 @@
+import type { RequestEvent } from '@sveltejs/kit';
+import { listGroups, listReportExpenses } from '#lib/features/expenses/expenses.server.js';
+import { addDueRecurring, billsDueCheck } from '#lib/features/expenses/recurring.server.js';
+import { monthRange } from '#lib/features/expenses/report.js';
+import { hasAnyPost, listFeed } from '#lib/features/feed/feed.server.js';
+import { getHousehold } from '#lib/features/household/household.server.js';
+import { listActiveLists } from '#lib/features/lists/lists.server.js';
+import { listNotes } from '#lib/features/notes/notes.server.js';
+import { listNotifications } from '#lib/features/notifications/notifications.server.js';
+import { gridRange } from '#lib/features/plans/calendar.js';
+import {
+	listPlansBetween,
+	listUpcomingPlans,
+	plansYoureIn
+} from '#lib/features/plans/plans.server.js';
+import { getScores } from '#lib/features/points/points.server.js';
+import { countPlannedDinners } from '#lib/features/recipes/dinner-shopping.server.js';
+import { listDinnersBetween } from '#lib/features/recipes/dinners.server.js';
+import { listOpenTasks, listTasksComingUp } from '#lib/features/tasks/tasks.server.js';
+import { allDone, START_COOKIE, startSteps } from '#lib/features/today/getting-started.js';
+import { rememberStarted } from '#lib/features/today/start.server.js';
+import { todayISO } from '#lib/time.js';
+import { monthOfKey, type DataKey, type FixedKey } from './domains.js';
+
+/**
+ * The server side of each piece of data (domains.ts), as /data sends them. One request can ask
+ * for several; they run in parallel and share what they have in common (`shared`), so asking
+ * for Today and Money together reads the money groups once.
+ */
+
+type Event = Pick<RequestEvent, 'locals' | 'cookies'>;
+
+const sharedWork = new WeakMap<App.Locals, Map<string, Promise<unknown>>>();
+
+/** Runs `work` once per request for a name, however many readers ask. */
+function shared<T>(event: Event, name: string, work: () => Promise<T>): Promise<T> {
+	let jobs = sharedWork.get(event.locals);
+	if (!jobs) sharedWork.set(event.locals, (jobs = new Map()));
+	let job = jobs.get(name) as Promise<T> | undefined;
+	if (!job) jobs.set(name, (job = work()));
+	return job;
+}
+
+const groups = (event: Event) =>
+	shared(event, 'groups', async () => {
+		// Bills that have come due go in first, once a day from this phone.
+		if (billsDueCheck(event.cookies)) await addDueRecurring(event.locals);
+		return listGroups(event.locals);
+	});
+
+const upcoming = (event: Event) =>
+	shared(event, 'upcoming', () => listUpcomingPlans(event.locals, 21));
+
+const weekTasks = (event: Event) =>
+	shared(event, 'weekTasks', () => listTasksComingUp(event.locals));
+
+const FIXED = {
+	'tasks:week': weekTasks,
+	'tasks:open': (event) => listOpenTasks(event.locals),
+	'tasks:dinners': (event) => countPlannedDinners(event.locals, todayISO()),
+	'lists:active': (event) => listActiveLists(event.locals),
+	'plans:upcoming': upcoming,
+	scores: (event) => getScores(event.locals),
+	'money:groups': groups,
+	'money:personal': async (event) => {
+		const mine = (await groups(event)).find((group) => group.personal);
+		if (!mine) return null;
+		const month = monthRange(todayISO());
+		const spent = await listReportExpenses(event.locals, mine.id, month.from, month.to);
+		return { id: mine.id, monthCents: spent.reduce((sum, e) => sum + e.amountCents, 0) };
+	},
+	feed: (event) => listFeed(event.locals),
+	notes: (event) => listNotes(event.locals),
+	notifications: (event) => listNotifications(event.locals, 6),
+	// Only a new home's getting-started card needs these; once it's done (or dismissed) a cookie
+	// keeps it gone without asking the database.
+	start: async (event) => {
+		if (event.cookies.get(START_COOKIE)) return null;
+		const [{ household }, tasks, plans, posted] = await Promise.all([
+			getHousehold(event.locals),
+			weekTasks(event),
+			upcoming(event),
+			hasAnyPost(event.locals)
+		]);
+		const steps = startSteps({
+			members: household.members.length,
+			tasks: tasks.length,
+			plans: plansYoureIn(plans).length,
+			posts: posted ? 1 : 0
+		});
+		if (!allDone(steps)) return steps;
+		try {
+			rememberStarted(event.cookies);
+		} catch {
+			// Too late to set it: the next load tries again.
+		}
+		return null;
+	}
+} satisfies Record<FixedKey, (event: Event) => Promise<unknown>>;
+
+/** Reads one piece of data. */
+export async function readData(event: Event, key: DataKey): Promise<unknown> {
+	const month = monthOfKey(key);
+	if (month) {
+		const { from, until } = gridRange(month);
+		const [plans, dinners] = await Promise.all([
+			listPlansBetween(event.locals, from, until),
+			listDinnersBetween(event.locals, from, until)
+		]);
+		return { plans, dinners };
+	}
+	return FIXED[key as FixedKey](event);
+}
+
+/** What each FIXED reader returns, for the screens built from them. */
+export type DataValue<K extends DataKey> = K extends FixedKey
+	? Awaited<ReturnType<(typeof FIXED)[K]>>
+	: {
+			plans: Awaited<ReturnType<typeof listPlansBetween>>;
+			dinners: Awaited<ReturnType<typeof listDinnersBetween>>;
+		};

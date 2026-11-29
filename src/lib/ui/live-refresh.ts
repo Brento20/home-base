@@ -4,9 +4,9 @@ import { refresh as reload } from './save.svelte.js';
 /**
  * Keeps everyone's phones in step without a realtime connection: reloads everything when the
  * app comes back to the foreground (and on pull to refresh, in AppGestures), and every minute
- * just the live screens (LIVE_DATA) while the app is open and showing. The service worker
- * answers these from its saved copies while they're fresh, so a reload a moment after the last
- * costs nothing (src/lib/saved-data.ts); pull to refresh forgets them first.
+ * just the live screens (LIVE_DATA) while the app is open and showing. A reload only asks the
+ * server for data whose copy has gone stale (src/lib/data/domains.ts says how long each kind
+ * stays fresh), all in one request; pull to refresh marks everything stale first.
  * Returns a cleanup function.
  */
 export function startLiveRefresh(intervalMs = 60_000, onLoaded: (done: () => void) => () => void) {

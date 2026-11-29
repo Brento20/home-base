@@ -7,7 +7,7 @@ import {
 	parseTaskForm,
 	reopenTask
 } from '#lib/features/tasks/tasks.server.js';
-import { rememberStarted } from '#lib/screens/today.server.js';
+import { rememberStarted } from '#lib/features/today/start.server.js';
 import type { Actions } from './$types';
 
 // Today's data comes from /screen/today and /screen/feed (+page.ts, src/lib/screens).

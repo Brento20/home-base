@@ -52,8 +52,16 @@ const shellFiles = [...immutable, ...assets]
 	.map((file) => `/${file.path.replace(/^\//, '')}`)
 	.filter((path) => !path.startsWith('/splash/'));
 
+// Fetched on install: the built app (one script, one stylesheet, their fonts; see
+// bundleStrategy in vite.config.ts), the display font and the offline page. Icons, the manifest
+// and the rest are kept the first time something asks for them, so installing a new version is a
+// handful of requests rather than one per file.
+const installFiles = shellFiles.filter(
+	(path) => path.startsWith('/_app/immutable/') || path.endsWith('.woff2') || path === OFFLINE_PAGE
+);
+
 self.addEventListener('install', (event) => {
-	event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(shellFiles)));
+	event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(installFiles)));
 });
 
 self.addEventListener('activate', (event) => {
