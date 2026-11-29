@@ -961,3 +961,47 @@ test('Notifications: what’s new on Home, the full list, and turning them on fo
 	await expect(page.getByRole('button', { name: 'Turn on notifications' })).toBeVisible();
 	expect(errors).toEqual([]);
 });
+
+test('Note photos: a note of named QR codes, hidden from Home until it’s opened', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	const png = (name: string) => ({
+		name,
+		mimeType: 'image/png',
+		buffer: Buffer.from(
+			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+			'base64'
+		)
+	});
+	await open(page, '/home/notes/new');
+	await page.getByLabel('Call it').fill(`Garden lights ${run}`);
+	await page.locator('input[type="file"]').setInputFiles([png('front.png'), png('back.png')]);
+	await expect(page.getByLabel('Name for photo 2')).toBeVisible();
+	await page.getByLabel('Name for photo 1').fill('Front path');
+	await page.getByLabel('Name for photo 2').fill('Back deck');
+	// Move the second up, so it comes first.
+	await page.getByRole('button', { name: 'Move photo 2 up' }).click();
+	await page.getByRole('button', { name: 'Pin it up' }).click();
+
+	// Saved, it opens to show them, in that order, each with its name.
+	await expect(page).toHaveURL(/\/home\/notes\/.+\/view/);
+	await expect(page.locator('.photo-name')).toHaveText(['Back deck', 'Front path']);
+	await page.getByRole('button', { name: 'Open Back deck' }).click();
+	await expect(page.getByRole('dialog')).toContainText('Back deck');
+	await page.getByRole('button', { name: 'Done' }).click();
+
+	// On Home: the count, never the photos.
+	await open(page, '/home');
+	const card = page.locator('article.note', { hasText: `Garden lights ${run}` });
+	await expect(card).toContainText('2 photos');
+	await expect(card.locator('img')).toHaveCount(0);
+
+	// Take one off.
+	await card.getByRole('link', { name: `Garden lights ${run}` }).click();
+	await page.getByRole('link', { name: 'Edit' }).click();
+	await page.getByRole('button', { name: 'Remove photo 2' }).click();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.locator('.photo-name')).toHaveText(['Back deck']);
+	expect(errors).toEqual([]);
+});

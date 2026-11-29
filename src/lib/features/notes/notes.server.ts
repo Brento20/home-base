@@ -5,6 +5,7 @@ import { background } from '#lib/server/background.js';
 import { isSealed, seal, sealingKey, unseal } from '#lib/server/sealed.js';
 import { getHouseholdId } from '#lib/features/household/household.server.js';
 import { sampleNotes } from '#lib/server/sample-data.js';
+import { countNotePhotos, removeNotePhotoFiles } from './note-photos.server.js';
 import type { FieldErrors, HomeNote } from '#lib/types.js';
 
 /**
@@ -102,7 +103,15 @@ export function parseNoteForm(form: FormData) {
 	return { values, errors, valid: Object.keys(errors).length === 0 };
 }
 
+/** The home's notes, newest first, each with how many photos it has. */
 export async function listNotes(locals: App.Locals): Promise<HomeNote[]> {
+	const [notes, photos] = await Promise.all([readNotes(locals), countNotePhotos(locals)]);
+	return notes.map((note) =>
+		photos.get(note.id) ? { ...note, photoCount: photos.get(note.id) } : note
+	);
+}
+
+async function readNotes(locals: App.Locals): Promise<HomeNote[]> {
 	const { supabase } = locals;
 	if (!supabase) return [...sampleNotes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
@@ -143,21 +152,28 @@ export async function getNote(locals: App.Locals, id: string): Promise<HomeNote>
 	return note;
 }
 
-export async function createNote(locals: App.Locals, values: NoteValues) {
+/** Adds a note; its id, for photos added with it. */
+export async function createNote(locals: App.Locals, values: NoteValues): Promise<string> {
 	const { supabase } = locals;
 	if (!supabase) {
-		sampleNotes.push({ id: crypto.randomUUID(), ...values, updatedAt: new Date().toISOString() });
-		return;
+		const id = crypto.randomUUID();
+		sampleNotes.push({ id, ...values, updatedAt: new Date().toISOString() });
+		return id;
 	}
 
 	const householdId = await getHouseholdId(locals);
-	const { error: writeError } = await supabase.from('home_notes').insert({
-		household_id: householdId,
-		title: values.title,
-		body: await bodyToSave(values, householdId),
-		is_secret: values.isSecret
-	});
+	const { data, error: writeError } = await supabase
+		.from('home_notes')
+		.insert({
+			household_id: householdId,
+			title: values.title,
+			body: await bodyToSave(values, householdId),
+			is_secret: values.isSecret
+		})
+		.select('id')
+		.single();
 	if (writeError) dbError(writeError);
+	return (data as { id: string }).id;
 }
 
 export async function updateNote(locals: App.Locals, id: string, values: NoteValues) {
@@ -179,6 +195,7 @@ export async function updateNote(locals: App.Locals, id: string, values: NoteVal
 }
 
 export async function deleteNote(locals: App.Locals, id: string) {
+	await removeNotePhotoFiles(locals, id);
 	const { supabase } = locals;
 	if (!supabase) {
 		const index = sampleNotes.findIndex((entry) => entry.id === id);

@@ -27,6 +27,7 @@
 	action="?/save"
 	values={form?.values ?? data.note}
 	errors={form?.errors}
+	photos={data.photos}
 	submitLabel="Save"
 />
 

@@ -31,9 +31,14 @@ function fakeDatabase(rows: Row[]) {
 			order: () => builder,
 			eq: (column: string, value: unknown) => (filters.push([column, value]), builder),
 			update: (values: Partial<Row>) => ((change = values), builder),
-			insert: async (values: Omit<Row, 'id' | 'updated_at'>) => {
-				rows.push({ id: `n${rows.length + 1}`, updated_at: 'now', ...values });
-				return { error: null };
+			insert: (values: Omit<Row, 'id' | 'updated_at'>) => {
+				const added = { id: `n${rows.length + 1}`, updated_at: 'now', ...values };
+				rows.push(added);
+				// Awaited as it is, or asked for its id back (.select('id').single()).
+				return {
+					select: () => ({ single: async () => ({ data: { id: added.id }, error: null }) }),
+					then: (done: (result: { error: null }) => void) => done({ error: null })
+				};
 			},
 			maybeSingle: async () => ({ data: matching()[0] ?? null, error: null }),
 			then: (done: (result: { data: Row[]; error: null }) => void) => {

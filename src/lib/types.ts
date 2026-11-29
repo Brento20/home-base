@@ -59,6 +59,16 @@ export interface HomeNote {
 	updatedAt: string;
 	/** Sealed with a key this server doesn't have (NOTES_KEY missing or changed). */
 	locked?: boolean;
+	/** How many photos it has (the card shows the count, never the photos). */
+	photoCount?: number;
+}
+
+/** A named photo on a home note: the QR code on one smart light, say. */
+export interface NotePhoto {
+	id: string;
+	name: string;
+	/** Where the browser loads it (the photo route, or a data URL in sample mode). */
+	url: string;
 }
 
 export interface Household {

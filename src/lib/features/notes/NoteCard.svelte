@@ -1,5 +1,9 @@
 <script lang="ts">
-	/** One home note as a glass card. Tap the title to edit; secret notes stay hidden until Show. */
+	/**
+	 * One home note as a glass card. Tap the title to edit, or, for a note with photos, to open
+	 * it and see them (the card only says how many: no previews here). Secret notes stay hidden
+	 * until Show.
+	 */
 	import LinkedText from '#lib/features/plans/LinkedText.svelte';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -31,7 +35,11 @@
 <article class="note" aria-labelledby="note-{note.id}">
 	<GlassSurface radius={24} />
 	<div class="body">
-		<a class="title" id="note-{note.id}" href="/home/notes/{note.id}">
+		<a
+			class="title"
+			id="note-{note.id}"
+			href={note.photoCount ? `/home/notes/${note.id}/view` : `/home/notes/${note.id}`}
+		>
 			<span>{note.title}</span>
 			<Icon name="chevron" size={18} />
 		</a>
@@ -45,6 +53,8 @@
 				<p class="text"><LinkedText text={note.body} /></p>
 			{/if}
 
+			{@render photoCount()}
+
 			<div class="actions">
 				{#if note.isSecret}
 					<button type="button" class="action" onclick={() => (revealed = !revealed)}>
@@ -55,9 +65,20 @@
 					{copied ? 'Copied' : 'Copy'}
 				</button>
 			</div>
+		{:else}
+			{@render photoCount()}
 		{/if}
 	</div>
 </article>
+
+{#snippet photoCount()}
+	{#if note.photoCount}
+		<a class="photos" href="/home/notes/{note.id}/view">
+			<Icon name="photo" size={16} />
+			{note.photoCount} photo{note.photoCount === 1 ? '' : 's'}
+		</a>
+	{/if}
+{/snippet}
 
 <style>
 	.locked {
@@ -111,6 +132,17 @@
 
 	.hidden {
 		letter-spacing: 0.12em;
+	}
+
+	.photos {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		align-self: flex-start;
+		font-size: var(--text-caption);
+		font-weight: var(--weight-medium);
+		color: var(--colour-text-muted);
+		text-decoration: none;
 	}
 
 	.actions {

@@ -13,6 +13,7 @@ import type {
 	Friend,
 	FriendRequest,
 	HomeNote,
+	NotePhoto,
 	Household,
 	Plan,
 	Profile,
@@ -92,8 +93,45 @@ export const sampleNotes: HomeNote[] = [
 		body: 'Priya at Harbour Realty · (02) 9555 0134',
 		isSecret: false,
 		updatedAt: new Date().toISOString()
+	},
+	{
+		id: 'sample-note-lights',
+		title: 'Smart lights',
+		body: 'Scan to add one back to the app after a reset.',
+		isSecret: false,
+		updatedAt: new Date().toISOString()
 	}
 ];
+
+/** A made-up QR code (it scans to nothing), drawn as an SVG, for sample photos. */
+function sampleQr(seed: number) {
+	const size = 25;
+	let state = seed;
+	const next = () => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
+	const finder = (x: number, y: number) =>
+		`<rect x="${x}" y="${y}" width="7" height="7"/><rect x="${x + 1}" y="${y + 1}" width="5" height="5" fill="#fff"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3"/>`;
+	let cells = '';
+	for (let y = 0; y < size; y += 1) {
+		for (let x = 0; x < size; x += 1) {
+			const inFinder = (x < 8 && y < 8) || (x > 16 && y < 8) || (x < 8 && y > 16);
+			if (!inFinder && next() > 0.5) cells += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+		}
+	}
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3 31 31" width="620" height="620" shape-rendering="crispEdges"><rect x="-3" y="-3" width="31" height="31" fill="#fff"/>${finder(0, 0)}${finder(18, 0)}${finder(0, 18)}${cells}</svg>`;
+	return `data:image/svg+xml;base64,${btoa(svg)}`;
+}
+
+/** Sample note photos, by note id. */
+export const sampleNotePhotos = new Map<string, NotePhoto[]>([
+	[
+		'sample-note-lights',
+		[
+			{ id: 'sample-photo-lounge', name: 'Lounge lamp', url: sampleQr(7) },
+			{ id: 'sample-photo-bedroom', name: 'Bedroom', url: sampleQr(19) },
+			{ id: 'sample-photo-hall', name: 'Hallway strip', url: sampleQr(42) }
+		]
+	]
+]);
 
 const today = todayISO();
 const item = (name: string, checked: boolean, createdBy: string) => ({
