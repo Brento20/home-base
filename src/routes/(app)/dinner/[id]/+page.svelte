@@ -411,8 +411,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-xl);
-		/* Room for the action bar above the tab bar. */
-		padding-bottom: 84px;
 	}
 
 	h2 {

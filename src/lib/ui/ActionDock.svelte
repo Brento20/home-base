@@ -3,7 +3,7 @@
 	 * A bar of actions pinned just above the tab bar, for screens with something to do at the
 	 * bottom (a recipe's servings and actions, the cook view's Mark as cooked). It's styled as
 	 * the tab bar's twin, so the two read as one set. `above` shows a notice over it.
-	 * Give the page's content about 84px of bottom padding so its end clears the bar.
+	 * The page ends with room for it (forms.css, `[data-page]:has(.action-dock)`), so nothing is left under it.
 	 * `lift` (px) raises it to sit just above the on-screen keyboard instead, like the toolbar
 	 * iOS shows over the keyboard (src/lib/ui/keyboard.svelte.ts measures it).
 	 */

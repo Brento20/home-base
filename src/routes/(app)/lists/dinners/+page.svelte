@@ -189,8 +189,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-xl);
-		/* Clear of the dock. */
-		padding-bottom: 84px;
 	}
 
 	.empty {

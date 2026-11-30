@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import { page } from '$app/state';
@@ -46,12 +47,20 @@
 
 	const categoryHref = (key: string | null) => hrefWith({ category: key });
 
-	/** A week, fortnight or month: by a day in it, with the category and dates cleared. */
-	const periodHref = (range: DateRange) =>
-		hrefWith({ at: range.from, from: null, to: null, category: null });
+	/** A week, fortnight or month: by a day in it. The category you picked stays picked. */
+	const periodHref = (range: DateRange) => hrefWith({ at: range.from, from: null, to: null });
 
 	// Categories left out of every figure ("without rent"), and the picker for them.
 	let picking = $state(false);
+	// What the switches show while the sheet is open: what's left in now, until you press Show.
+	// Kept here rather than in the checkboxes, so closing without Show forgets your taps and the
+	// switches always match the figures when it opens.
+	const draft = new SvelteSet<string>();
+	function openPicker() {
+		draft.clear();
+		for (const category of CATEGORIES) if (!hidden.has(category.key)) draft.add(category.key);
+		picking = true;
+	}
 	// Any dates you like.
 	let choosing = $state(false);
 	const hidden = $derived(new Set(data.hidden));
@@ -62,9 +71,7 @@
 	);
 	/** The page's query, less what the picker sets, for its hidden fields. */
 	const carried = $derived(
-		[...page.url.searchParams].filter(
-			([key]) => !['hide', 'show', 'hiding', 'category'].includes(key)
-		)
+		[...page.url.searchParams].filter(([key]) => !['hide', 'show', 'hiding'].includes(key))
 	);
 	const shortDate = (dateISO: string) =>
 		new Date(`${dateISO}T00:00:00Z`).toLocaleDateString('en-AU', {
@@ -120,7 +127,7 @@
 			type="button"
 			class="button-quiet filter-button"
 			class:on={hidden.size > 0}
-			onclick={() => (picking = true)}
+			onclick={openPicker}
 			aria-label={hidden.size ? `Filter: ${hidden.size} left out` : 'Filter categories'}
 		>
 			<Icon name="filter" size={18} />
@@ -141,7 +148,13 @@
 
 <!-- Leaving categories out of every figure ("without rent"): opened from Filter, top right. -->
 <Sheet open={picking} title="Categories" onclose={() => (picking = false)}>
-	<form method="GET" action={base} class="picker" onsubmit={() => (picking = false)}>
+	<form
+		method="GET"
+		action={base}
+		class="picker"
+		data-sveltekit-reset="false"
+		onsubmit={() => (picking = false)}
+	>
 		{#each carried as [key, value] (key + value)}
 			<input type="hidden" name={key} {value} />
 		{/each}
@@ -160,7 +173,9 @@
 							role="switch"
 							name="show"
 							value={category.key}
-							checked={!hidden.has(category.key)}
+							checked={draft.has(category.key)}
+							onchange={(event) =>
+								event.currentTarget.checked ? draft.add(category.key) : draft.delete(category.key)}
 						/>
 						<span class="switch" aria-hidden="true"></span>
 					</label>
@@ -208,7 +223,8 @@
 		<div class="summary-head">
 			<div class="summary-when">
 				<h2 class="period-name">{data.title}</h2>
-				{#if data.title !== data.dates}<p class="period-dates">{data.dates}</p>{/if}
+				<!-- Always there, so the card keeps its height from one period to the next. -->
+				<p class="period-dates">{data.title !== data.dates ? data.dates : '\u00a0'}</p>
 			</div>
 			{#if data.period}
 				{@const before = shiftPeriod(data.period, report.range, -1)}
@@ -234,7 +250,11 @@
 					{/if}
 				</div>
 			{:else}
-				<a class="button-quiet" href={hrefWith({ from: null, to: null, at: null })}>Back to now</a>
+				<a
+					class="button-quiet"
+					href={hrefWith({ from: null, to: null, at: null })}
+					data-sveltekit-reset="false">Back to now</a
+				>
 			{/if}
 		</div>
 
@@ -263,14 +283,17 @@
 				{count(data.summary.count)}{headline ? ` · ${formatMoney(headline.daily)} a day` : ''}
 			{/if}
 		</p>
-		{#if headline?.words}
-			<p class="change">
+		<!-- A line kept for the comparison even when there's none, so the card doesn't jump. -->
+		<p class="change">
+			{#if headline?.words}
 				<span class="change-mark" aria-hidden="true"
 					>{headline.change > 0 ? '▲' : headline.change < 0 ? '▼' : '='}</span
 				>
 				{headline.words}
-			</p>
-		{/if}
+			{:else}
+				&nbsp;
+			{/if}
+		</p>
 		{#if hidden.size}
 			<p class="without">
 				Without {hiddenWords} ·
@@ -394,7 +417,13 @@
 	</section>
 
 	<Sheet open={choosing} title="Choose dates" onclose={() => (choosing = false)}>
-		<form method="GET" action={base} class="picker" onsubmit={() => (choosing = false)}>
+		<form
+			method="GET"
+			action={base}
+			class="picker"
+			data-sveltekit-reset="false"
+			onsubmit={() => (choosing = false)}
+		>
 			<label class="field">
 				<span class="field-label">From</span>
 				<input class="field-input" type="date" name="from" value={report.range.from} required />
@@ -751,6 +780,13 @@
 		margin-top: 4px;
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
+	}
+
+	/* Room for two lines whether the comparison takes one, two or none, so the card's height
+	   holds steady as you step through periods. */
+	.change {
+		min-height: 2lh;
+		text-wrap: balance;
 	}
 
 	.change-mark {

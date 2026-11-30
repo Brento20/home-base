@@ -137,7 +137,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-xl);
-		padding-bottom: 84px;
 	}
 
 	h2 {

@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { forgetFriendLink, savedFriendLink } from '#lib/features/friends/friend-cookie.server.js';
 import type { Handle } from '@sveltejs/kit/hooks';
+import type { RequestEvent } from '@sveltejs/kit';
 import { redirectFor, stageFor } from '#lib/features/account/stage.js';
 import { deliverPushes } from '#lib/features/notifications/notifications.server.js';
 import { DEFAULT_HOME, homeFrom, setHomeSettingsSource, type HomeSettings } from '#lib/home.js';
@@ -113,10 +114,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		locals.home = sampleHome;
 		// No database to keep them in: sample mode keeps display preferences in a cookie.
 		locals.display = readDisplayCookie(event.cookies.get(DISPLAY_COOKIE));
-		const response = await resolve(
+		const resolved = await resolve(
 			event,
 			themed(parseTheme(event.cookies.get(THEME_COOKIE)), locals.home, locals.display)
 		);
+		// A saved form's answer carries the data for where you land, so that's one trip (landed.server.ts).
+		const response = await timing.span('landed', () => withLanded(event, resolved));
 		response.headers.set('server-timing', timing.header());
 		return secure(response);
 	}
@@ -212,6 +215,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 			inFlight.delete(locals.user.id);
 		}
 	}
+	// A saved form's answer carries the data for where you land, so that's one trip (landed.server.ts).
+	response = await timing.span('landed', () => withLanded(event, response));
 	response.headers.set('server-timing', timing.header());
 	// Anything you just did that someone should hear about goes to their phones now, after the
 	// response (src/lib/features/notifications/notifications.server.ts).
@@ -263,4 +268,16 @@ interface Membership {
 		name?: string;
 		household_members?: Parameters<typeof householdFrom>[1];
 	} | null;
+}
+
+/**
+ * A saved form's answer, with the data for where you land (landed.server.ts). Loaded only when
+ * a form is saved: what it brings in reads the sample data, which a Worker can't load before a
+ * request has started.
+ */
+async function withLanded(event: RequestEvent, response: Response): Promise<Response> {
+	if (event.request.method !== 'POST' || event.request.headers.get('x-sveltekit-action') !== 'true')
+		return response;
+	const { withLanded: add } = await import('#lib/data/landed.server.js');
+	return add(event, response);
 }

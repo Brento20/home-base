@@ -1289,3 +1289,71 @@ test('Saved data: tabs seen a moment ago open without asking the server', async 
 
 	expect(errors).toEqual([]);
 });
+
+test('Saving is one trip: the answer brings the page you land on, and a delete leaves no way back to it', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	const group = '/money/sample-group-place';
+	await open(page, `${group}/expenses/new`);
+	const asked: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (url.pathname === '/data') asked.push(url.searchParams.get('d') ?? '');
+	});
+
+	// Save: straight to the group, its data in the save's own answer.
+	const name = `One trip ${run}`;
+	await page.locator('input[name="description"]').fill(name);
+	await page.locator('input[name="amount"]').fill('7.70');
+	await page.locator('.expense-form button.button-primary').click();
+	await page.waitForURL((url) => url.pathname === group);
+	await expect(page.getByText(name).first()).toBeVisible();
+	expect(asked.filter((keys) => keys.includes(':page:group'))).toEqual([]);
+
+	// Delete: the Delete button clears the docked Save, and lands back on the group.
+	await page.getByText(name).first().click();
+	await page.waitForURL(/\/expenses\//);
+	const remove = page.getByRole('button', { name: 'Delete expense' });
+	await remove.scrollIntoViewIfNeeded();
+	await remove.click();
+	await page.getByRole('button', { name: 'Tap again to delete' }).click();
+	await page.waitForURL((url) => url.pathname === group);
+	await expect(page.getByText(name)).toHaveCount(0);
+	// Back goes where you were before the expense, not to a page that's gone.
+	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'That isn’t here' })).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test('Reports: the category stays picked across periods, filters match the figures, and the card keeps its height', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/money/sample-group-place/reports?period=week&hide=');
+	const card = page.locator('.summary-head').locator('xpath=..');
+	const heights = new Set<number>();
+	for (let step = 0; step < 4; step++) {
+		await page.getByRole('link', { name: /^Previous week/ }).click();
+		await page.waitForTimeout(250);
+		heights.add(Math.round((await card.boundingBox())!.height));
+	}
+	expect(heights.size).toBe(1);
+
+	await open(page, '/money/sample-group-place/reports?period=month&hide=');
+	await page.locator('.category-list').getByRole('link').first().click();
+	await page.waitForURL(/category=/);
+	const picked = new URL(page.url()).searchParams.get('category');
+	await page.getByRole('link', { name: /^Previous month/ }).click();
+	await page.waitForURL(/at=/);
+	expect(new URL(page.url()).searchParams.get('category')).toBe(picked);
+
+	// Taps in the filter that aren't applied are forgotten when it closes.
+	await page.getByRole('button', { name: /^Filter/ }).click();
+	await page.getByRole('dialog').getByText('Rent', { exact: true }).click();
+	await expect(page.getByRole('dialog').getByRole('switch', { name: 'Rent' })).not.toBeChecked();
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: /^Filter/ }).click();
+	await expect(page.getByRole('dialog').getByRole('switch', { name: 'Rent' })).toBeChecked();
+	expect(errors).toEqual([]);
+});

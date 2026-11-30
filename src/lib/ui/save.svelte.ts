@@ -27,10 +27,12 @@
  */
 import { tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { invalidate, refreshAll } from '$app/navigation';
+import { goto, invalidate, refreshAll } from '$app/navigation';
 import { page } from '$app/state';
 import type { ActionResult, SubmitFunction } from '$app/forms';
-import { savedOnThisPhone, staleDomains } from '#lib/data/client.js';
+import * as devalue from 'devalue';
+import { forgetAddress, putData, savedOnThisPhone, staleDomains } from '#lib/data/client.js';
+import type { DataKey, Domain } from '#lib/data/domains.js';
 import { domainsTouchedBy } from '#lib/data/domains.js';
 import { onTab } from './screen.js';
 
@@ -164,6 +166,9 @@ export class SaveEach<P = true> {
 			if (options.start?.(input, key) === false) return input.cancel();
 
 			const id = ++this.#count;
+			// The page the save was made on: if you've moved on by the time it's answered, it
+			// mustn't pull you back (a redirect) or redraw a form you've left.
+			const from = page.url.href;
 			this.#newest.set(key, id);
 			this.#busy.set(key, (this.#busy.get(key) ?? 0) + 1);
 			const value = options.optimistic?.(input, key);
@@ -202,9 +207,30 @@ export class SaveEach<P = true> {
 					const own = options.quiet && (result.type === 'success' || result.type === 'failure');
 					// What the save changed is stale wherever it's kept (src/lib/data), before
 					// anything reloads or a redirect opens another tab.
+					const left = page.url.href !== from;
+					if (left) {
+						await savedAfterLeaving(result, touched, from);
+						return;
+					}
+					let landed = false;
 					if (result.type === 'success' || result.type === 'redirect') {
 						savedOnThisPhone(touched);
 						await staleDomains(touched);
+						// The answer carries the data for where you land (landed.server.ts): in it
+						// goes, so landing asks for nothing.
+						landed = tookLanded(result);
+					}
+					if (result.type === 'redirect' && !own) {
+						// A delete sends you elsewhere: the deleted thing's page leaves the history,
+						// so Back can't open a page that's gone, and its copy leaves the phone.
+						const deleted = isDelete(input.action);
+						if (deleted) forgetAddress(page.url.pathname);
+						// With the landing page's data in hand, just go: SvelteKit's own redirect
+						// would reload every load on the way, the layout's included.
+						if (deleted || (landed && touched !== 'all')) {
+							await goto(result.location, { replaceState: deleted });
+							return;
+						}
 					}
 					if (!own) await update({ reset, refreshAll: false, navigate: options.navigate ?? true });
 					// A redirect or a move to the action's page has loaded fresh data already.
@@ -218,6 +244,42 @@ export class SaveEach<P = true> {
 				}
 			};
 		};
+	}
+}
+
+/**
+ * A save that came back after you'd moved to another page. Its data goes in as usual; a failure
+ * is said in a notice (SaveProblem.svelte) with a way back, since the form that would have shown
+ * it is gone. Nothing is sent again by itself: a save sent twice could make two expenses.
+ */
+async function savedAfterLeaving(result: ActionResult, touched: Domain[] | 'all', from: string) {
+	if (result.type === 'success' || result.type === 'redirect') {
+		savedOnThisPhone(touched);
+		await staleDomains(touched);
+		tookLanded(result);
+		return;
+	}
+	saveProblem.current = { href: from, at: Date.now() };
+}
+
+/** The latest save that failed after you'd left its page, for the notice. */
+export const saveProblem = $state<{ current: { href: string; at: number } | null }>({
+	current: null
+});
+
+/** An action that deletes what its page is about ("?/delete", "?/remove"). */
+const isDelete = (action: URL) => /^\?\/(delete|remove)/i.test(action.search);
+
+/** Puts the pieces an action's answer carried (landed.server.ts) into the phone's copy. */
+function tookLanded(result: ActionResult): boolean {
+	const landed = (result as { landed?: unknown }).landed;
+	if (typeof landed !== 'string') return false;
+	try {
+		const pieces = devalue.parse(landed) as Record<string, unknown>;
+		for (const [key, value] of Object.entries(pieces)) putData(key as DataKey, value);
+		return Object.keys(pieces).length > 0;
+	} catch {
+		return false; // Not readable: the pages fetch for themselves, as before.
 	}
 }
 

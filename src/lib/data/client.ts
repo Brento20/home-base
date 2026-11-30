@@ -4,7 +4,7 @@ import { persistQueryClient } from '@tanstack/query-persist-client-core';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import * as devalue from 'devalue';
 import { del, get, keys as storedKeys, set } from 'idb-keyval';
-import { domainsOf, freshFor, type DataKey } from './domains.js';
+import { domainsOf, freshFor, pageOfKey, type DataKey } from './domains.js';
 
 /**
  * The phone's copy of the app's data (domains.ts), held by TanStack Query: one copy per piece,
@@ -170,6 +170,13 @@ export function savedOnThisPhone(domains: readonly string[] | 'all') {
 
 export const savedHereLately = (domain: string, now = Date.now()) =>
 	now - (savedHere.get(domain) ?? 0) < ECHO_MS;
+
+/** Forgets the copy of every page at this address (it was just deleted). */
+export function forgetAddress(path: string) {
+	queryClient.removeQueries({
+		predicate: (query) => pageOfKey(String(query.queryKey[1]))?.path === path
+	});
+}
 
 /** Puts a piece the server sent with something else (a save's answer) straight in. */
 export function putData(key: DataKey, value: unknown) {

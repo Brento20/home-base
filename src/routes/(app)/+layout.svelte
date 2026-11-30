@@ -9,6 +9,9 @@
 	import { startSavedData } from '#lib/ui/saved-data.js';
 	import { keepOnPhone } from '#lib/data/client.js';
 	import { startRealtime } from '#lib/data/realtime.js';
+	import SaveProblem from '#lib/ui/SaveProblem.svelte';
+	import Placeholder from '#lib/ui/Placeholder.svelte';
+	import { navigating } from '$app/state';
 	import { setHomeSettings } from '#lib/home.js';
 	import { applyDisplay, displayPrefs } from '#lib/display.svelte.js';
 	import SnowGlobe from '#lib/ui/SnowGlobe.svelte';
@@ -57,6 +60,18 @@
 	});
 	// Changes made on other phones, as they happen (src/lib/data/realtime.ts).
 	onMount(startRealtime);
+
+	// A move to another page that hasn't finished after OPENING_MS shows its outline (below).
+	const OPENING_MS = 150;
+	let opening = $state(false);
+	$effect(() => {
+		if (!navigating.to || navigating.type === 'leave') return;
+		const timer = setTimeout(() => (opening = true), OPENING_MS);
+		return () => {
+			clearTimeout(timer);
+			opening = false;
+		};
+	});
 </script>
 
 <!--
@@ -69,6 +84,19 @@
 		{@render children()}
 	</main>
 </div>
+
+<!--
+	A page still on its way after a moment (its data isn't on the phone yet): its outline in
+	placeholders straight away, over the page you're leaving, so a tap always answers at once.
+	Tabs and pages the phone has a copy of arrive before this shows.
+-->
+{#if opening}
+	<div class="opening backdrop-paint" data-still="opening" use:drift>
+		<div class="screen">
+			<Placeholder heights={[{ height: 40, heading: true }, 168, 104, 104]} label="Opening" />
+		</div>
+	</div>
+{/if}
 
 <!--
 	The page melts into the backdrop under the status bar and as it nears the tab bar: these
@@ -87,6 +115,8 @@
 <SnowGlobe prefs={displayPrefs(data.display)} />
 
 <TabBar homeDot={data.unread} />
+<!-- A save that failed after you'd left its page (save.svelte.ts). -->
+<SaveProblem />
 <!-- Swipe between tabs, swipe right to go back, pull down to refresh. -->
 <AppGestures />
 
@@ -142,6 +172,20 @@
 			rgb(0 0 0 / 0.92) calc(100% - var(--fade-height) * 0.58),
 			rgb(0 0 0 / 0.97)
 		);
+	}
+
+	.opening {
+		position: fixed;
+		inset: 0;
+		z-index: 20;
+		overflow: hidden;
+		animation: opening-in var(--duration-quick) var(--ease-out) both;
+	}
+
+	@keyframes opening-in {
+		from {
+			opacity: 0;
+		}
 	}
 
 	.screen {

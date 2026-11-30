@@ -63,8 +63,10 @@ export const _read = (async ({ locals, parent, url, cookies }) => {
 	const { group } = (await parent()) as Awaited<ReturnType<typeof parent>> & GroupContext;
 	const params = url.searchParams;
 	const today = todayISO();
-	const category = isCategory(params.get('category') ?? '') ? params.get('category') : null;
 	const hidden = hiddenCategories(url, cookies, group.id);
+	// A category you've left out can't also be the one you're looking at.
+	const asked = params.get('category') ?? '';
+	const category = isCategory(asked) && !hidden.has(asked) ? asked : null;
 	const shown = (expense: ReportExpense) => !hidden.has(expense.category);
 
 	if (params.get('mode') === 'compare') {
