@@ -117,7 +117,13 @@ export function pageKey(name: PageName, params: Record<string, string>, search: 
 	const path = page.route.replace(/\[(\w+)\]/g, (_, param: string) =>
 		encodeURIComponent(params[param] ?? '')
 	);
-	return `${page.domains[0]}:page:${name}:${path}${page.search ? search : ''}`;
+	return `${page.domains[0]}:page:${name}:${path}${page.search ? sameSpelling(search) : ''}`;
+}
+
+/** One spelling for a query (a space is "+" from the server, "%20" in the browser), and no "?" alone. */
+function sameSpelling(search: string) {
+	const query = new URLSearchParams(search).toString();
+	return query ? `?${query}` : '';
 }
 
 /** A page's piece taken apart: which page, its params (matched from its route) and its address. */
@@ -139,6 +145,55 @@ export function pageOfKey(
 		names.map((param, index) => [param, decodeURIComponent(found[index + 1])])
 	);
 	return { name, params, path: match[2], search: page.search ? (match[3] ?? '') : '' };
+}
+
+/**
+ * Pages with a fixed address that a page with a param would also match (/lists/past is not the
+ * list "past"): SvelteKit picks the fixed one, and so does `pageKeysFor`.
+ */
+const FIXED_PATHS = new Set([
+	'/dinner/new',
+	'/feed/new',
+	'/home/notes/new',
+	'/lists/dinners',
+	'/lists/past',
+	'/lists/tasks',
+	'/lists/tasks/new',
+	'/lists/tasks/past',
+	'/money/new',
+	'/money/personal',
+	'/money/work',
+	'/plans/import',
+	'/plans/new',
+	'/postcards/new',
+	'/profile/details',
+	'/profile/edit',
+	'/profile/manage',
+	'/profile/preferences',
+	'/profile/public'
+]);
+
+/** The page pieces drawn at an address: its page's, and its layout's (a money group). */
+export function pageKeysFor(url: URL): PageKey[] {
+	const path = url.pathname.replace(/(.)\/$/, '$1');
+	const fixed = FIXED_PATHS.has(path);
+	const keys: PageKey[] = [];
+	for (const [name, page] of Object.entries(PAGES) as [
+		PageName,
+		{ route: string; search?: boolean }
+	][]) {
+		const names: string[] = [];
+		const pattern = new RegExp(
+			`^${page.route.replace(/\[(\w+)\]/g, (_, param: string) => (names.push(param), '([^/]+)'))}$`
+		);
+		const found = pattern.exec(path);
+		if (!found || (fixed && names.length)) continue;
+		const params = Object.fromEntries(
+			names.map((param, index) => [param, decodeURIComponent(found[index + 1])])
+		);
+		keys.push(pageKey(name, params, url.search));
+	}
+	return keys;
 }
 
 /** Every domain a piece shows: a save in any of them makes it stale. */

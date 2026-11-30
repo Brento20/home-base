@@ -7,7 +7,7 @@ import {
 	SCREENS,
 	type ScreenName
 } from '#lib/screens/compose.js';
-import { PAGES, pageKey, type DataKey, type PageName } from './domains.js';
+import { pageKeysFor, type DataKey } from './domains.js';
 import { readData } from './readers.server.js';
 
 /**
@@ -40,23 +40,7 @@ export function keysForAddress(url: URL, cookies: RequestEvent['cookies']): Data
 		const month = monthFor(url);
 		return [...new Set(tabs.flatMap((name) => SCREENS[name].keys(url, view, month)))];
 	}
-	const keys: DataKey[] = [];
-	for (const [name, page] of Object.entries(PAGES) as [
-		PageName,
-		{ route: string; search?: boolean }
-	][]) {
-		const names: string[] = [];
-		const pattern = new RegExp(
-			`^${page.route.replace(/\[(\w+)\]/g, (_, param: string) => (names.push(param), '([^/]+)'))}$`
-		);
-		const found = pattern.exec(path);
-		if (!found) continue;
-		const params = Object.fromEntries(
-			names.map((param, index) => [param, decodeURIComponent(found[index + 1])])
-		);
-		keys.push(pageKey(name, params, url.search));
-	}
-	return keys;
+	return pageKeysFor(url);
 }
 
 /** What an enhanced action's answer carries: the pieces for where you land. */

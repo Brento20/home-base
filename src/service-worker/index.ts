@@ -75,6 +75,9 @@ self.addEventListener('activate', (event) => {
 					keys.filter((key) => key !== SHELL && key !== PAGES).map((key) => caches.delete(key))
 				)
 			)
+			// Opening the app: the browser starts fetching the page while this worker wakes,
+			// instead of after (iOS can take a second to wake it). See fromNetworkFirst.
+			.then(() => self.registration.navigationPreload?.enable().catch(() => {}))
 			.then(() => self.clients.claim())
 	);
 });
@@ -414,7 +417,14 @@ async function fromNetworkFirst(request: Request, event: FetchEvent) {
 	const cache = await caches.open(PAGES);
 	// The response goes to the page the moment it starts arriving; the saved copy is written
 	// alongside. (Waiting for cache.put would hold the page until the whole body had downloaded.)
-	const network = fetch(request).then((response) => {
+	// The page the browser started fetching while this worker woke (navigation preload), if it
+	// did; otherwise fetched now.
+	const network = (
+		(event.preloadResponse as Promise<Response | undefined> | undefined)?.then(
+			(preloaded) => preloaded ?? fetch(request),
+			() => fetch(request)
+		) ?? fetch(request)
+	).then((response) => {
 		// Only keep complete, signed-in pages: not redirects (to sign in) or errors.
 		if (response.ok && !response.redirected && response.type === 'basic') {
 			event.waitUntil(

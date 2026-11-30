@@ -61,10 +61,14 @@ export function usePageTransitions() {
 					root.style.setProperty('--page-shift', `${oldTop - newTop}px`);
 				}
 			});
-			transition.finished.finally(() => {
-				delete root.dataset.nav;
-				root.style.removeProperty('--page-shift');
-			});
+			// A second move started before this one drew skips it, which rejects these; that's fine.
+			transition.ready.catch(() => {});
+			transition.finished
+				.catch(() => {})
+				.finally(() => {
+					delete root.dataset.nav;
+					root.style.removeProperty('--page-shift');
+				});
 		});
 	});
 

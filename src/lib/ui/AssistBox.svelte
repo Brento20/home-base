@@ -179,13 +179,20 @@
 		filled = 0;
 		before = null;
 	}
+
+	// "?/describe" alone would drop the page's own query (New plan's ?text=…): SvelteKit sends the
+	// action's address back as where you are, and the page would reload without it.
+	function withQuery(name: string) {
+		if (!name.startsWith('?/') || !page.url.search) return name;
+		return `${page.url.search}&${name.slice(1)}`;
+	}
 </script>
 
 <form
 	bind:this={form}
 	class="assist"
 	method="POST"
-	{action}
+	action={withQuery(action)}
 	enctype="multipart/form-data"
 	use:enhance={reading.enhance}
 	aria-busy={busy}

@@ -9,6 +9,7 @@
 	import { startSavedData } from '#lib/ui/saved-data.js';
 	import { keepOnPhone } from '#lib/data/client.js';
 	import { startRealtime } from '#lib/data/realtime.js';
+	import { prefetchLinks } from '#lib/data/prefetch.js';
 	import SaveProblem from '#lib/ui/SaveProblem.svelte';
 	import PageOutline from '#lib/ui/PageOutline.svelte';
 	import { fade } from 'svelte/transition';
@@ -45,6 +46,11 @@
 	// Navigations tell the refresher the page is fresh, so it doesn't reload it straight away.
 	let markFresh: (() => void) | null = null;
 	afterNavigate(() => markFresh?.());
+	// Once a page has settled, the pages it links to are fetched ahead (src/lib/data/prefetch.ts),
+	// so the next tap opens at once.
+	afterNavigate(() => {
+		prefetchLinks(document.querySelector('[data-page]'));
+	});
 	onMount(() =>
 		startLiveRefresh(60_000, (done) => {
 			markFresh = done;

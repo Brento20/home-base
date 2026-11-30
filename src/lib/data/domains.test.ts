@@ -6,6 +6,7 @@ import {
 	isDataKey,
 	monthKey,
 	pageKey,
+	pageKeysFor,
 	pageOfKey
 } from './domains.js';
 
@@ -32,6 +33,21 @@ describe('data domains', () => {
 		expect(isDataKey('lists:page:nope:/lists/abc')).toBe(false);
 		expect(isDataKey('lists:page:list:/plans/abc')).toBe(false);
 		expect(isDataKey('secrets')).toBe(false);
+	});
+
+	it('finds the pieces for an address, preferring a fixed page over one with a param', () => {
+		const at = (path: string) => new URL(path, 'https://home.test');
+		expect(pageKeysFor(at('/lists/abc'))).toEqual(['lists:page:list:/lists/abc']);
+		expect(pageKeysFor(at('/lists/past'))).toEqual(['lists:page:listsPast:/lists/past']);
+		expect(pageKeysFor(at('/lists/tasks'))).toEqual([]);
+		expect(pageKeysFor(at('/money/g1'))).toEqual([
+			'money:page:groupLayout:/money/g1',
+			'money:page:group:/money/g1'
+		]);
+		expect(pageKeysFor(at('/money/new'))).toEqual([]);
+		expect(pageKeysFor(at('/plans/new?text=Picnic%20day'))).toEqual(
+			pageKeysFor(at('/plans/new?text=Picnic+day'))
+		);
 	});
 
 	it('a page is stale when any domain it shows changes', () => {
