@@ -11,7 +11,7 @@ import { getPlan } from '#lib/features/plans/plans.server.js';
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	const [plan, guests, friends] = await Promise.all([
 		getPlan(locals, params.id),
 		listGuests(locals, params.id),
@@ -23,7 +23,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		? []
 		: friends.filter((friend) => friend.homeName && !invited.has(friend.homeName));
 	return { plan, guests, invitable, today: todayISO() };
-};
+}) satisfies PageServerLoad;
 
 const field = async (request: Request, name: string) =>
 	String((await request.formData()).get(name) ?? '');

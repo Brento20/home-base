@@ -1217,25 +1217,20 @@ test('A stalled request is sent again rather than left hanging', async ({ page, 
 });
 
 test('Saved data: a page seen a moment ago opens without asking the server, until something changes', async ({
-	page,
-	context
+	page
 }) => {
 	const errors = watchErrors(page);
 	const group = '/money/sample-group-place';
 	await open(page, group);
-	await page.reload();
-	await page.waitForLoadState('networkidle');
-	await expect
-		.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
-		.toBe(true);
 
-	// What reaches the server: the service worker's own fetches (the page's go to it first).
+	// The reports page's data, each time the phone asks the server for it (src/lib/data).
 	const asked: string[] = [];
-	await context.route(/__data\.json/, async (route) => {
-		asked.push(new URL(route.request().url()).pathname);
-		await route.continue();
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (url.pathname === '/data' && url.searchParams.get('d')?.includes(':page:reports:'))
+			asked.push(url.href);
 	});
-	const reportsAsked = () => asked.filter((path) => path.endsWith('/reports/__data.json')).length;
+	const reportsAsked = () => asked.length;
 	const toReports = async () => {
 		await page.getByRole('link', { name: 'Reports' }).first().click();
 		await expect(page.getByRole('img', { name: 'Share of spending by category' })).toBeVisible();
@@ -1248,49 +1243,31 @@ test('Saved data: a page seen a moment ago opens without asking the server, unti
 	// First time: from the server.
 	await toReports();
 	expect(reportsAsked()).toBe(1);
-	// Back and in again a moment later: the saved copy, nothing sent.
+	// Back and in again a moment later: the phone's copy, nothing sent.
 	await toGroup();
 	await toReports();
 	expect(reportsAsked()).toBe(1);
 
-	// Anything that changes data forgets the saved copies: the next visit asks again.
-	await page.evaluate(() => fetch('/notifications/seen', { method: 'POST' }));
-	await toGroup();
+	// A money save marks money data changed: the next visit asks again.
+	await open(page, `${group}/expenses/new`);
+	await page.locator('input[name="description"]').fill(`Saved-data check ${run}`);
+	await page.locator('input[name="amount"]').fill('4.20');
+	await page.locator('.expense-form button.button-primary').click();
+	await page.waitForURL((url) => url.pathname === group);
 	await toReports();
-	expect(reportsAsked()).toBe(2);
+	await expect.poll(reportsAsked).toBe(2);
 
-	// Pull to refresh does the same (it asks the service worker to forget, then reloads).
-	await page.evaluate(
-		() =>
-			new Promise<void>((resolve) => {
-				const channel = new MessageChannel();
-				channel.port1.onmessage = () => resolve();
-				navigator.serviceWorker.controller!.postMessage({ type: 'forget-data' }, [channel.port2]);
-			})
-	);
-	await toGroup();
+	// Opening the app again brings back the phone's copy, shown at once but fetched again behind
+	// it: it may predate a change made just before the app was closed.
+	await open(page, group);
 	await toReports();
-	expect(reportsAsked()).toBe(3);
+	await expect.poll(reportsAsked).toBe(3);
+	expect(errors).toEqual([]);
+});
 
-	// A stale copy (older than a couple of minutes) shows at once and is fetched again behind it;
-	// the fresh copy differs (the group's name, here), so the page takes it.
-	await page.evaluate(async () => {
-		const cache = await caches.open('data');
-		for (const request of await cache.keys()) {
-			if (!request.url.includes('/reports/__data.json')) continue;
-			const saved = (await cache.match(request))!;
-			const headers = new Headers(saved.headers);
-			headers.set('x-hb-saved-at', String(Date.now() - 10 * 60_000));
-			const body = (await saved.text()).replaceAll('Our Place', 'Old Place');
-			await cache.put(request, new Response(body, { headers }));
-		}
-	});
-	await toGroup();
-	await page.getByRole('link', { name: 'Reports' }).first().click();
-	await expect.poll(reportsAsked).toBe(4);
-	await expect(page.locator('header').getByRole('link', { name: 'Our Place' })).toBeVisible();
-	expect(reportsAsked()).toBe(4);
-
+test('Saved data: tabs seen a moment ago open without asking the server', async ({ page }) => {
+	const errors = watchErrors(page);
+	await open(page, '/');
 	// Tabs the same: back to one seen a moment ago, and nothing goes to the server.
 	const listsAsked: string[] = [];
 	page.on('request', (request) => {

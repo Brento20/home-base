@@ -24,7 +24,8 @@ export default defineConfig({
 			 * Content Security Policy: only this app's own scripts run, each page with a fresh
 			 * nonce (SvelteKit adds it to its own scripts; app.html's inline scripts carry
 			 * %sveltekit.nonce%). Styles allow inline, for Svelte's style: directives. Supabase and
-			 * Claude are only ever called from the server, so the page talks to itself alone.
+			 * Claude are called from the server, so the page talks to itself, except for one
+			 * Realtime socket to Supabase that only hears which data changed (src/lib/data/realtime.ts).
 			 */
 			csp: {
 				mode: 'nonce',
@@ -34,7 +35,7 @@ export default defineConfig({
 					'style-src': ['self', 'unsafe-inline'],
 					'img-src': ['self', 'data:', 'blob:'],
 					'font-src': ['self', 'data:'],
-					'connect-src': ['self'],
+					'connect-src': ['self', 'wss://*.supabase.co'],
 					'manifest-src': ['self'],
 					'worker-src': ['self'],
 					'object-src': ['none'],

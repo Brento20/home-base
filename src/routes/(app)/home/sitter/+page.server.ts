@@ -10,7 +10,7 @@ import {
 import { addDays, todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const _read = (async ({ locals }) => {
 	const [notes, links] = await Promise.all([listNotes(locals), listSitterLinks(locals)]);
 	const today = todayISO();
 	return {
@@ -20,7 +20,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		today,
 		suggestedLastDay: addDays(today, 7)
 	};
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	/** A new link. Its token is shown once, here; the database keeps only a hash. */

@@ -4,7 +4,7 @@ import { persistQueryClient } from '@tanstack/query-persist-client-core';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import * as devalue from 'devalue';
 import { del, get, keys as storedKeys, set } from 'idb-keyval';
-import { domainOf, freshFor, type DataKey } from './domains.js';
+import { domainsOf, freshFor, type DataKey } from './domains.js';
 
 /**
  * The phone's copy of the app's data (domains.ts), held by TanStack Query: one copy per piece,
@@ -18,16 +18,25 @@ import { domainOf, freshFor, type DataKey } from './domains.js';
  */
 
 /** One piece's answer from /data. */
-type Answer = { value: unknown } | { failed: number };
+type Answer =
+	| { value: unknown }
+	| { failed: number; message?: string }
+	| { redirect: { status: number; location: string } };
 
 export class DataError extends Error {
 	constructor(
 		readonly key: string,
-		readonly status: number
+		readonly status: number,
+		readonly reason?: string,
+		/** Where the page's loader sent you instead (a redirect), if it did. */
+		readonly location?: string
 	) {
-		super(`Couldn’t load ${key} (${status})`);
+		super(reason ?? `Couldn’t load ${key} (${status})`);
 	}
 }
+
+/** When this page started: copies older than this came from the phone's storage. */
+const openedAt = Date.now();
 
 /** How long a copy is kept at all (shown while a fresh one is fetched), and saved to the phone. */
 const KEEP_MS = 24 * 60 * 60_000;
@@ -36,7 +45,10 @@ export const queryClient = new QueryClient({
 	defaultOptions: {
 		queries: {
 			gcTime: KEEP_MS,
-			retry: 1,
+			// A stalled request is sent again by the service worker; here, once more after a server
+			// error, never after a page that isn't there or a redirect.
+			retry: (count, problem) =>
+				count < 1 && !(problem instanceof DataError && problem.status < 500),
 			// Each load says when to refetch (screen.ts); nothing refetches by itself.
 			refetchOnWindowFocus: false,
 			refetchOnReconnect: false,
@@ -45,7 +57,7 @@ export const queryClient = new QueryClient({
 	}
 });
 
-const queryKey = (key: string) => [domainOf(key), key] as const;
+const queryKey = (key: string) => ['data', key] as const;
 
 /** Fetches pieces in one request, in a fixed order (so a page and its hydration ask alike). */
 async function fetchPieces(fetcher: typeof fetch, keys: string[]): Promise<Record<string, Answer>> {
@@ -88,7 +100,9 @@ function fetchPiece(fetcher: typeof fetch, key: string): Promise<unknown> {
 	return batch.answers.then((answers) => {
 		const answer = answers[key];
 		if (!answer) throw new DataError(key, 500);
-		if ('failed' in answer) throw new DataError(key, answer.failed);
+		if ('redirect' in answer)
+			throw new DataError(key, answer.redirect.status, undefined, answer.redirect.location);
+		if ('failed' in answer) throw new DataError(key, answer.failed, answer.message);
 		return answer.value;
 	});
 }
@@ -101,7 +115,12 @@ export function peek(key: DataKey): { value: unknown; fresh: boolean; changed: b
 	if (!browser) return null;
 	const state = queryClient.getQueryState(queryKey(key));
 	if (!state || state.data === undefined) return null;
-	const fresh = !state.isInvalidated && Date.now() - state.dataUpdatedAt < freshFor(key);
+	// A copy brought back from the phone's storage is shown, but never trusted as fresh: it may
+	// predate a change made just before the app was last closed.
+	const fresh =
+		!state.isInvalidated &&
+		state.dataUpdatedAt >= openedAt &&
+		Date.now() - state.dataUpdatedAt < freshFor(key);
 	return { value: state.data, fresh, changed: state.isInvalidated };
 }
 
@@ -120,7 +139,9 @@ export async function ensure(
 				? queryClient.fetchQuery({
 						queryKey: queryKey(key),
 						queryFn: () => fetchPiece(fetcher, key),
-						staleTime: options.refetch ? 0 : freshFor(key)
+						// Copies from the phone's storage (older than this page) are fetched again.
+						staleTime: (query) =>
+							options.refetch || query.state.dataUpdatedAt < openedAt ? 0 : freshFor(key)
 					})
 				: fetchPiece(fetcher, key)
 		)
@@ -131,10 +152,24 @@ export async function ensure(
 /** Marks every piece in these domains out of date (a save changed them). */
 export function staleDomains(domains: readonly string[] | 'all') {
 	return queryClient.invalidateQueries({
-		predicate: (query) => domains === 'all' || domains.includes(String(query.queryKey[0])),
+		predicate: (query) =>
+			domains === 'all' || domainsOf(String(query.queryKey[1])).some((d) => domains.includes(d)),
 		refetchType: 'none'
 	});
 }
+
+// Saves made on this phone, by domain, so their echo from Realtime (realtime.ts) is skipped.
+const ECHO_MS = 4000;
+const savedHere = new Map<string, number>();
+
+/** A save on this phone changed these domains (save.svelte.ts). */
+export function savedOnThisPhone(domains: readonly string[] | 'all') {
+	if (domains === 'all') return;
+	for (const domain of domains) savedHere.set(domain, Date.now());
+}
+
+export const savedHereLately = (domain: string, now = Date.now()) =>
+	now - (savedHere.get(domain) ?? 0) < ECHO_MS;
 
 /** Puts a piece the server sent with something else (a save's answer) straight in. */
 export function putData(key: DataKey, value: unknown) {

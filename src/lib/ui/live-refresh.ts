@@ -1,10 +1,12 @@
+import { hearing } from '#lib/data/realtime.js';
 import { LIVE_DATA } from '#lib/live-data.js';
 import { refresh as reload } from './save.svelte.js';
 
 /**
  * Keeps everyone's phones in step without a realtime connection: reloads everything when the
  * app comes back to the foreground (and on pull to refresh, in AppGestures), and every minute
- * just the live screens (LIVE_DATA) while the app is open and showing. A reload only asks the
+ * just the live screens (LIVE_DATA) while the app is open and showing, unless Realtime is
+ * telling it about changes as they happen (src/lib/data/realtime.ts). A reload only asks the
  * server for data whose copy has gone stale (src/lib/data/domains.ts says how long each kind
  * stays fresh), all in one request; pull to refresh marks everything stale first.
  * Returns a cleanup function.
@@ -19,6 +21,8 @@ export function startLiveRefresh(intervalMs = 60_000, onLoaded: (done: () => voi
 		if (running || document.visibilityState !== 'visible') return;
 		// A page just opened has fresh data already: wait until it's had a full interval.
 		if (!fromForeground && Date.now() - lastRefresh < intervalMs - 1_000) return;
+		// Hearing the home's changes as they happen (src/lib/data/realtime.ts): no need to check.
+		if (!fromForeground && hearing()) return;
 		if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
 		running = true;
 		try {

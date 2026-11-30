@@ -12,7 +12,7 @@ import {
 import { myId } from '#lib/features/household/household.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	const [postcard, friends] = await Promise.all([
 		getPostcard(locals, params.id),
 		listFriends(locals)
@@ -29,7 +29,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		canSendBack: !mine && Boolean(other?.homeName),
 		replyMax: POSTCARD_REPLY_MAX
 	};
-};
+}) satisfies PageServerLoad;
 
 /** Everything you can do to a postcard. The feed's reaction bar posts here too. */
 export const actions: Actions = {

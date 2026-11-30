@@ -1,3 +1,4 @@
+import type { GroupContext } from '#lib/data/pages.server.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { getHousehold } from '#lib/features/household/household.server.js';
 import { getGroup, parseExpenseForm, saveExpense } from '#lib/features/expenses/expenses.server.js';
@@ -15,10 +16,10 @@ import { aiConfigured } from '#lib/server/ai.js';
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const { group, me } = await parent();
+export const _read = (async ({ parent }) => {
+	const { group, me } = (await parent()) as Awaited<ReturnType<typeof parent>> & GroupContext;
 	return { values: expenseFormValues(group.memberIds, me.id) };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	create: async ({ request, locals, params }) => {

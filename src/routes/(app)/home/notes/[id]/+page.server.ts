@@ -13,13 +13,13 @@ import {
 import type { Actions, PageServerLoad } from './$types';
 
 /** Editing a note: its words, whether it's hidden, and its photos. */
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	const [note, photos] = await Promise.all([
 		getNote(locals, params.id),
 		listNotePhotos(locals, params.id)
 	]);
 	return { note, photos };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	save: async ({ request, locals, params }) => {

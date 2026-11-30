@@ -8,10 +8,10 @@ import {
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => ({
+export const _read = (async ({ locals }) => ({
 	account: await getAccountDetails(locals),
 	today: todayISO()
-});
+})) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	/** The private half: names, pronouns and birthday. The photo and colour stay as they are. */

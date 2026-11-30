@@ -12,7 +12,7 @@ import { createInvite, listInvites, revokeInvite } from '#lib/features/homes/inv
 import { CURRENCIES, timeZones } from '#lib/home.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const _read = (async ({ locals }) => {
 	const { household, me } = await getHousehold(locals);
 	const isOwner = household.ownerIds.includes(me.id);
 	return {
@@ -21,7 +21,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		timeZones: timeZones(),
 		currencies: CURRENCIES.map((currency) => ({ ...currency }))
 	};
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	rename: async ({ request, locals }) => {

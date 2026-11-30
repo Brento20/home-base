@@ -14,13 +14,13 @@ import {
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const _read = (async ({ locals }) => {
 	const [account, publicProfile] = await Promise.all([
 		getAccountDetails(locals),
 		getMyPublicProfile(locals)
 	]);
 	return { account, publicProfile, today: todayISO() };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	/** What others see: photo, nickname and colour, then the line about you and five answers. */

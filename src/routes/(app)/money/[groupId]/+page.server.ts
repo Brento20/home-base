@@ -5,9 +5,10 @@ import {
 	listRecurring
 } from '#lib/features/expenses/recurring.server.js';
 import { workMarkedIds } from '#lib/features/expenses/work.server.js';
+import type { GroupContext } from '#lib/data/pages.server.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, parent, params, cookies }) => {
+export const _read = (async ({ locals, parent, params, cookies }) => {
 	// Bills that have come due go in first, so the balance includes them: once a day from this
 	// phone (most visits skip straight past).
 	const bills = billsDueCheck(cookies) ? addDueRecurring(locals) : Promise.resolve(0);
@@ -17,7 +18,10 @@ export const load: PageServerLoad = async ({ locals, parent, params, cookies }) 
 	// Handled below; this just stops an unknown group's 404 leaving them unhandled.
 	activity.catch(() => {});
 	recurring.catch(() => {});
-	const [{ group }] = await Promise.all([parent(), bills]);
+	const [{ group }] = await Promise.all([
+		parent() as Promise<Awaited<ReturnType<typeof parent>> & GroupContext>,
+		bills
+	]);
 	const [{ balances, debts }, activityList, recurringList, work] = await Promise.all([
 		getGroupBalances(locals, group),
 		activity,
@@ -34,4 +38,4 @@ export const load: PageServerLoad = async ({ locals, parent, params, cookies }) 
 			item.kind === 'expense' && work.has(item.expense.id) ? [item.expense.id] : []
 		)
 	};
-};
+}) satisfies PageServerLoad;

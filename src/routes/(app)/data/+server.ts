@@ -1,4 +1,4 @@
-import { error, isHttpError } from '@sveltejs/kit';
+import { error, isHttpError, isRedirect } from '@sveltejs/kit';
 import * as devalue from 'devalue';
 import { isDataKey, type DataKey } from '#lib/data/domains.js';
 import { readData } from '#lib/data/readers.server.js';
@@ -10,8 +10,8 @@ const MOST = 24;
 /**
  * Pieces of data by key (src/lib/data/domains.ts): /data?d=tasks:week,scores,money:groups. One
  * request, one sign-in check, the readers in parallel (sharing what they have in common). Each
- * piece answers on its own: one that fails comes back as { failed: status } and the rest still
- * arrive. Sent with devalue, so dates and Maps survive the trip.
+ * piece answers on its own: one that fails comes back as { failed: status, message }, a page
+ * that sends you elsewhere as { redirect }, and the rest still arrive. Sent with devalue, so dates and Maps survive the trip.
  */
 export const GET: RequestHandler = async (event) => {
 	const keys = [...new Set((event.url.searchParams.get('d') ?? '').split(',').filter(Boolean))];
@@ -21,10 +21,14 @@ export const GET: RequestHandler = async (event) => {
 	keys.forEach((key, index) => {
 		const result = settled[index];
 		if (result.status === 'fulfilled') out[key] = { value: result.value };
-		else {
-			const status = isHttpError(result.reason) ? result.reason.status : 500;
-			if (status >= 500) console.error(`[data] ${key}:`, result.reason);
-			out[key] = { failed: status };
+		else if (isRedirect(result.reason)) {
+			// A page's loader sent you elsewhere: the phone follows it.
+			out[key] = { redirect: { status: result.reason.status, location: result.reason.location } };
+		} else if (isHttpError(result.reason)) {
+			out[key] = { failed: result.reason.status, message: result.reason.body.message };
+		} else {
+			console.error(`[data] ${key}:`, result.reason);
+			out[key] = { failed: 500 };
 		}
 	});
 	return new Response(devalue.stringify(out), {

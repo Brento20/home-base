@@ -4,12 +4,12 @@ import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /** A task's details. Changing them is on ./edit; deleting stays here, at the foot. */
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	const task = await getTask(locals, params.id);
 	// A dinner opens in the cook view, with the recipe right there.
 	if (task.recipe) redirect(307, `/dinner/cook/${task.id}`);
 	return { task, today: todayISO() };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	complete: async ({ locals, params }) => {

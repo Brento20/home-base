@@ -8,7 +8,9 @@ import type { Actions, PageServerLoad } from './$types';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
-export const load: PageServerLoad = () => ({ recurringWindowDays: RECURRING_WINDOW_DAYS });
+export const _read = (() => ({
+	recurringWindowDays: RECURRING_WINDOW_DAYS
+})) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	default: async ({ request, locals }) => {

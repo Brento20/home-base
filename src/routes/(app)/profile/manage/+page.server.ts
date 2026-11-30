@@ -8,14 +8,14 @@ import {
 import { cancelRequest, listRequests } from '#lib/features/friends/requests.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const _read = (async ({ locals }) => {
 	const [requests, links, blocked] = await Promise.all([
 		listRequests(locals),
 		listFriendLinks(locals),
 		listBlocked(locals)
 	]);
 	return { sent: requests.filter((request) => !request.incoming), links, blocked };
-};
+}) satisfies PageServerLoad;
 
 const field = async (request: Request, name: string) =>
 	String((await request.formData()).get(name) ?? '');

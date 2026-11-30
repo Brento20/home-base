@@ -7,7 +7,7 @@ import { aiConfigured } from '#lib/server/ai.js';
 import { isValidDateISO, todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ url, locals }) => {
+export const _read = (async ({ url, locals }) => {
 	const requested = url.searchParams.get('date') ?? '';
 	const date = isValidDateISO(requested) ? requested : todayISO();
 	// "Plan" on Today's add bar: what was typed there, as said.
@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	if (!postId) return { date, text, fromPost: null };
 	const post = await getPost(locals, postId);
 	return { date, text: '', fromPost: { id: post.id, ...draftFromPost(post.body) } };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	create: async ({ request, locals }) => {

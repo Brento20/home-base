@@ -20,7 +20,8 @@ import { listOpenTasks, listTasksComingUp } from '#lib/features/tasks/tasks.serv
 import { allDone, START_COOKIE, startSteps } from '#lib/features/today/getting-started.js';
 import { rememberStarted } from '#lib/features/today/start.server.js';
 import { todayISO } from '#lib/time.js';
-import { monthOfKey, type DataKey, type FixedKey } from './domains.js';
+import { monthOfKey, pageOfKey, type DataKey, type FixedKey } from './domains.js';
+import { readPage } from './pages.server.js';
 
 /**
  * The server side of each piece of data (domains.ts), as /data sends them. One request can ask
@@ -99,7 +100,10 @@ const FIXED = {
 } satisfies Record<FixedKey, (event: Event) => Promise<unknown>>;
 
 /** Reads one piece of data. */
-export async function readData(event: Event, key: DataKey): Promise<unknown> {
+export async function readData(event: Event & { url: URL }, key: DataKey): Promise<unknown> {
+	const page = pageOfKey(key);
+	if (page)
+		return readPage(event, page.name, page.params, new URL(page.path + page.search, event.url));
 	const month = monthOfKey(key);
 	if (month) {
 		const { from, until } = gridRange(month);
@@ -115,7 +119,9 @@ export async function readData(event: Event, key: DataKey): Promise<unknown> {
 /** What each FIXED reader returns, for the screens built from them. */
 export type DataValue<K extends DataKey> = K extends FixedKey
 	? Awaited<ReturnType<(typeof FIXED)[K]>>
-	: {
-			plans: Awaited<ReturnType<typeof listPlansBetween>>;
-			dinners: Awaited<ReturnType<typeof listDinnersBetween>>;
-		};
+	: K extends `${string}:page:${string}`
+		? unknown
+		: {
+				plans: Awaited<ReturnType<typeof listPlansBetween>>;
+				dinners: Awaited<ReturnType<typeof listDinnersBetween>>;
+			};

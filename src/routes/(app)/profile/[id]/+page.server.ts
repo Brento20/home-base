@@ -4,7 +4,7 @@ import { listPostcardsBetween } from '#lib/features/friends/postcards.server.js'
 import { getPublicProfile } from '#lib/features/friends/public-profile.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params, url }) => {
+export const _read = (async ({ locals, params, url }) => {
 	const [friend, postcards, publicProfile] = await Promise.all([
 		getFriend(locals, params.id),
 		listPostcardsBetween(locals, params.id),
@@ -17,7 +17,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		fields: publicProfile?.fields ?? null,
 		sent: url.searchParams.has('sent')
 	};
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	remove: async ({ locals, params }) => {

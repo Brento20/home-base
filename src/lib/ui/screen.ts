@@ -1,8 +1,9 @@
 import { browser } from '$app/env';
 import { invalidate } from '$app/navigation';
-import type { LoadEvent } from '@sveltejs/kit';
-import { ensure, peek } from '#lib/data/client.js';
-import { domainOf, type DataKey } from '#lib/data/domains.js';
+import { navigating } from '$app/state';
+import { error, redirect, type LoadEvent } from '@sveltejs/kit';
+import { DataError, ensure, peek } from '#lib/data/client.js';
+import { domainOf, PAGES, pageKey, type DataKey, type PageName } from '#lib/data/domains.js';
 import { LIVE_DATA } from '#lib/live-data.js';
 import {
 	monthFor,
@@ -65,6 +66,21 @@ function rememberView(view: string) {
 	}
 }
 
+/**
+ * Reloads a page's loads once any move in progress has finished: a fresh copy fetched behind a
+ * stale one can come back before the move to that page is done, and SvelteKit would apply the
+ * reload to the page being left.
+ */
+function reloadWhenSettled(key: `${string}:${string}`) {
+	const moving = navigating.complete;
+	if (moving)
+		moving.then(
+			() => invalidate(key),
+			() => {}
+		);
+	else invalidate(key);
+}
+
 const wait = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
 export async function screen<N extends ScreenName>(
@@ -104,7 +120,8 @@ export async function screen<N extends ScreenName>(
 			ensure(event.fetch, keys).then(
 				() => {
 					// TanStack keeps an unchanged piece as the same object, so this is cheap.
-					if (keys.some((key) => peek(key)?.value !== shown[key])) invalidate(`screen:${name}`);
+					if (keys.some((key) => peek(key)?.value !== shown[key]))
+						reloadWhenSettled(`screen:${name}`);
 				},
 				() => {
 					// Offline or stalled: the copy stands; the next visit tries again.
@@ -136,6 +153,42 @@ export async function screen<N extends ScreenName>(
 		out[field] = part;
 	}
 	return out as Out;
+}
+
+/**
+ * Any other page's load (its +page.ts or +layout.ts): `page(event, 'list')`. Its data is one
+ * piece (domains.ts, PAGES), read on the server by the `_read` in its route file. From the
+ * phone's copy at once when it has one (a stale copy is fetched again behind it, and the page
+ * reloads if it changed); fetched first when the copy is missing or a save changed it, as a
+ * server load would. A page that isn't there or sends you elsewhere does so as before.
+ */
+export async function page<T>(event: LoadEvent, name: PageName): Promise<T> {
+	const key = pageKey(name, event.params as Record<string, string>, event.url.search);
+	event.depends(`page:${name}`, ...PAGES[name].domains.map((domain) => `data:${domain}` as const));
+	if (browser) {
+		tabRoute = event.route.id;
+		const copy = peek(key);
+		if (copy && !copy.changed) {
+			if (!copy.fresh) {
+				ensure(event.fetch, [key]).then(
+					() => {
+						if (peek(key)?.value !== copy.value) reloadWhenSettled(`page:${name}`);
+					},
+					() => {}
+				);
+			}
+			return copy.value as T;
+		}
+	}
+	try {
+		return (await ensure(event.fetch, [key]))[key] as T;
+	} catch (problem) {
+		if (problem instanceof DataError) {
+			if (problem.location) redirect(problem.status as 303, problem.location);
+			error(problem.status, problem.reason ?? 'Couldn’t load this page');
+		}
+		throw problem;
+	}
 }
 
 /**

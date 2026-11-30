@@ -13,9 +13,9 @@ import {
 } from '#lib/features/lists/lists.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	return { list: await getList(locals, params.id) };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	add: async ({ request, locals, params }) => {

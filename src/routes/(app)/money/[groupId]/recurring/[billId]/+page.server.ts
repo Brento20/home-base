@@ -1,3 +1,4 @@
+import type { GroupContext } from '#lib/data/pages.server.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { getGroup, parseExpenseForm } from '#lib/features/expenses/expenses.server.js';
 import { expenseFormValues } from '#lib/features/expenses/form.js';
@@ -12,8 +13,8 @@ import {
 import { isValidDateISO, todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params, parent }) => {
-	const { group, me } = await parent();
+export const _read = (async ({ locals, params, parent }) => {
+	const { group, me } = (await parent()) as Awaited<ReturnType<typeof parent>> & GroupContext;
 	const bill = await getRecurring(locals, group.id, params.billId);
 	// The form shows the bill as an expense, dated its next bill.
 	const values = expenseFormValues(group.memberIds, me.id, {
@@ -23,7 +24,7 @@ export const load: PageServerLoad = async ({ locals, params, parent }) => {
 		createdAt: ''
 	});
 	return { bill, values };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	/** Changes what it adds and how often, from the next bill on. */

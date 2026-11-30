@@ -23,6 +23,7 @@ import {
 } from '#lib/features/expenses/report.js';
 import { addDays, daysBetween, isValidDateISO, todayISO } from '#lib/time.js';
 import type { Cookies } from '@sveltejs/kit';
+import type { GroupContext } from '#lib/data/pages.server.js';
 import type { PageServerLoad } from './$types';
 
 /** The last way reports were stepped (week, fortnight, month), on this phone. */
@@ -58,8 +59,8 @@ const byNewest = (a: ReportExpense, b: ReportExpense) => b.spentOn.localeCompare
  * compares two ranges (this month against last by default). ?category=groceries opens the
  * expenses behind one category.
  */
-export const load: PageServerLoad = async ({ locals, parent, url, cookies }) => {
-	const { group } = await parent();
+export const _read = (async ({ locals, parent, url, cookies }) => {
+	const { group } = (await parent()) as Awaited<ReturnType<typeof parent>> & GroupContext;
 	const params = url.searchParams;
 	const today = todayISO();
 	const category = isCategory(params.get('category') ?? '') ? params.get('category') : null;
@@ -166,4 +167,4 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies }) => 
 		isCurrent,
 		today
 	};
-};
+}) satisfies PageServerLoad;

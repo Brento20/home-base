@@ -18,7 +18,7 @@ import {
 } from '#lib/features/friends/requests.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const _read = (async ({ locals }) => {
 	const [account, friends, links, blocked, postcards, publicProfile, requests, code] =
 		await Promise.all([
 			getAccountDetails(locals),
@@ -37,7 +37,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		blocked: blocked.length
 	};
 	return { account, friends, manage, postcards, publicProfile, requests, code };
-};
+}) satisfies PageServerLoad;
 
 const field = async (request: Request, name: string) =>
 	String((await request.formData()).get(name) ?? '');

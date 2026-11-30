@@ -3,12 +3,12 @@ import { getHousehold } from '#lib/features/household/household.server.js';
 import { getTask, parseTaskForm, updateTask } from '#lib/features/tasks/tasks.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	const task = await getTask(locals, params.id);
 	// A dinner is changed from its cook view.
 	if (task.recipe) redirect(307, `/dinner/cook/${task.id}`);
 	return { task };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	save: async ({ request, locals, params }) => {

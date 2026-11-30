@@ -30,7 +30,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { invalidate, refreshAll } from '$app/navigation';
 import { page } from '$app/state';
 import type { ActionResult, SubmitFunction } from '$app/forms';
-import { staleDomains } from '#lib/data/client.js';
+import { savedOnThisPhone, staleDomains } from '#lib/data/client.js';
 import { domainsTouchedBy } from '#lib/data/domains.js';
 import { onTab } from './screen.js';
 
@@ -202,7 +202,10 @@ export class SaveEach<P = true> {
 					const own = options.quiet && (result.type === 'success' || result.type === 'failure');
 					// What the save changed is stale wherever it's kept (src/lib/data), before
 					// anything reloads or a redirect opens another tab.
-					if (result.type === 'success' || result.type === 'redirect') await staleDomains(touched);
+					if (result.type === 'success' || result.type === 'redirect') {
+						savedOnThisPhone(touched);
+						await staleDomains(touched);
+					}
 					if (!own) await update({ reset, refreshAll: false, navigate: options.navigate ?? true });
 					// A redirect or a move to the action's page has loaded fresh data already.
 					if (result.type === 'success' && page.url.href === was) {

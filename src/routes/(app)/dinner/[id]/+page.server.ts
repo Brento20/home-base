@@ -20,14 +20,14 @@ import {
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	const [recipe, ratings, photoUrl] = await Promise.all([
 		getRecipe(locals, params.id),
 		getRecipeRatings(locals, params.id),
 		getRecipePhotoUrl(locals, params.id)
 	]);
 	return { recipe, ratings, photoUrl, today: todayISO() };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	rate: async ({ request, locals, params }) => {

@@ -4,7 +4,7 @@ import { todayISO } from '#lib/time.js';
 import type { PageServerLoad } from './$types';
 
 /** Everything you've marked as work in a financial year (?fy=2025 for 2025–26), from every group. */
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const _read = (async ({ locals, url }) => {
 	const today = todayISO();
 	const year = parseFinancialYear(url.searchParams.get('fy'), today);
 	const expenses = await listWorkExpenses(locals, financialYearRange(year));
@@ -15,4 +15,4 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		claimCents: expenses.reduce((sum, expense) => sum + claimCents(expense), 0),
 		withoutReceipt: expenses.filter((expense) => !expense.receiptPath).length
 	};
-};
+}) satisfies PageServerLoad;

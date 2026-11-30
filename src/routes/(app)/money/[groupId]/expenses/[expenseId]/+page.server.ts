@@ -1,3 +1,4 @@
+import type { GroupContext } from '#lib/data/pages.server.js';
 import { fail, redirect } from '@sveltejs/kit';
 import {
 	deleteExpense,
@@ -16,14 +17,14 @@ import {
 import { getWorkPercent, setWorkPercent } from '#lib/features/expenses/work.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params, parent }) => {
-	const { group, me } = await parent();
+export const _read = (async ({ locals, params, parent }) => {
+	const { group, me } = (await parent()) as Awaited<ReturnType<typeof parent>> & GroupContext;
 	const [expense, workPercent] = await Promise.all([
 		getExpense(locals, group.id, params.expenseId),
 		getWorkPercent(locals, params.expenseId)
 	]);
 	return { expense, values: expenseFormValues(group.memberIds, me.id, expense, workPercent) };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	save: async ({ request, locals, params }) => {

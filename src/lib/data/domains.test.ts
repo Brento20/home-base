@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import {
+	domainsOf,
+	domainsTouchedBy,
+	freshFor,
+	isDataKey,
+	monthKey,
+	pageKey,
+	pageOfKey
+} from './domains.js';
+
+describe('data domains', () => {
+	it('names a page’s piece by its route, params and (where it counts) its query', () => {
+		const key = pageKey('list', { id: 'abc' }, '?ignored=1');
+		expect(key).toBe('lists:page:list:/lists/abc');
+		expect(pageOfKey(key)).toEqual({
+			name: 'list',
+			params: { id: 'abc' },
+			path: '/lists/abc',
+			search: ''
+		});
+		const reports = pageKey('reports', { groupId: 'g1' }, '?period=week');
+		expect(reports).toBe('money:page:reports:/money/g1/reports?period=week');
+		expect(pageOfKey(reports)?.search).toBe('?period=week');
+	});
+
+	it('refuses pieces it doesn’t know, or a page under the wrong domain', () => {
+		expect(isDataKey('tasks:week')).toBe(true);
+		expect(isDataKey(monthKey('2026-11'))).toBe(true);
+		expect(isDataKey('lists:page:list:/lists/abc')).toBe(true);
+		expect(isDataKey('money:page:list:/lists/abc')).toBe(false);
+		expect(isDataKey('lists:page:nope:/lists/abc')).toBe(false);
+		expect(isDataKey('lists:page:list:/plans/abc')).toBe(false);
+		expect(isDataKey('secrets')).toBe(false);
+	});
+
+	it('a page is stale when any domain it shows changes', () => {
+		expect(domainsOf('plans:page:plan:/plans/p1')).toEqual(['plans', 'people']);
+		expect(domainsOf('tasks:week')).toEqual(['tasks']);
+		expect(freshFor('lists:active')).toBeLessThan(freshFor('notes'));
+	});
+
+	it('works out what a save changed from its form’s address', () => {
+		expect(domainsTouchedBy('https://x/lists/abc?/tick')).toContain('lists');
+		expect(domainsTouchedBy('https://x/lists/tasks/t1?/complete')).toEqual(
+			expect.arrayContaining(['tasks', 'scores'])
+		);
+		expect(domainsTouchedBy('https://x/money/g1/expenses/new')).toEqual(['money']);
+		expect(domainsTouchedBy('https://x/profile/edit')).toBe('all');
+		expect(domainsTouchedBy(null)).toBe('all');
+	});
+});

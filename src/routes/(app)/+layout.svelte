@@ -8,6 +8,7 @@
 	import { startConnectionLog } from '#lib/ui/connection-log.js';
 	import { startSavedData } from '#lib/ui/saved-data.js';
 	import { keepOnPhone } from '#lib/data/client.js';
+	import { startRealtime } from '#lib/data/realtime.js';
 	import { setHomeSettings } from '#lib/home.js';
 	import { applyDisplay, displayPrefs } from '#lib/display.svelte.js';
 	import SnowGlobe from '#lib/ui/SnowGlobe.svelte';
@@ -54,6 +55,8 @@
 	onMount(() => {
 		keepOnPhone(data.me.id);
 	});
+	// Changes made on other phones, as they happen (src/lib/data/realtime.ts).
+	onMount(startRealtime);
 </script>
 
 <!--

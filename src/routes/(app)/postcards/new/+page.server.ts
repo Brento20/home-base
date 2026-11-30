@@ -3,12 +3,12 @@ import { listFriends } from '#lib/features/friends/friends.server.js';
 import { parsePostcard, sendPostcard } from '#lib/features/friends/postcards.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const _read = (async ({ locals, url }) => {
 	// Only friends in a home can get one: there's no feed otherwise.
 	const friends = (await listFriends(locals)).filter((friend) => friend.homeName);
 	const to = url.searchParams.get('to');
 	return { friends, to: friends.some((friend) => friend.id === to) ? to : null };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	default: async ({ request, locals }) => {

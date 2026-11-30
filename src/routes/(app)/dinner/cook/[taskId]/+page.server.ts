@@ -11,10 +11,10 @@ import { getMyStars, parseStars, rateRecipe } from '#lib/features/recipes/recipe
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	const [task, myStars] = await Promise.all([getDinner(locals, params.taskId), getMyStars(locals)]);
 	return { task, stars: myStars[task.recipeId!] ?? null, today: todayISO() };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	cooked: async ({ locals, params }) => {

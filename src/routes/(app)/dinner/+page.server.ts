@@ -17,11 +17,11 @@ import {
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const _read = (async ({ locals }) => {
 	const [recipes, myStars] = await Promise.all([listRecipeSummaries(locals), getMyStars(locals)]);
 	const prompt = await getDinnerPrompt(locals, myStars);
 	return { recipes, myStars, prompt, today: todayISO() };
-};
+}) satisfies PageServerLoad;
 
 const taskIdFrom = (form: FormData) => String(form.get('taskId') ?? '');
 

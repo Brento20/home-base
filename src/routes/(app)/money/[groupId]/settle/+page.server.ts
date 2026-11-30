@@ -1,3 +1,4 @@
+import type { GroupContext } from '#lib/data/pages.server.js';
 import { fail, redirect } from '@sveltejs/kit';
 import {
 	getGroup,
@@ -8,13 +9,13 @@ import {
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, parent }) => {
-	const { group, me } = await parent();
+export const _read = (async ({ locals, parent }) => {
+	const { group, me } = (await parent()) as Awaited<ReturnType<typeof parent>> & GroupContext;
 	const { debts } = await getGroupBalances(locals, group);
 	// Start with the repayment that involves you, if there is one.
 	const suggested = debts.find((d) => d.from === me.id || d.to === me.id) ?? debts[0] ?? null;
 	return { debts, suggested, today: todayISO() };
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	default: async ({ request, locals, params }) => {

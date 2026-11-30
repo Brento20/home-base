@@ -5,6 +5,7 @@ const env = vi.hoisted(() => ({ browser: true, version: 'test' }));
 const navigation = vi.hoisted(() => ({ invalidate: vi.fn(async (_key: string) => {}) }));
 vi.mock('$app/env', () => env);
 vi.mock('$app/navigation', () => navigation);
+vi.mock('$app/state', () => ({ navigating: { complete: null } }));
 
 const { FIRST_VISIT_MS, screen, warmScreens } = await import('./screen.js');
 const { queryClient, staleDomains } = await import('#lib/data/client.js');

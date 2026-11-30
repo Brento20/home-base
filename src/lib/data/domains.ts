@@ -38,12 +38,68 @@ export const PIECES = {
 } as const;
 
 export type FixedKey = keyof typeof PIECES;
+
+/**
+ * Every other page's data, one piece per page (its loader is the `_read` in the route's
+ * +page.server.ts or +layout.server.ts, listed in pages.server.ts), with the domains it shows:
+ * a save in any of them makes it stale. `search: true` for a page whose data depends on its
+ * address's query (?period=, ?date=), so each query is its own piece.
+ */
+export const PAGES = {
+	list: { route: '/lists/[id]', domains: ['lists'] },
+	listsPast: { route: '/lists/past', domains: ['lists'] },
+	listsDinners: { route: '/lists/dinners', domains: ['tasks', 'recipes', 'lists'] },
+	task: { route: '/lists/tasks/[id]', domains: ['tasks'] },
+	taskEdit: { route: '/lists/tasks/[id]/edit', domains: ['tasks'] },
+	taskNew: { route: '/lists/tasks/new', domains: ['tasks', 'recipes'], search: true },
+	tasksPast: { route: '/lists/tasks/past', domains: ['tasks'] },
+	dinner: { route: '/dinner', domains: ['recipes', 'tasks'] },
+	recipe: { route: '/dinner/[id]', domains: ['recipes', 'tasks'] },
+	recipeEdit: { route: '/dinner/[id]/edit', domains: ['recipes'] },
+	cook: { route: '/dinner/cook/[taskId]', domains: ['tasks', 'recipes'] },
+	post: { route: '/feed/[id]', domains: ['feed'], search: true },
+	postNew: { route: '/feed/new', domains: ['feed'] },
+	note: { route: '/home/notes/[id]', domains: ['notes'] },
+	noteView: { route: '/home/notes/[id]/view', domains: ['notes'] },
+	homeSettings: { route: '/home/settings', domains: ['household'] },
+	sitter: { route: '/home/sitter', domains: ['household'] },
+	groupLayout: { route: '/money/[groupId]', domains: ['money'] },
+	group: { route: '/money/[groupId]', domains: ['money'] },
+	expense: { route: '/money/[groupId]/expenses/[expenseId]', domains: ['money'] },
+	expenseNew: { route: '/money/[groupId]/expenses/new', domains: ['money'] },
+	bill: { route: '/money/[groupId]/recurring/[billId]', domains: ['money'] },
+	reports: { route: '/money/[groupId]/reports', domains: ['money'], search: true },
+	settle: { route: '/money/[groupId]/settle', domains: ['money'] },
+	settlement: { route: '/money/[groupId]/settlements/[settlementId]', domains: ['money'] },
+	work: { route: '/money/work', domains: ['money'], search: true },
+	notificationsPage: { route: '/notifications', domains: ['notifications'] },
+	person: { route: '/people/[id]', domains: ['people'] },
+	plan: { route: '/plans/[id]', domains: ['plans', 'people'] },
+	planEdit: { route: '/plans/[id]/edit', domains: ['plans'] },
+	planImport: { route: '/plans/import', domains: ['plans'] },
+	planNew: { route: '/plans/new', domains: ['plans', 'people'], search: true },
+	points: { route: '/points', domains: ['scores'] },
+	postcard: { route: '/postcards/[id]', domains: ['feed', 'people'] },
+	postcardNew: { route: '/postcards/new', domains: ['people'], search: true },
+	profile: { route: '/profile', domains: ['people', 'feed'] },
+	profileOther: { route: '/profile/[id]', domains: ['people'], search: true },
+	profileDetails: { route: '/profile/details', domains: ['household', 'people'] },
+	profileEdit: { route: '/profile/edit', domains: ['people'] },
+	profileManage: { route: '/profile/manage', domains: ['people'] }
+} as const satisfies Record<
+	string,
+	{ route: string; domains: readonly string[]; search?: boolean }
+>;
+
+export type PageName = keyof typeof PAGES;
+/** A page's piece: "<its first domain>:page:<name>:<path and query>". */
+export type PageKey = `${string}:page:${string}`;
 /** A month of plans and dinners for the calendar: "plans:month:2026-11". */
 export type MonthKey = `plans:month:${string}`;
-export type DataKey = FixedKey | MonthKey;
+export type DataKey = FixedKey | MonthKey | PageKey;
 
 /** What a save or a change message makes stale: the part of the key before the first colon. */
-export type Domain = (typeof PIECES)[FixedKey];
+export type Domain = (typeof PIECES)[FixedKey] | 'recipes' | 'people' | 'household';
 
 export const domainOf = (key: string): string => key.split(':')[0];
 
@@ -52,7 +108,43 @@ export const monthOfKey = (key: string): string | null =>
 	/^plans:month:(\d{4}-\d{2})$/.exec(key)?.[1] ?? null;
 
 export function isDataKey(key: string): key is DataKey {
-	return Object.hasOwn(PIECES, key) || monthOfKey(key) !== null;
+	return Object.hasOwn(PIECES, key) || monthOfKey(key) !== null || pageOfKey(key) !== null;
+}
+
+/** The address a page's piece is for: its route with the params filled in, and the query if it counts. */
+export function pageKey(name: PageName, params: Record<string, string>, search: string): PageKey {
+	const page = PAGES[name] as { route: string; domains: readonly string[]; search?: boolean };
+	const path = page.route.replace(/\[(\w+)\]/g, (_, param: string) =>
+		encodeURIComponent(params[param] ?? '')
+	);
+	return `${page.domains[0]}:page:${name}:${path}${page.search ? search : ''}`;
+}
+
+/** A page's piece taken apart: which page, its params (matched from its route) and its address. */
+export function pageOfKey(
+	key: string
+): { name: PageName; params: Record<string, string>; path: string; search: string } | null {
+	const match = /^\w+:page:(\w+):(\/[^?]*)(\?.*)?$/.exec(key);
+	if (!match || !Object.hasOwn(PAGES, match[1])) return null;
+	const name = match[1] as PageName;
+	const page = PAGES[name] as { route: string; domains: readonly string[]; search?: boolean };
+	if (!key.startsWith(`${page.domains[0]}:`)) return null;
+	const names: string[] = [];
+	const pattern = new RegExp(
+		`^${page.route.replace(/\[(\w+)\]/g, (_, param: string) => (names.push(param), '([^/]+)'))}$`
+	);
+	const found = pattern.exec(match[2]);
+	if (!found) return null;
+	const params = Object.fromEntries(
+		names.map((param, index) => [param, decodeURIComponent(found[index + 1])])
+	);
+	return { name, params, path: match[2], search: page.search ? (match[3] ?? '') : '' };
+}
+
+/** Every domain a piece shows: a save in any of them makes it stale. */
+export function domainsOf(key: string): readonly string[] {
+	const page = pageOfKey(key);
+	return page ? PAGES[page.name].domains : [domainOf(key)];
 }
 
 /**
@@ -69,7 +161,10 @@ const FRESH_MS: Record<string, number> = {
 	scores: 2 * 60_000,
 	money: 2 * 60_000,
 	notes: 10 * 60_000,
-	start: 10 * 60_000
+	start: 10 * 60_000,
+	recipes: 10 * 60_000,
+	people: 5 * 60_000,
+	household: 10 * 60_000
 };
 
 export const freshFor = (key: string) => FRESH_MS[domainOf(key)] ?? 60_000;
@@ -80,11 +175,11 @@ export const freshFor = (key: string) => FRESH_MS[domainOf(key)] ?? 60_000;
  * also reload their own data, as SvelteKit does after any form.
  */
 const TOUCHES: [RegExp, Domain[]][] = [
-	[/^\/lists\/tasks|^\/dinner/, ['tasks', 'scores', 'plans', 'start']],
-	[/^\/lists/, ['lists', 'tasks']],
+	[/^\/lists\/tasks|^\/dinner/, ['tasks', 'scores', 'plans', 'start', 'recipes']],
+	[/^\/lists/, ['lists', 'tasks', 'recipes']],
 	[/^\/plans/, ['plans', 'start', 'feed']],
 	[/^\/money/, ['money']],
-	[/^\/feed|^\/postcards/, ['feed', 'start', 'plans']],
+	[/^\/feed|^\/postcards/, ['feed', 'start', 'plans', 'people']],
 	[/^\/home\/notes/, ['notes']],
 	[/^\/notifications/, ['notifications']],
 	[/^\/points/, ['scores']]

@@ -11,10 +11,10 @@ import {
 } from '#lib/features/feed/feed.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => ({
+export const _read = (async ({ locals, params }) => ({
 	post: await getPost(locals, params.id),
 	replyMax: REPLY_BODY_MAX
-});
+})) satisfies PageServerLoad;
 
 /**
  * Everything you can do to a post. Today's feed posts its reactions and deletes here too, so the

@@ -8,7 +8,7 @@ import {
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const _read = (async ({ locals }) => {
 	const today = todayISO();
 	const [dinners, pantry, shopping] = await Promise.all([
 		listPlannedDinners(locals, today),
@@ -22,7 +22,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		waiting: [...shopping.waiting],
 		shoppingName: shopping.name
 	};
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	/** Adds the ticked things for the ticked dinners to Shopping, then opens it. */

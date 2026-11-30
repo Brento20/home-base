@@ -10,13 +10,13 @@ import type { Actions, PageServerLoad } from './$types';
  * A new task, on its own page like a new plan. ?title= carries over what was typed in the quick
  * add bar; ?date= comes from an empty day in the Plans calendar.
  */
-export const load: PageServerLoad = async ({ url }) => {
+export const _read = (async ({ url }) => {
 	const date = url.searchParams.get('date') ?? '';
 	return {
 		title: (url.searchParams.get('title') ?? '').slice(0, 160),
 		date: isValidDateISO(date) ? date : ''
 	};
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	create: async ({ request, locals }) => {

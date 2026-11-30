@@ -6,9 +6,9 @@ import {
 } from '#lib/features/notifications/notifications.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => ({
+export const _read = (async ({ locals }) => ({
 	notifications: await listNotifications(locals, 60)
-});
+})) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	/** Yes or no to a friend request, right from its notification. */

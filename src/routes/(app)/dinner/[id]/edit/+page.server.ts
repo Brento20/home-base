@@ -11,7 +11,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 const text = (value: number | null) => (value === null ? '' : String(value));
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const _read = (async ({ locals, params }) => {
 	const [recipe, photoUrl] = await Promise.all([
 		getRecipe(locals, params.id),
 		getRecipePhotoUrl(locals, params.id)
@@ -42,7 +42,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			sourceNote: recipe.nutritionNote ?? ''
 		}
 	};
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	default: async ({ request, locals, params }) => {
