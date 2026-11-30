@@ -77,6 +77,10 @@
 			<p class="privacy-note">
 				Signing up means you’re happy with how home base <a href="/privacy">handles your data</a>.
 			</p>
+			<p class="privacy-note">
+				New here? The <a href="/release-notes">release notes</a> say what’s in home base and how to add
+				it to your Home Screen.
+			</p>
 		{/snippet}
 	</SoloScreen>
 {/if}

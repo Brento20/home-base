@@ -196,6 +196,13 @@
 			>
 		</li>
 		<li>
+			<a class="grouped-row" href="/release-notes"
+				><span class="grouped-label">Release notes</span><span class="grouped-chevron"
+					><Icon name="chevron" size={16} /></span
+				></a
+			>
+		</li>
+		<li>
 			<a class="grouped-row" href="/account/export" download data-sveltekit-reload
 				><span class="grouped-label">Download my data</span><span class="grouped-chevron"
 					><Icon name="chevron" size={16} /></span

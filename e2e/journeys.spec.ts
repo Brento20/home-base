@@ -346,12 +346,24 @@ test('Invite links: make one, open it, revoke it', async ({ page, context }) => 
 	expect(errors).toEqual([]);
 });
 
-test('Help & privacy: privacy page, data download, leaving', async ({ page }) => {
+test('Help & privacy: privacy page, release notes, data download, leaving', async ({ page }) => {
 	const errors = watchErrors(page);
 	await open(page, '/home');
 	await page.getByRole('link', { name: 'Privacy' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy');
-	await expect(page.getByText('no tracking and no analytics')).toBeVisible();
+	await expect(page.getByText('No ads, no analytics, no trackers.')).toBeVisible();
+	await expect(page.getByRole('cell', { name: 'hb-theme' })).toBeVisible();
+
+	// Release notes sit under Privacy, with the Home Screen guide and the version's notes.
+	await open(page, '/home');
+	await page.getByRole('link', { name: 'Release notes' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Release notes');
+	await expect(
+		page.getByRole('heading', { name: 'Add home base to your Home Screen' })
+	).toBeVisible();
+	await expect(page.getByRole('heading', { name: /^Version 1/ })).toBeVisible();
+	await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+	await expect(page).toHaveURL(/\/home$/);
 
 	await open(page, '/home');
 	const [download] = await Promise.all([

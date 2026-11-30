@@ -1,107 +1,232 @@
 <script lang="ts">
 	/**
-	 * What home base keeps, where, and who can see it. Open to everyone (stage.ts), signed in or
-	 * not. Keep it true: when the app starts keeping something new, say so here.
+	 * What home base keeps, where, who can see it, how long, and what you can do about it. Open to
+	 * everyone (stage.ts), signed in or not. Keep it true: when the app starts keeping something new
+	 * (a table, a bucket, a cookie, something on the phone, an outside service), say so here.
 	 */
-	import Icon from '#lib/ui/Icon.svelte';
+	import InfoPage from '#lib/ui/InfoPage.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const home = $derived(data.stage === 'ready');
-
-	// Signed out or setting up, it was opened from sign-up or the welcome screen: go back there.
-	function back(event: MouseEvent) {
-		if (home || history.length < 2) return;
-		event.preventDefault();
-		history.back();
-	}
 	const UPDATED = '30 November 2026';
+
+	const COOKIES = [
+		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
+		[
+			'hb-theme',
+			'Your light or dark choice and palettes, so the page paints right away.',
+			'1 year'
+		],
+		['hb-display', 'Your Calmer screens and Today settings.', '1 year'],
+		['plans-view', 'Whether Plans opens as List or Calendar.', '1 year'],
+		['hb-report-period', 'Week, fortnight or month on money reports.', '1 year'],
+		[
+			'hb-report-hide-…',
+			'Categories you’ve left out of a group’s reports, one per group.',
+			'1 year'
+		],
+		['hb_started', 'That you’ve finished or hidden Getting started.', '1 year'],
+		['hb_bills', 'That repeating bills were checked today on this phone.', '2 days'],
+		['hb_invite', 'Holds an invite link while you sign up.', '7 days'],
+		['hb_friend', 'Holds a friend link until you can accept it.', '14 days']
+	] as const;
 </script>
 
 <svelte:head>
 	<title>Privacy · home base</title>
-	<meta name="description" content="What home base keeps, where it lives, and who can see it." />
+	<meta
+		name="description"
+		content="What home base keeps, where it lives, who can see it, how long it stays and how to get it or delete it."
+	/>
 </svelte:head>
 
-<main class="privacy" data-page>
-	<a class="button-quiet back" href={home ? '/home' : '/welcome'} onclick={back}>
-		<Icon name="back" size={18} />
-		{home ? 'Home' : 'Back'}
-	</a>
-	<h1>Privacy</h1>
-	<p class="lead">
-		What home base keeps, where it lives and who can see it, in plain words. Updated {UPDATED}.
-	</p>
+<InfoPage
+	title="Privacy"
+	lead="Everything home base keeps, where it’s kept, who can see it, how long it stays, and how to download or delete it, in plain words. Updated {UPDATED}."
+	stage={data.stage}
+>
+	<section>
+		<h2>The short version</h2>
+		<ul>
+			<li>
+				What you put in your home is seen by the people in your home and no one else. Money is seen
+				by the people in that group. Your own spending and work marks are seen only by you.
+			</li>
+			<li>No ads, no analytics, no trackers. Nothing is sold or shared for marketing.</li>
+			<li>
+				Your data is stored with Supabase and the app runs on Cloudflare. The AI helpers send only
+				what you hand them to Anthropic, and only when you use one.
+			</li>
+			<li>
+				You can download everything you can see at any time, and have your account deleted by
+				asking.
+			</li>
+		</ul>
+	</section>
 
 	<section>
 		<h2>Who runs it</h2>
 		<p>
-			home base is made and run by Brenton Weaver, an independent developer in Sydney, Australia.
-			Questions, requests or worries go to <a href="mailto:{CONTACT}">{CONTACT}</a>.
+			home base is a small, private app for people who live together and their friends. It’s made
+			and run by Brenton Weaver, an independent developer in Sydney, Australia. Questions, requests
+			or worries go to <a href="mailto:{CONTACT}">{CONTACT}</a>.
 		</p>
 	</section>
 
 	<section>
 		<h2>What it keeps</h2>
+
+		<h3>Your account</h3>
 		<ul>
+			<li>Your email address, used to sign in and for sign-in and password emails.</li>
 			<li>
-				<strong>Your account:</strong> your email address and password. The password is stored scrambled
-				(hashed), so no one can read it, not even Brenton.
+				Your password, stored scrambled (hashed) by Supabase, so no one can read it, not even
+				Brenton.
 			</li>
+			<li>When your account was made and when you last signed in, kept by Supabase’s sign-in.</li>
+		</ul>
+
+		<h3>Your profile</h3>
+		<ul>
+			<li>The name, nickname, initials, pronouns, birthday, colour and photo you choose to add.</li>
 			<li>
-				<strong>Your profile:</strong> the name, nickname, pronouns, birthday, colour and photo you choose
-				to add, and your preferences (how the app looks to you, like light or dark and calmer screens).
+				Your public profile: a line about you and up to five answers (your neighbourhood, what
+				you’re known for, what you’re happy to help with, a favourite local spot, and what to ask
+				you about).
 			</li>
+			<li>Your friend code, made the first time you look at it.</li>
 			<li>
-				<strong>Your home:</strong> what you and the people you live with put in it: tasks, lists (and
-				what you keep in the pantry), plans, recipes (and their photos), money (including bills that repeat
-				and the receipts you scan or attach), posts, photos and notes. A recipe imported from a link brings
-				the dish’s photo from that page, kept privately for your home only.
-			</li>
-			<li>
-				<strong>Just yours:</strong> your own spending, and which expenses you’ve marked as work (and
-				how much of each). These are for you alone.
-			</li>
-			<li>
-				<strong>Friends and postcards:</strong> who your friends are, anyone you’ve blocked, the postcards
-				you send, and your reactions and replies on postcards. A postcard keeps your name and your home’s
-				name as they were when you sent it.
-			</li>
-			<li>
-				<strong>Friend requests and your friend code:</strong> requests you’ve sent and received until
-				they’re answered, your code, and a day’s record of codes you’ve tried (so codes can’t be guessed).
-			</li>
-			<li>
-				<strong>Your public profile:</strong> the line about you and the answers you choose to add, like
-				your neighbourhood or what you’re known for.
-			</li>
-			<li>
-				<strong>Plan invites:</strong> which homes a plan was shared with, and each person’s answer.
-			</li>
-			<li>
-				<strong>Links:</strong> for invite, friend and house-sitter links, only a scrambled fingerprint
-				of each link, so a link can be checked without being stored.
+				Your preferences: light or dark and the palettes for each part of the day, Calmer screens
+				and Today settings, the settle-up nudge amount, the snow globe, and calendar choices.
 			</li>
 		</ul>
-		<p>There are no ads, no tracking and no analytics. Nothing is sold or shared for marketing.</p>
+
+		<h3>Your home</h3>
+		<ul>
+			<li>The home’s name, time zone and currency, who lives there, and who the owners are.</li>
+			<li>
+				Tasks and jobs: what needs doing, who’s on it, when it’s due, how it repeats, notes, and who
+				ticked it off when.
+			</li>
+			<li>Lists and what’s on them, who ticked what, and the pantry staples you keep.</li>
+			<li>Plans: what, when, where and any notes.</li>
+			<li>
+				Dinners: the recipe, servings, who’s cooking and when, whether it was cooked, star ratings
+				and your answers to “How was it?”.
+			</li>
+			<li>
+				Recipes the home adds and their photos. A recipe imported from a link brings the dish’s
+				photo from that page, kept privately for your home only.
+			</li>
+			<li>
+				Notes, including secret notes and up to 12 named photos per note (like a QR code for each
+				smart light).
+			</li>
+			<li>Home feed posts, their photos, replies and reactions.</li>
+			<li>
+				House-sitter links: the message, which notes they show, whether chores show, and dates.
+			</li>
+		</ul>
+
+		<h3>Money</h3>
+		<ul>
+			<li>
+				Groups and who’s in them; expenses (what for, amount, who paid, how it’s split, category and
+				day); bills that repeat; and settle-ups.
+			</li>
+			<li>
+				Receipts you scan or attach, as a photo or PDF. A scanned receipt is kept the moment it’s
+				scanned so it can be attached when you save.
+			</li>
+		</ul>
+
+		<h3>Just yours</h3>
+		<ul>
+			<li>Your own spending group (“Just you”), which only you can ever be in.</li>
+			<li>Work marks: which expenses you paid that were for work, and what share.</li>
+		</ul>
+
+		<h3>Friends, postcards and plan invites</h3>
+		<ul>
+			<li>Who your friends are and since when, and anyone you’ve blocked.</li>
+			<li>Friend requests you’ve sent and received, until they’re answered.</li>
+			<li>
+				Postcards you send and receive, their photos, reactions and replies. A postcard keeps a copy
+				of the sender’s name, initials, colour and home name as they were when it was sent.
+			</li>
+			<li>Which homes a plan was shared with, and each person’s answer.</li>
+		</ul>
+
+		<h3>Notifications and phones</h3>
+		<ul>
+			<li>
+				Notifications about things that happened (who did it, what kind, which thing, and for money
+				the amount), and whether you’ve read or seen them.
+			</li>
+			<li>
+				For each phone where you turn on notifications: the delivery address and keys your phone’s
+				browser gives (an address at Apple, Google or Mozilla), the kinds you want, and your quiet
+				hours.
+			</li>
+		</ul>
+
+		<h3>Safety records</h3>
+		<ul>
+			<li>
+				Invite, friend and house-sitter links are kept only as a scrambled fingerprint, so a link
+				can be checked without being stored.
+			</li>
+			<li>
+				A day’s record of friend codes you’ve tried (up to 20 a day), so codes can’t be guessed.
+				Friend requests are limited to 10 a day and postcard photos to 40 a day.
+			</li>
+			<li>
+				AI helpers are limited to 10 uses a minute per person. Cloudflare counts these; the count
+				isn’t kept with your data.
+			</li>
+		</ul>
+	</section>
+
+	<section>
+		<h2>What it doesn’t collect</h2>
+		<ul>
+			<li>No location. The home’s time zone is set by its owner, never read from your phone.</li>
+			<li>No contacts, no microphone, no browsing history.</li>
+			<li>
+				Your camera and photos only when you pick a photo. Photos are shrunk on your phone before
+				they’re sent, which also drops the hidden details phones attach, such as where a photo was
+				taken. PDF receipts are sent as they are.
+			</li>
+			<li>
+				Motion, only for the seasonal snow globe, if you turn it on. It’s used on your phone and
+				never sent.
+			</li>
+			<li>
+				No ads, analytics, trackers or outside scripts. Fonts are served by home base itself, not by
+				Google or anyone else.
+			</li>
+		</ul>
 	</section>
 
 	<section>
 		<h2>Who can see it</h2>
 		<p>
-			Everything in a home is visible to everyone in that home, and to no one else, with two
+			Everything in a home is visible to everyone in that home, and to no one else, with these
 			exceptions. Money in a group (and its receipts) is seen by the people in that group. Your own
-			spending and your work marks are seen only by you. Notes marked secret are hidden behind dots
-			on screen and locked (encrypted) in the database, so they can’t be read from the database
-			alone.
+			spending and your work marks are seen only by you. Your notifications and your phones’
+			notification settings are yours alone.
+		</p>
+		<p>
+			Notes marked secret are hidden behind dots on screen and locked (encrypted) before they reach
+			the database, so they can’t be read from the database alone.
 		</p>
 		<p>
 			Anyone signed in to home base can see your public profile: your name, colour, your home’s
 			name, the line about you and the answers you’ve added. Not your photo or your pronouns: those
 			are for you and the people you live with. Someone you’ve blocked, or who has blocked you, sees
-			nothing.
+			nothing, including on plan guest lists.
 		</p>
 		<p>
 			Friends also see your photo, and nothing in your home. A postcard is seen by everyone in the
@@ -114,12 +239,43 @@
 		</p>
 		<p>
 			A house-sitter link shows whoever has it a single page with only what the person who made it
-			picked: a message, chosen notes (secret ones too, if picked) and the chores. Never money. It
-			stops working at the end of its last day, or sooner if someone in the home stops it.
+			picked: a message, chosen notes (secret ones too, if picked) and the chores. Never money, and
+			not note photos. It stops working at midnight after its last day (in your home’s time zone),
+			or sooner if someone in the home stops it.
 		</p>
 		<p>
 			As the person running the service, Brenton can reach the database to keep it working and fix
 			problems. He doesn’t look through homes, and won’t without your say-so or a legal requirement.
+			He can’t read secret notes or passwords from the database.
+		</p>
+	</section>
+
+	<section>
+		<h2>AI helpers</h2>
+		<p>
+			The helpers are optional and use Claude, made by Anthropic. Each one only fills in an ordinary
+			form for you to check and save; nothing is ever saved by the AI on its own. When you use one,
+			only what it needs is sent, for that one job:
+		</p>
+		<ul>
+			<li>
+				<strong>Fill it in</strong> (new plan or task): the words you typed and today’s date.
+			</li>
+			<li>
+				<strong>Recipe import:</strong> the text you paste, the photo you take, or for a link, the page
+				itself, which home base’s server fetches and passes on.
+			</li>
+			<li><strong>Scan a receipt:</strong> the photo or PDF you pick.</li>
+			<li>
+				<strong>The line about your day on Today:</strong> your chores, tonight’s dinner and who’s cooking,
+				today’s plans, and who owes whom and roughly how much, by first name. It’s asked for at most once
+				a day and kept on your phone. Turn it off with Daily summary in You &amp; friends › Preferences.
+			</li>
+		</ul>
+		<p>
+			If you don’t use them, nothing is sent. Anthropic handles what it receives under <a
+				href="https://www.anthropic.com/legal/privacy">its privacy policy</a
+			>.
 		</p>
 	</section>
 
@@ -127,7 +283,8 @@
 		<h2>Where it lives</h2>
 		<ul>
 			<li>
-				<strong>Supabase</strong> stores the database, photos and sign-ins (<a
+				<strong>Supabase</strong> stores the database and files (photos, receipts), handles sign-in
+				and its emails, and carries live updates between phones (<a
 					href="https://supabase.com/privacy">their privacy policy</a
 				>).
 			</li>
@@ -138,33 +295,134 @@
 				>).
 			</li>
 			<li>
-				<strong>Anthropic</strong> runs Claude, the AI behind the optional helpers: importing a
-				recipe, quick add, reading a receipt and the line about your week on Today. When you use
-				one, what it needs (the text, link or photo you gave it, or a summary of your week) is sent
-				to Anthropic to do that one job (<a href="https://www.anthropic.com/legal/privacy"
-					>their privacy policy</a
-				>). If you don’t use them, nothing is sent.
+				<strong>Anthropic</strong> runs Claude for the AI helpers above (<a
+					href="https://www.anthropic.com/legal/privacy">their privacy policy</a
+				>).
+			</li>
+			<li>
+				<strong>Apple, Google or Mozilla</strong> deliver phone notifications, depending on your phone
+				and browser. Each notification is encrypted before it leaves home base, so the delivery service
+				can’t read it; your phone unlocks it and shows it.
+			</li>
+			<li>
+				<strong>Recipe websites:</strong> when you import from a link, home base’s server visits that
+				page (and its photo). The site sees a visit from Cloudflare, not from your phone.
 			</li>
 		</ul>
 		<p>These services may store data outside Australia.</p>
 	</section>
 
 	<section>
-		<h2>Cookies</h2>
+		<h2>How it’s protected</h2>
+		<ul>
+			<li>
+				Every connection is encrypted (HTTPS), and browsers are told never to use anything else.
+			</li>
+			<li>
+				Every table in the database is locked to the home it belongs to (row-level security), so one
+				home can’t read another’s data, even by mistake in the app.
+			</li>
+			<li>
+				Photos and receipts are kept in private storage and only shown to signed-in people who are
+				allowed to see them. Receipts open in a sealed-off view that can’t run anything.
+			</li>
+			<li>
+				Secret notes are encrypted (AES-256-GCM) with a key kept apart from the database. Losing
+				that key would make them unreadable, even to Brenton.
+			</li>
+			<li>
+				The app only runs its own code: a content security policy blocks scripts from anywhere else.
+			</li>
+		</ul>
+	</section>
+
+	<section>
+		<h2>On your phone</h2>
 		<p>
-			A few small cookies, all needed for the app to work: one keeps you signed in, one remembers
-			your theme, one holds an invite link while you sign up, and a couple remember screen choices
-			(like which Plans view you last used, or the categories you've hidden in a report). None are
-			for tracking.
+			Some things are kept on your phone, not on a server, to make the app quick and work offline.
+			None of it is for tracking.
 		</p>
+
+		<h3>Cookies</h3>
+		<div class="table">
+			<table>
+				<thead>
+					<tr><th>Cookie</th><th>What it’s for</th><th>Kept for</th></tr>
+				</thead>
+				<tbody>
+					{#each COOKIES as [name, purpose, kept] (name)}
+						<tr><td><code>{name}</code></td><td>{purpose}</td><td>{kept}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+
+		<h3>Other storage on your phone</h3>
+		<ul>
+			<li>
+				<strong>A copy of what you’ve opened</strong> (tasks, lists, plans, money, the feed, notes and
+				the pages you’ve visited), so the app opens straight away. Kept for up to a day, separately for
+				each person, and removed when you sign out.
+			</li>
+			<li>
+				<strong>The app’s files and pages for offline use,</strong> kept by the app’s service worker.
+				Saved page data is kept for up to a day and forgotten whenever you save something, pull to refresh,
+				sign out or get a new version.
+			</li>
+			<li>
+				<strong>Small settings:</strong> a copy of your theme, today’s AI line about your day, when you
+				tapped Not now on a settle-up nudge, your answer to the snow globe’s motion question, and whether
+				the launch screen has played this session.
+			</li>
+			<li>
+				<strong>The connection log:</strong> slow requests on this phone and where their time went. It
+				stays on the phone and is only sent if you copy it and send it yourself.
+			</li>
+		</ul>
+	</section>
+
+	<section>
+		<h2>How long it’s kept</h2>
+		<ul>
+			<li>
+				What’s in your home stays until someone deletes it, or until the last person leaves the
+				home, which deletes the home and everything in it.
+			</li>
+			<li>Notifications are deleted after 60 days.</li>
+			<li>
+				Friend requests stay until answered. Blocking someone, or becoming friends, clears requests
+				between you.
+			</li>
+			<li>A scanned receipt that was never saved with an expense is removed after a day.</li>
+			<li>
+				Invite links last a week and friend links two weeks, unless stopped sooner. House-sitter
+				links end at midnight after their last day.
+			</li>
+			<li>
+				Deleting a photo, receipt, note, recipe or post deletes its file too. Deleting an expense
+				deletes its receipt.
+			</li>
+			<li>
+				An account is deleted within 30 days of asking. Supabase’s own backups may hold copies for a
+				limited time after that, under their policy.
+			</li>
+		</ul>
 	</section>
 
 	<section>
 		<h2>Your data, your call</h2>
 		<ul>
 			<li>
+				<strong>See and fix it:</strong> everything you’ve added can be changed or deleted in the app,
+				from its own page.
+			</li>
+			<li>
 				<strong>Download it:</strong> Home › Help &amp; privacy › Download my data gives you everything
-				you can see, as a file.
+				you can see, as a file (photos are listed by name rather than included).
+			</li>
+			<li>
+				<strong>Notifications:</strong> turn them off, pick which kinds, or set quiet hours, for each
+				phone, in You &amp; friends › Preferences.
 			</li>
 			<li>
 				<strong>Leave a home:</strong> Home settings › Leaving. If you’re the last one there, the home
@@ -175,78 +433,33 @@
 				takes their postcards off your home’s feed and stops new ones.
 			</li>
 			<li>
+				<strong>Clear this phone:</strong> signing out removes the saved copy of your data and the offline
+				pages from the phone.
+			</li>
+			<li>
 				<strong>Delete your account:</strong> email <a href="mailto:{CONTACT}">{CONTACT}</a> from the
-				address you signed up with. Your account and profile are deleted within 30 days. What you added
-				to a home others still use stays with that home unless you ask for it removed.
+				address you signed up with, or use Delete my account in Home › Help &amp; privacy. Your account
+				and profile are deleted within 30 days. What you added to a home others still use stays with that
+				home unless you ask for it removed.
 			</li>
 		</ul>
 	</section>
 
 	<section>
-		<h2>Changes</h2>
-		<p>If this page changes in a way that matters, the app will say so before it takes effect.</p>
+		<h2>Questions and complaints</h2>
+		<p>
+			Email <a href="mailto:{CONTACT}">{CONTACT}</a> about anything on this page, to ask what’s kept
+			about you, or to have something corrected or removed. If you’re not happy with the answer, you
+			can contact the Office of the Australian Information Commissioner at
+			<a href="https://www.oaic.gov.au">oaic.gov.au</a>.
+		</p>
 	</section>
-</main>
 
-<style>
-	.privacy {
-		max-width: 40rem;
-		margin: 0 auto;
-		padding: calc(env(safe-area-inset-top) + 24px) var(--page-gutter)
-			calc(env(safe-area-inset-bottom) + 48px);
-	}
-
-	.back {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		min-height: var(--tap-target);
-		margin-left: -8px;
-	}
-
-	h1 {
-		margin-top: var(--space-l);
-		font-size: var(--text-page-title);
-		font-weight: var(--weight-strong);
-		letter-spacing: var(--tracking-tight);
-	}
-
-	.lead {
-		margin-top: var(--space-s);
-		color: var(--colour-text-muted);
-		text-wrap: pretty;
-	}
-
-	section {
-		margin-top: var(--space-xl);
-	}
-
-	h2 {
-		font-size: var(--text-body);
-		font-weight: var(--weight-strong);
-	}
-
-	p,
-	ul {
-		margin-top: var(--space-s);
-		line-height: 1.55;
-		text-wrap: pretty;
-	}
-
-	ul {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-s);
-		padding-left: 1.2em;
-	}
-
-	strong {
-		font-weight: var(--weight-medium);
-	}
-
-	a:not(.button-quiet) {
-		color: var(--colour-accent);
-		text-decoration: underline;
-		text-underline-offset: 2px;
-	}
-</style>
+	<section>
+		<h2>Changes</h2>
+		<p>
+			If this page changes in a way that matters, the app will say so before it takes effect. What
+			changed in each version of the app is in the <a href="/release-notes">release notes</a>.
+		</p>
+	</section>
+</InfoPage>

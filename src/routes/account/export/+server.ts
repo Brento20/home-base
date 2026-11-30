@@ -10,8 +10,9 @@ import type { RequestHandler } from './$types';
 
 /**
  * Everything you can see in home base, as one JSON file: your profile, your friends and anyone
- * you've blocked, and your home's tasks, lists, plans, money, recipes, feed, postcards, house-sitter
- * links and notes (secret notes opened). Row-level security
+ * you've blocked, and your home's tasks, lists, plans, money (and your work marks), recipes, feed,
+ * postcards, house-sitter links and notes (secret notes opened, photos listed), plus your
+ * notifications and the phones they go to. Row-level security
  * decides what each table gives back, so this is exactly what the app itself can show you.
  * Photos are listed by their storage path; the pictures themselves stay where they are.
  */
@@ -30,6 +31,7 @@ const TABLES = [
 	'expense_group_members',
 	'expenses',
 	'expense_shares',
+	'expense_work_marks',
 	'recurring_expenses',
 	'settlements',
 	'feed_posts',
@@ -40,7 +42,10 @@ const TABLES = [
 	'postcard_replies',
 	'plan_invites',
 	'plan_responses',
-	'sitter_links'
+	'sitter_links',
+	'home_note_photos',
+	'notifications',
+	'push_subscriptions'
 ] as const;
 
 export const GET: RequestHandler = async ({ locals }) => {

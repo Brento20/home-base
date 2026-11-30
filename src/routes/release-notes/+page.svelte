@@ -1,0 +1,250 @@
+<script lang="ts">
+	/**
+	 * What's in home base and what changed, version by version, plus how to put it on the Home
+	 * Screen. Open to everyone (stage.ts), linked under Privacy on sign-up and in Home › Help &
+	 * privacy. A new version goes at the top of the versions, newest first.
+	 */
+	import InfoPage from '#lib/ui/InfoPage.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const CONTACT = 'brenton.weaver@gmail.com';
+</script>
+
+<svelte:head>
+	<title>Release notes · home base</title>
+	<meta
+		name="description"
+		content="What’s in home base, what changed in each version, and how to add it to your Home Screen."
+	/>
+</svelte:head>
+
+<InfoPage
+	title="Release notes"
+	lead="What’s in home base, what changed in each version, and how to add it to your Home Screen."
+	stage={data.stage}
+>
+	<section id="install">
+		<h2>Add home base to your Home Screen</h2>
+		<p>
+			Added to the Home Screen, home base opens full screen like any other app, with its launch
+			screen, offline pages and phone notifications. On iPhone, notifications only work from the
+			Home Screen icon, not from a browser tab.
+		</p>
+
+		<h3>iPhone, Safari</h3>
+		<ol>
+			<li>Open Safari and go to home base.</li>
+			<li>
+				Tap <strong>•••</strong> to the right of the address bar, then <strong>Share</strong>. On
+				iOS 18 and earlier, tap the Share button (the square with an arrow) in the toolbar.
+			</li>
+			<li>
+				Scroll down and tap <strong>Add to Home Screen</strong>. If it isn’t there, tap
+				<strong>Edit Actions</strong> at the foot of the list and add it.
+			</li>
+			<li>
+				Leave <strong>Open as Web App</strong> switched on. Keep the name “home base”, then tap
+				<strong>Add</strong>.
+			</li>
+			<li>Open home base from its new icon and sign in.</li>
+		</ol>
+		<p>
+			With Open as Web App switched off, the icon is a plain bookmark that opens in a Safari tab,
+			without notifications or the full-screen app.
+		</p>
+
+		<h3>iPhone, Chrome</h3>
+		<ol>
+			<li>Open Chrome and go to home base.</li>
+			<li>
+				Tap the <strong>Share</strong> button in the address bar (top right). With the address bar
+				at the bottom, tap <strong>•••</strong> then <strong>Share</strong>.
+			</li>
+			<li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+			<li>Check the name and tap <strong>Add</strong>.</li>
+			<li>Open home base from its new icon and sign in.</li>
+		</ol>
+
+		<h3>Android, Chrome</h3>
+		<ol>
+			<li>Open Chrome and go to home base.</li>
+			<li>Tap <strong>⋮</strong> at the top right.</li>
+			<li>
+				Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>), then
+				<strong>Install</strong>.
+			</li>
+		</ol>
+
+		<h3>Good to know</h3>
+		<ul>
+			<li>
+				The Home Screen app keeps its own sign-in, so you may need to sign in once more the first
+				time you open it.
+			</li>
+			<li>
+				Turn on notifications from the app itself, in You &amp; friends › Preferences. iPhone only
+				asks from a tap inside the Home Screen app.
+			</li>
+			<li>
+				When an update is ready, the app says so. Tap <strong>Refresh</strong> to switch to it.
+			</li>
+			<li>
+				To remove it, touch and hold the icon and choose <strong>Remove App</strong> (iPhone) or
+				<strong>Uninstall</strong> (Android).
+			</li>
+		</ul>
+	</section>
+
+	<section id="version-1">
+		<h2>Version 1 · 30 November 2026</h2>
+		<p>
+			The first full version of home base: the shared jobs, plans, dinners, money and notes of a
+			home, plus friends in other homes, in one app on your phone.
+		</p>
+
+		<h3>Today</h3>
+		<ul>
+			<li>
+				The date, the home’s scores and a line about your day: your chores, tonight’s dinner and
+				who’s cooking, today’s plans and who owes whom.
+			</li>
+			<li>
+				What’s coming up in a row of cards, the Shopping list with quick add, and the newest posts
+				from the home feed.
+			</li>
+			<li>
+				The add bar: type once, then add it as a task or make it a plan with the words already
+				filled in.
+			</li>
+			<li>A gentle nudge when you’re a set amount behind in a money group, if you want one.</li>
+		</ul>
+
+		<h3>Plans</h3>
+		<ul>
+			<li>
+				List or Calendar, and Plans opens the way you left it. Dinners show on the calendar too.
+			</li>
+			<li>Describe a plan the way you’d text it and “Fill it in” sets the day, time and place.</li>
+			<li>
+				Invite a friend’s home to a plan. Everyone answers for themselves and sees who’s going.
+			</li>
+		</ul>
+
+		<h3>Lists and Tasks</h3>
+		<ul>
+			<li>
+				A Shopping list that’s always there, plus your own lists. Ticked items gather at the foot,
+				ready to clear.
+			</li>
+			<li>
+				Tasks grouped by when they’re due, with Everyone or Mine, repeats, notes, who’s on it, and
+				Undo after ticking something off.
+			</li>
+			<li>
+				Shop for dinners: the coming week’s recipes turned into one shopping list, with what you
+				probably have set aside.
+			</li>
+		</ul>
+
+		<h3>Dinner and recipes</h3>
+		<ul>
+			<li>66 recipes to start with, plus your own, scaled to however many are eating.</li>
+			<li>
+				Import a recipe from a link, pasted text or a photo of the page, photo of the dish included.
+			</li>
+			<li>
+				Plan who’s cooking and when, cook from a step-by-step view, and rate it after. Five stars
+				makes it a favourite.
+			</li>
+		</ul>
+
+		<h3>Money</h3>
+		<ul>
+			<li>
+				Shared groups with fair splits, balances and settling up, and bills that repeat by
+				themselves.
+			</li>
+			<li>
+				“Just you” for your own spending, receipts you can scan or attach, and work expenses marked
+				for tax time with a download of the lot.
+			</li>
+			<li>
+				Reports by week, fortnight or month, with a ring of categories you can tap and filter.
+			</li>
+		</ul>
+
+		<h3>Home</h3>
+		<ul>
+			<li>
+				This week’s jobs for everyone, the Wi-Fi card (share it as a QR code) and handy contacts,
+				all read from your notes.
+			</li>
+			<li>Notes with photos, and secret notes that stay locked and hidden until you tap Show.</li>
+			<li>House-sitter links that show a sitter only what you pick, and never money.</li>
+			<li>The home feed: photo posts, replies and reactions.</li>
+		</ul>
+
+		<h3>Friends</h3>
+		<ul>
+			<li>Add friends by link, by friend code, or from their profile, and block anyone.</li>
+			<li>Send postcards to a friend’s home feed: a photo, a message or both.</li>
+			<li>A public profile with a few optional answers about you.</li>
+		</ul>
+
+		<h3>Notifications</h3>
+		<ul>
+			<li>What’s new at the top of Home, with a dot on the tab and a badge on the app icon.</li>
+			<li>
+				Phone notifications for friends, postcards, posts, plans, money and jobs. Pick the kinds and
+				set quiet hours for each phone.
+			</li>
+		</ul>
+
+		<h3>Make it yours</h3>
+		<ul>
+			<li>Light or dark, with a different palette for morning, day and evening.</li>
+			<li>
+				Calmer screens: less glow, steady placeholders, fewer cards on Today, or a plain list
+				instead.
+			</li>
+			<li>A snow globe from 27 November to Christmas Day. Give your phone a shake.</li>
+		</ul>
+
+		<h3>Faster and steadier</h3>
+		<ul>
+			<li>
+				The app keeps a copy of what you’ve seen on your phone, so screens open straight away and
+				only ask for what’s changed. Opening the app went from hundreds of requests to a handful.
+			</li>
+			<li>
+				The pages you’re likely to open next are fetched ahead while you look, so tapping into a
+				list, a plan or a money group opens at once.
+			</li>
+			<li>Saving takes one trip, and the page you land on is already there.</li>
+			<li>Changes made on another phone in your home show up without a refresh.</li>
+			<li>
+				When something does take a moment, you see the shape of the page coming, not a blank screen.
+			</li>
+			<li>It keeps working on a patchy connection, and the pages you’ve opened work offline.</li>
+		</ul>
+
+		<h3>Not yet</h3>
+		<ul>
+			<li>Reminders at a set time (like “bins tonight”) aren’t sent yet.</li>
+			<li>Repeating bills are added when someone opens the app on or after their day.</li>
+			<li>House sitters don’t see note photos.</li>
+			<li>Deleting your account is by email for now.</li>
+		</ul>
+	</section>
+
+	<section>
+		<h2>Tell us what you think</h2>
+		<p>
+			Something slow, broken or confusing, or an idea? Use Send feedback in Home › Help &amp;
+			privacy, or email <a href="mailto:{CONTACT}">{CONTACT}</a>. How your data is handled is on the
+			<a href="/privacy">privacy page</a>.
+		</p>
+	</section>
+</InfoPage>
