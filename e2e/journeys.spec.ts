@@ -1355,5 +1355,20 @@ test('Reports: the category stays picked across periods, filters match the figur
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /^Filter/ }).click();
 	await expect(page.getByRole('dialog').getByRole('switch', { name: 'Rent' })).toBeChecked();
+
+	// Leave two out and step through periods: still exactly those two (the filter's fields used
+	// to carry over into the arrows' links, one value short, hiding all but one category).
+	await page.getByRole('dialog').getByText('Rent', { exact: true }).click();
+	await page.getByRole('dialog').getByText('Groceries', { exact: true }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Show' }).click();
+	await expect(page.getByRole('button', { name: 'Filter: 2 left out' })).toBeVisible();
+	await page.getByRole('link', { name: /^Previous month/ }).click();
+	await page.getByRole('link', { name: /^Next month/ }).click();
+	await expect(page.getByRole('button', { name: 'Filter: 2 left out' })).toBeVisible();
+	await page.getByRole('button', { name: /^Filter/ }).click();
+	await expect(page.getByRole('dialog').getByRole('switch', { name: 'Utilities' })).toBeChecked();
+	await page.keyboard.press('Escape');
+	await page.getByRole('link', { name: 'Show all' }).click();
+	await expect(page.getByRole('button', { name: 'Filter categories' })).toBeVisible();
 	expect(errors).toEqual([]);
 });

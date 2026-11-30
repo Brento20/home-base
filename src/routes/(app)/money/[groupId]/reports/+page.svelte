@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { SvelteSet } from 'svelte/reactivity';
+	import { forgetAddress } from '#lib/data/client.js';
+	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import { page } from '$app/state';
@@ -35,16 +36,31 @@
 
 	const base = $derived(`/money/${data.group.id}/reports`);
 
-	/** This page's URL with some query values changed (null removes one). */
+	/**
+	 * This page's URL with some query values changed (null removes one). The filter's own fields
+	 * (?hiding, ?show, ?hide) never carry over: they're applied once and remembered (a cookie), and
+	 * carried on they'd apply again. ?show comes once per category, and kept as a single value it
+	 * left out every category but the last: the "8 hidden" that came back after a step.
+	 */
 	function hrefWith(changes: Record<string, string | null>) {
-		const merged = { ...Object.fromEntries(page.url.searchParams), ...changes };
-		const kept = Object.entries(merged).filter(
-			(entry): entry is [string, string] => entry[1] !== null
-		);
-		const query = new URLSearchParams(kept).toString();
-		return query ? `${base}?${query}` : base;
+		const query = new SvelteURLSearchParams();
+		for (const [key, value] of page.url.searchParams)
+			if (!FILTER_FIELDS.includes(key) && !(key in changes)) query.append(key, value);
+		for (const [key, value] of Object.entries(changes)) if (value !== null) query.set(key, value);
+		const text = query.toString();
+		return text ? `${base}?${text}` : base;
 	}
 
+	const FILTER_FIELDS = ['hiding', 'show', 'hide'];
+
+	/**
+	 * What's left out is remembered by the server (a cookie), not the address, so every period's
+	 * figures this phone has kept are now wrong: they go, and each is fetched again as it's opened.
+	 */
+	function filterChanged() {
+		picking = false;
+		forgetAddress(base);
+	}
 	const categoryHref = (key: string | null) => hrefWith({ category: key });
 
 	/** A week, fortnight or month: by a day in it. The category you picked stays picked. */
@@ -153,7 +169,7 @@
 		action={base}
 		class="picker"
 		data-sveltekit-reset="false"
-		onsubmit={() => (picking = false)}
+		onsubmit={filterChanged}
 	>
 		{#each carried as [key, value] (key + value)}
 			<input type="hidden" name={key} {value} />
@@ -297,8 +313,10 @@
 		{#if hidden.size}
 			<p class="without">
 				Without {hiddenWords} ·
-				<a href={hrefWith({ hide: '', hiding: null, show: null })} data-sveltekit-reset="false"
-					>Show all</a
+				<a
+					href={hrefWith({ hide: '', hiding: null, show: null })}
+					data-sveltekit-reset="false"
+					onclick={() => forgetAddress(base)}>Show all</a
 				>
 			</p>
 		{/if}

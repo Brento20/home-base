@@ -10,7 +10,8 @@
 	import { keepOnPhone } from '#lib/data/client.js';
 	import { startRealtime } from '#lib/data/realtime.js';
 	import SaveProblem from '#lib/ui/SaveProblem.svelte';
-	import Placeholder from '#lib/ui/Placeholder.svelte';
+	import PageOutline from '#lib/ui/PageOutline.svelte';
+	import { fade } from 'svelte/transition';
 	import { navigating } from '$app/state';
 	import { setHomeSettings } from '#lib/home.js';
 	import { applyDisplay, displayPrefs } from '#lib/display.svelte.js';
@@ -61,12 +62,18 @@
 	// Changes made on other phones, as they happen (src/lib/data/realtime.ts).
 	onMount(startRealtime);
 
-	// A move to another page that hasn't finished after OPENING_MS shows its outline (below).
+	// A move to another page that hasn't finished after OPENING_MS fades the page you're leaving
+	// and shows the outline of the one coming (PageOutline), over the same backdrop.
 	const OPENING_MS = 150;
 	let opening = $state(false);
+	let openingRoute = $state<string | null>(null);
 	$effect(() => {
 		if (!navigating.to || navigating.type === 'leave') return;
-		const timer = setTimeout(() => (opening = true), OPENING_MS);
+		const route = navigating.to.route.id;
+		const timer = setTimeout(() => {
+			openingRoute = route;
+			opening = true;
+		}, OPENING_MS);
 		return () => {
 			clearTimeout(timer);
 			opening = false;
@@ -80,7 +87,7 @@
 	the screen edge, and the tab bar sits outside it, so it's never redrawn as part of the page.
 -->
 <div class="page-clip">
-	<main class="screen" data-page>
+	<main class="screen" class:leaving={opening} data-page>
 		{@render children()}
 	</main>
 </div>
@@ -91,9 +98,9 @@
 	Tabs and pages the phone has a copy of arrive before this shows.
 -->
 {#if opening}
-	<div class="opening backdrop-paint" data-still="opening" use:drift>
+	<div class="opening" data-still="opening" transition:fade={{ duration: 180 }}>
 		<div class="screen">
-			<Placeholder heights={[{ height: 40, heading: true }, 168, 104, 104]} label="Opening" />
+			<PageOutline route={openingRoute} />
 		</div>
 	</div>
 {/if}
@@ -174,18 +181,23 @@
 		);
 	}
 
+	/* Over the backdrop and the snow, under the edge fades and the tab bar; no background of its
+	   own, so the page's own shows through. */
 	.opening {
 		position: fixed;
 		inset: 0;
-		z-index: 20;
+		z-index: 1;
 		overflow: hidden;
-		animation: opening-in var(--duration-quick) var(--ease-out) both;
+		pointer-events: none;
 	}
 
-	@keyframes opening-in {
-		from {
-			opacity: 0;
-		}
+	/* The page you're leaving fades while the next one is on its way; the next fades in. */
+	main.screen {
+		transition: opacity 180ms var(--ease-out);
+	}
+
+	main.screen.leaving {
+		opacity: 0;
 	}
 
 	.screen {
