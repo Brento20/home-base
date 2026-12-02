@@ -108,6 +108,108 @@
 		<script nonce="%sveltekit.nonce%">
 			%hb.themescript%
 		</script>
+		<!-- One renewal at a time (src/routes/session/+server.ts). The sign-in lasts an hour; each
+		     renewal hands out a new renewal token and retires the old one. When the app opens or
+		     comes back after that hour, it sends several requests at once, and each would renew
+		     with the same token: Supabase reads that as a stolen token and ends the session, so the
+		     phone is signed out. So before anything this page fetches from home base goes out, this
+		     checks the sign-in cookie's expiry; with under five minutes left, one request renews it
+		     (/session) and everything else waits for that, then goes with the new sign-in. Here,
+		     ahead of the app's code, so SvelteKit's own data requests go through it too. -->
+		<script nonce="%sveltekit.nonce%">
+			(function () {
+				var native = window.fetch.bind(window);
+				var MARGIN = 300;
+				var renewing = null;
+				var quietUntil = 0;
+				function expiry() {
+					var parts = {};
+					document.cookie.split('; ').forEach(function (pair) {
+						var at = pair.indexOf('=');
+						var name = pair.slice(0, at);
+						var chunk = /^sb-.+-auth-token(?:\.(\d+))?$/.exec(name);
+						if (chunk) parts[chunk[1] === undefined ? -1 : Number(chunk[1])] = pair.slice(at + 1);
+					});
+					var order = Object.keys(parts)
+						.map(Number)
+						.sort(function (a, b) {
+							return a - b;
+						});
+					if (!order.length) return null;
+					try {
+						var value = decodeURIComponent(
+							order
+								.map(function (k) {
+									return parts[k];
+								})
+								.join('')
+						);
+						if (value.indexOf('base64-') === 0) {
+							var b64 = value.slice(7).replace(/-/g, '+').replace(/_/g, '/');
+							b64 += '='.repeat((4 - (b64.length % 4)) % 4);
+							var bytes = Uint8Array.from(atob(b64), function (c) {
+								return c.charCodeAt(0);
+							});
+							value = new TextDecoder().decode(bytes);
+						}
+						var at = JSON.parse(value).expires_at;
+						return typeof at === 'number' ? at : null;
+					} catch (e) {
+						return null;
+					}
+				}
+				var left = function () {
+					var at = expiry();
+					return at === null ? Infinity : at - Date.now() / 1000;
+				};
+				function fresh() {
+					if (left() > MARGIN || Date.now() < quietUntil) return null;
+					if (!renewing) {
+						renewing = native('/session', { credentials: 'same-origin', cache: 'no-store' })
+							.catch(function () {})
+							.then(function () {
+								renewing = null;
+								// Couldn't renew (signed out, offline): don't ask on every request.
+								if (left() <= MARGIN) quietUntil = Date.now() + 30000;
+							});
+					}
+					// On a weak signal the renewal can stall. While the sign-in still has over 90
+					// seconds left the server won't renew it, so after 8 seconds requests may go
+					// with it; past that they keep waiting for the renewal.
+					var done = renewing;
+					return new Promise(function (resolve) {
+						done.then(resolve);
+						(function check() {
+							setTimeout(function () {
+								if (left() > 90) resolve();
+								else if (renewing === done) check();
+							}, 8000);
+						})();
+					});
+				}
+				window.hbSessionLeft = left;
+				window.fetch = function (input, init) {
+					var url;
+					try {
+						url = new URL(input instanceof Request ? input.url : String(input), location.href);
+					} catch (e) {
+						return native(input, init);
+					}
+					if (
+						url.origin !== location.origin ||
+						url.pathname === '/session' ||
+						url.pathname.indexOf('/_app/') === 0
+					)
+						return native(input, init);
+					var waiting = fresh();
+					return waiting
+						? waiting.then(function () {
+								return native(input, init);
+							})
+						: native(input, init);
+				};
+			})();
+		</script>
 		<style>
 			/* The launch overlay (in <body>): styled before its markup, so no frame ever shows it bare. */
 			.launch {

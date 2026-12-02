@@ -27,8 +27,8 @@ export function redirectFor(stage: Stage, routeId: string | null): string | null
 	// Sign up, sign in and the landing page are only for people who are signed out.
 	if (routeId.startsWith('/(public)')) return stage === 'signed-out' ? null : stageHome[stage];
 
-	// Email links, invite, friend and house-sitter links, the privacy page, the release notes and
-	// signing out work in any stage. Invite and friend links say what to do next for the stage you're in
+	// Email links, invite, friend and house-sitter links, the privacy page, the release notes,
+	// renewing the sign-in (/session) and signing out work in any stage. Invite and friend links say what to do next for the stage you're in
 	// (src/routes/join/[token], src/routes/friend/[token]); a sitter page needs no account at all.
 	if (
 		routeId.startsWith('/auth/') ||
@@ -37,7 +37,8 @@ export function redirectFor(stage: Stage, routeId: string | null): string | null
 		routeId.startsWith('/sitter/') ||
 		routeId === '/privacy' ||
 		routeId === '/release-notes' ||
-		routeId === '/logout'
+		routeId === '/logout' ||
+		routeId === '/session'
 	)
 		return null;
 

@@ -157,6 +157,10 @@ self.addEventListener('fetch', (event) => {
 		return;
 	}
 
+	// Renewing the sign-in (src/routes/session): straight to the network, never sent twice. A
+	// second renewal with the same token would end the session.
+	if (url.pathname === '/session') return;
+
 	// Built files never change once deployed (their names carry a hash), so they're safe to keep.
 	// Not every one is in the install list, so any that load later are kept as they arrive.
 	if (shellFiles.includes(url.pathname) || url.pathname.startsWith('/_app/immutable/')) {

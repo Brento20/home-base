@@ -48,6 +48,10 @@ export async function withLanded(event: RequestEvent, response: Response): Promi
 	if (
 		event.request.method !== 'POST' ||
 		event.request.headers.get('x-sveltekit-action') !== 'true' ||
+		// Only for someone already in their home. Signing in, signing up and setting up change who
+		// you are or which home you're in, and what this request could read was for before that:
+		// the phone would keep an empty Today as fresh. Those land the ordinary way.
+		event.locals.stage !== 'ready' ||
 		!response.ok ||
 		!response.headers.get('content-type')?.includes('application/json')
 	)
