@@ -31,8 +31,14 @@
 		return () => query.removeEventListener('change', change);
 	});
 
+	// Paused under the pool light, which covers it completely: two full-screen animations where
+	// only one can be seen is battery for nothing.
 	const active = $derived(
-		prefs.snowGlobe && !prefs.reduceGlow && !still && (isSnowSeason() || isPreviewing())
+		prefs.snowGlobe &&
+			!prefs.poolLight &&
+			!prefs.reduceGlow &&
+			!still &&
+			(isSnowSeason() || isPreviewing())
 	);
 
 	$effect(() => {

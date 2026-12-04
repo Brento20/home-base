@@ -6,6 +6,7 @@ import {
 	median,
 	paceAfter,
 	packWaves,
+	packRipples,
 	smallerScale,
 	toPool
 } from './pool-light.js';
@@ -63,6 +64,22 @@ describe('the pool light’s waves', () => {
 });
 
 describe('the pool light’s ripples', () => {
+	it('pack in place for the shader, zeroed once faded or empty, with nothing new made', () => {
+		const into = new Float32Array(24).fill(9);
+		const ripples = [
+			{ x: 0.2, y: 0.3, born: 1, strength: 0.6 },
+			null,
+			{ x: 0.5, y: 0.5, born: 0, strength: 1 }
+		];
+		const out = packRipples(ripples, 3, 4, into);
+		expect(out).toBe(into);
+		expect(Array.from(out.slice(0, 4))).toEqual([0.2, 0.3, 2, 0.6].map(Math.fround));
+		expect(Array.from(out.slice(4, 8))).toEqual([0, 0, 0, 0]);
+		expect(out[10]).toBe(3);
+		packRipples(ripples, 5, 4, into);
+		expect(Array.from(out.slice(8, 12))).toEqual([0, 0, 0, 0]);
+	});
+
 	it('start where the finger is, in the shader’s space (y up, x across the aspect)', () => {
 		expect(toPool(0, 0, 400, 800)).toEqual({ x: 0, y: 1 });
 		expect(toPool(400, 800, 400, 800)).toEqual({ x: 0.5, y: 0 });

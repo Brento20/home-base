@@ -77,7 +77,11 @@ export class PhoneMotion {
 		// hand holding the phone still.
 		const nx = this.target.x + (x - this.target.x) * 0.25;
 		const ny = this.target.y + (y - this.target.y) * 0.25;
-		if (Math.hypot(nx - this.target.x, ny - this.target.y) > 0.004) this.target = { x: nx, y: ny };
+		if (Math.hypot(nx - this.target.x, ny - this.target.y) > 0.004) {
+			// In place: readings come about 60 times a second.
+			this.target.x = nx;
+			this.target.y = ny;
+		}
 
 		const jolt = event.acceleration;
 		if (jolt && jolt.x !== null && jolt.y !== null) {

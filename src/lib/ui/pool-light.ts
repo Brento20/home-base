@@ -59,6 +59,8 @@ const DROP = 0.6;
 const SHAKE = 0.9;
 const DROP_GAP = [6, 11] as const;
 const FADE_IN = 1.4;
+/** How long the water takes to fade in (ms), for what waits on it being fully there. */
+export const FADE_IN_MS = FADE_IN * 1000;
 const FADE_OUT = 0.7;
 
 export interface Wave {
@@ -91,9 +93,38 @@ export function advanceWaves(waves: Wave[], dt: number) {
 
 /** Packs the waves for the shader's `wv[10]`: (kx, ky, amplitude, phase); a shake swells them. */
 export function packWaves(waves: Wave[], kick: number, into = new Float32Array(40)) {
-	waves.forEach((wave, i) => {
-		into.set([wave.kx, wave.ky, wave.amp * (1 + kick * 1.2), wave.phase], i * 4);
-	});
+	// Written in place, every frame, so nothing is made for the garbage collector to clear up
+	// (a collection mid-animation is a dropped frame).
+	const swell = 1 + kick * 1.2;
+	for (let i = 0, at = 0; i < waves.length; i++, at += 4) {
+		const wave = waves[i];
+		into[at] = wave.kx;
+		into[at + 1] = wave.ky;
+		into[at + 2] = wave.amp * swell;
+		into[at + 3] = wave.phase;
+	}
+	return into;
+}
+
+/** Packs the ripples for the shader's `rip[6]` in place: (x, y, age, strength), 0 once faded. */
+export function packRipples(
+	ripples: readonly ({ x: number; y: number; born: number; strength: number } | null)[],
+	time: number,
+	life: number,
+	into: Float32Array
+) {
+	for (let i = 0, at = 0; i < ripples.length; i++, at += 4) {
+		const ripple = ripples[i];
+		const age = ripple ? time - ripple.born : 0;
+		if (ripple && age <= life) {
+			into[at] = ripple.x;
+			into[at + 1] = ripple.y;
+			into[at + 2] = age;
+			into[at + 3] = ripple.strength;
+		} else {
+			into[at] = into[at + 1] = into[at + 2] = into[at + 3] = 0;
+		}
+	}
 	return into;
 }
 
@@ -195,7 +226,6 @@ const VERTEX = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 const FRAGMENT = `precision highp float;
 uniform vec2 res;uniform float mode;uniform float gold;uniform float ink;uniform vec2 drift;uniform float tilt;uniform float D;uniform float ca;uniform vec4 wv[10];uniform vec4 rip[6];
 float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float rg(float r,float age,float s){float fr=r-age*.32;return s*.001*sin(fr*40.)*exp(-fr*fr*30.)*exp(-age)/(1.+r*4.);}
 float lum(float d,float hxx,float hyy,float hxy){float a=1.+d*hxx,b=1.+d*hyy,det=a*b-d*d*hxy*hxy;return 1./sqrt(det*det+.02);}
 vec3 floorAlb(vec2 fp,float asp,float m){vec2 tp=fp*16.;vec2 g=abs(fract(tp)-.5);float grt=smoothstep(.44,.49,max(g.x,g.y));float tv=hsh(floor(tp));
 float dx=abs(fp.x-asp*.5);float ln=(1.-smoothstep(.016,.02,dx))*(1.-smoothstep(.855,.86,fp.y));
@@ -205,9 +235,10 @@ else{a=vec3(.20,.50,.62)*(.92+.08*tv);a=mix(a,vec3(.43,.66,.72),grt*.92);a=mix(a
 void main(){vec2 uv=gl_FragCoord.xy/res;float asp=res.x/res.y;vec2 p=vec2(uv.x*asp,uv.y);vec2 q=p+drift;
 vec2 gr=vec2(0.);float hxx=0.,hyy=0.,hxy=0.;
 for(int i=0;i<10;i++){vec4 w=wv[i];float a=dot(w.xy,q)+w.w;float s=sin(a),c=cos(a);gr+=w.z*c*w.xy;hxx-=w.z*s*w.x*w.x;hyy-=w.z*s*w.y*w.y;hxy-=w.z*s*w.x*w.y;}
-for(int k=0;k<6;k++){vec4 r=rip[k];if(r.w>0.&&r.z>0.&&r.z<4.){vec2 dv=p-r.xy;float rr=max(length(dv),.01);vec2 n=dv/rr;float e=.0015;
-float g0=rg(rr,r.z,r.w),gp=rg(rr+e,r.z,r.w),gm=rg(rr-e,r.z,r.w);float g1=(gp-gm)/(2.*e),g2=(gp-2.*g0+gm)/(e*e);float tg=g1/rr;
-gr+=g1*n;hxx+=g2*n.x*n.x+tg*(1.-n.x*n.x);hyy+=g2*n.y*n.y+tg*(1.-n.y*n.y);hxy+=(g2-tg)*n.x*n.y;}}
+for(int k=0;k<6;k++){vec4 r=rip[k];if(r.w>0.&&r.z>0.&&r.z<4.){vec2 dv=p-r.xy;float rr=max(length(dv),.01);float u=rr-r.z*.32;if(abs(u)<.5){vec2 n=dv/rr;
+float S=sin(40.*u),C=cos(40.*u),H=1./(1.+4.*rr),AGH=r.w*.001*exp(-r.z-30.*u*u)*H;float g=40.*C-60.*u*S-4.*H*S;
+float g1=AGH*g,g2=AGH*((-60.*u-4.*H)*g-1660.*S-2400.*u*C+16.*H*H*S-160.*H*C);float tg=g1/rr;
+gr+=g1*n;hxx+=g2*n.x*n.x+tg*(1.-n.x*n.x);hyy+=g2*n.y*n.y+tg*(1.-n.y*n.y);hxy+=(g2-tg)*n.x*n.y;}}}
 vec2 cen=p-vec2(asp*.5,.5);vec2 base=gr*D*.28;
 vec2 fR=p+base*(1.-.10*ca)-cen*.006*ca;vec2 fB=p+base*(1.+.10*ca)+cen*.006*ca;
 float sR=1.-.05*ca,sB=1.+.06*ca;
@@ -229,6 +260,8 @@ const UNIFORMS = ['res', 'mode', 'gold', 'ink', 'drift', 'tilt', 'D', 'ca', 'wv'
 type Uniform = (typeof UNIFORMS)[number];
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+/** Day and night, and golden hour, snapped to 0 or 1 near the ends. */
+const snap = (x: number) => (x < 0.001 ? 0 : x > 0.999 ? 1 : x);
 
 export class PoolLight {
 	private gl: WebGLRenderingContext | null = null;
@@ -496,6 +529,8 @@ export class PoolLight {
 		gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
 		for (const name of UNIFORMS) this.uniforms[name] = gl.getUniformLocation(program, name);
 		this.gl = gl;
+		// A new program (first time, or after the context was lost) has none of them set.
+		this.sent.fill(-1);
 		this.applyLook();
 		return true;
 	}
@@ -511,24 +546,27 @@ export class PoolLight {
 		this.last = 0;
 		this.sinceDraw = 0;
 		this.lastDrawAt = 0;
-		this.gaps = [];
+		this.gaps.length = 0;
 	}
 
 	private loop = () => {
-		this.frame = requestAnimationFrame((now) => {
-			if (!this.running || this.lost) return;
-			const dt = this.last ? Math.min(MAX_DT, (now - this.last) / 1000) : 1 / 60;
-			this.last = now;
-			this.step(dt);
-			// Up to 60 a second, evenly (on a 120Hz screen every other frame), or an even 30.
-			this.sinceDraw += dt;
-			if (this.sinceDraw >= 1 / (this.fps + 2)) {
-				this.sinceDraw = 0;
-				this.draw();
-				if (this.checkPace(now)) return;
-			}
-			this.loop();
-		});
+		this.frame = requestAnimationFrame(this.tick);
+	};
+
+	/** One animation frame: the same function every time, so nothing new is made per frame. */
+	private tick = (now: number) => {
+		if (!this.running || this.lost) return;
+		const dt = this.last ? Math.min(MAX_DT, (now - this.last) / 1000) : 1 / 60;
+		this.last = now;
+		this.step(dt);
+		// Up to 60 a second, evenly (on a 120Hz screen every other frame), or an even 30.
+		this.sinceDraw += dt;
+		if (this.sinceDraw >= 1 / (this.fps + 2)) {
+			this.sinceDraw = 0;
+			this.draw();
+			if (this.checkPace(now)) return;
+		}
+		this.frame = requestAnimationFrame(this.tick);
 	};
 
 	/** Watches the gaps between drawn frames; true when it's resting on a still frame. */
@@ -537,7 +575,7 @@ export class PoolLight {
 		this.lastDrawAt = now;
 		if (this.gaps.length < CHECK_EVERY) return false;
 		const next = paceAfter({ scale: this.scale, fps: this.fps }, median(this.gaps));
-		this.gaps = [];
+		this.gaps.length = 0;
 		if (next !== 'rest') {
 			const resized = next.scale !== this.scale;
 			const changed = resized || next.fps !== this.fps;
@@ -586,27 +624,34 @@ export class PoolLight {
 		}
 	}
 
+	/** Uniforms that rarely change, set only when they do: [width, height, night, gold, ink]. */
+	private sent = [-1, -1, -1, -1, -1];
+
 	private draw() {
 		const gl = this.gl;
 		if (!gl || this.lost) return;
-		const { uniforms: u } = this;
-		gl.uniform2f(u.res, this.canvas.width, this.canvas.height);
+		const { uniforms: u, sent, canvas } = this;
+		if (sent[0] !== canvas.width || sent[1] !== canvas.height) {
+			gl.uniform2f(u.res, canvas.width, canvas.height);
+			sent[0] = canvas.width;
+			sent[1] = canvas.height;
+		}
 		// Snapped at the ends, so pure day and pure night draw only their own half of the shader.
-		const snap = (x: number) => (x < 0.001 ? 0 : x > 0.999 ? 1 : x);
-		gl.uniform1f(u.mode, snap(this.lit.night));
-		gl.uniform1f(u.gold, snap(this.lit.gold));
-		gl.uniform1f(u.ink, this.options.darkText ? 1 : 0);
+		const night = snap(this.lit.night);
+		const gold = snap(this.lit.gold);
+		const ink = this.options.darkText ? 1 : 0;
+		if (sent[2] !== night) gl.uniform1f(u.mode, (sent[2] = night));
+		if (sent[3] !== gold) gl.uniform1f(u.gold, (sent[3] = gold));
+		if (sent[4] !== ink) gl.uniform1f(u.ink, (sent[4] = ink));
 		gl.uniform2f(u.drift, this.drift.x, this.drift.y);
 		gl.uniform1f(u.tilt, this.tilt);
 		gl.uniform4fv(u.wv, packWaves(this.waves, this.kick, this.waveData));
-		this.ripples.forEach((ripple, i) => {
-			const age = ripple ? this.time - ripple.born : 0;
-			const live = ripple && age <= RIPPLE_LIFE;
-			this.rippleData.set(live ? [ripple.x, ripple.y, age, ripple.strength] : [0, 0, 0, 0], i * 4);
-		});
-		gl.uniform4fv(u.rip, this.rippleData);
+		gl.uniform4fv(u.rip, packRipples(this.ripples, this.time, RIPPLE_LIFE, this.rippleData));
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
-		this.drawn.push(performance.now());
-		if (this.drawn.length > 240) this.drawn.splice(0, this.drawn.length - 120);
+		// Frames drawn, for the development readout only.
+		if (import.meta.env.DEV) {
+			this.drawn.push(performance.now());
+			if (this.drawn.length > 240) this.drawn.splice(0, this.drawn.length - 120);
+		}
 	}
 }

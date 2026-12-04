@@ -873,6 +873,12 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	await page.locator('.switch-row', { hasText: 'Snow globe' }).click();
 	await expect(page.locator('canvas.snow')).toHaveCount(1);
 	await page.getByRole('button', { name: /Shake it/ }).click();
+	// The pool light covers it, so the snow pauses underneath rather than animate unseen.
+	await page.locator('.switch-row', { hasText: /^\s*Pool light/ }).click();
+	await expect(page.locator('canvas.snow')).toHaveCount(0);
+	await expect(page.getByText('Paused while the pool light is on.')).toBeVisible();
+	await page.locator('.switch-row', { hasText: /^\s*Pool light/ }).click();
+	await expect(page.locator('canvas.snow')).toHaveCount(1);
 	await page.locator('.switch-row', { hasText: 'Snow globe' }).click();
 	await expect(page.locator('canvas.snow')).toHaveCount(0);
 
@@ -880,7 +886,7 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	// shows its light and sliders; a tap anywhere sends out a ripple; the settings keep; switching
 	// it off takes it all away again.
 	const pool = page.locator('canvas.pool');
-	await page.locator('.switch-row', { hasText: 'Pool light' }).click();
+	await page.locator('.switch-row', { hasText: /^\s*Pool light/ }).click();
 	await expect(pool).toHaveCount(1);
 	await expect(pool).toHaveCSS('opacity', '1');
 	// The page dresses for the water: frostier cards, and no bottom edge fade.
@@ -905,7 +911,7 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	await page.getByRole('button', { name: 'Back to as designed' }).click();
 	await expect(page.getByLabel(/^Speed/)).toHaveValue('1');
 	await expect(page.getByRole('radio', { name: 'Time of day' })).toBeChecked();
-	await page.locator('.switch-row', { hasText: 'Pool light' }).click();
+	await page.locator('.switch-row', { hasText: /^\s*Pool light/ }).click();
 	await expect(pool).toHaveCount(0);
 	await expect(page.getByLabel(/^Speed/)).toHaveCount(0);
 	await expect(page.locator('html')).not.toHaveAttribute('data-pool');

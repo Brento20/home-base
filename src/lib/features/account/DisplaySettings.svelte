@@ -59,14 +59,20 @@
 			? 'Off while your phone’s Reduce Motion is on.'
 			: prefs.reduceGlow
 				? 'Off while Reduce glow effects is on.'
-				: prefs.snowGlobe && motion === 'denied' && !motionSensed()
-					? 'Motion access is off for home base, so the snow just falls. Allow it in your phone’s settings to tilt it.'
-					: isSnowSeason()
-						? 'Tilt your phone to move the snow, shake it to swirl.'
-						: 'Snows from late November until Christmas. Tilt your phone to move it, shake it to swirl.'
+				: prefs.snowGlobe && prefs.poolLight
+					? 'Paused while the pool light is on.'
+					: prefs.snowGlobe && motion === 'denied' && !motionSensed()
+						? 'Motion access is off for home base, so the snow just falls. Allow it in your phone’s settings to tilt it.'
+						: isSnowSeason()
+							? 'Tilt your phone to move the snow, shake it to swirl.'
+							: 'Snows from late November until Christmas. Tilt your phone to move it, shake it to swirl.'
 	);
 	const snowing = $derived(
-		prefs.snowGlobe && !prefs.reduceGlow && !reducedMotion && (isSnowSeason() || isPreviewing())
+		prefs.snowGlobe &&
+			!prefs.poolLight &&
+			!prefs.reduceGlow &&
+			!reducedMotion &&
+			(isSnowSeason() || isPreviewing())
 	);
 
 	// The pool light: on any time of year. It never asks for motion itself (tilting uses what the
