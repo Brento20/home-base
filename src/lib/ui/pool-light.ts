@@ -200,8 +200,8 @@ float lum(float d,float hxx,float hyy,float hxy){float a=1.+d*hxx,b=1.+d*hyy,det
 vec3 floorAlb(vec2 fp,float asp,float m){vec2 tp=fp*16.;vec2 g=abs(fract(tp)-.5);float grt=smoothstep(.44,.49,max(g.x,g.y));float tv=hsh(floor(tp));
 float dx=abs(fp.x-asp*.5);float ln=(1.-smoothstep(.016,.02,dx))*(1.-smoothstep(.855,.86,fp.y));
 ln=max(ln,(1.-smoothstep(.076,.08,dx))*(1.-smoothstep(.016,.02,abs(fp.y-.86))));
-vec3 a;if(m<.5){a=vec3(.26,.58,.72)*(.93+.07*tv);a=mix(a,vec3(.62,.82,.87),grt*.92);a=mix(a,vec3(.05,.14,.34),ln);}
-else{a=vec3(.20,.50,.62)*(.92+.08*tv);a=mix(a,vec3(.39,.62,.69),grt*.92);a=mix(a,vec3(.03,.08,.18),ln);}return a;}
+vec3 a;if(m<.5){a=vec3(.26,.58,.72)*(.93+.07*tv);a=mix(a,vec3(.66,.85,.89),grt*.92);a=mix(a,vec3(.05,.14,.34),ln);}
+else{a=vec3(.20,.50,.62)*(.92+.08*tv);a=mix(a,vec3(.43,.66,.72),grt*.92);a=mix(a,vec3(.03,.08,.18),ln);}return a;}
 void main(){vec2 uv=gl_FragCoord.xy/res;float asp=res.x/res.y;vec2 p=vec2(uv.x*asp,uv.y);vec2 q=p+drift;
 vec2 gr=vec2(0.);float hxx=0.,hyy=0.,hxy=0.;
 for(int i=0;i<10;i++){vec4 w=wv[i];float a=dot(w.xy,q)+w.w;float s=sin(a),c=cos(a);gr+=w.z*c*w.xy;hxx-=w.z*s*w.x*w.x;hyy-=w.z*s*w.y*w.y;hxy-=w.z*s*w.x*w.y;}

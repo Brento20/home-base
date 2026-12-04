@@ -479,8 +479,8 @@ html:root[data-glow='low'] {
  * goes, and the top one (behind the clock) takes the water's colour instead.
  */
 :root[data-pool] {
-	--glass-body: rgb(14 11 10 / 0.8);
-	--surface-bar: rgb(14 11 10 / 0.84);
+	--glass-body: rgb(14 11 10 / 0.68);
+	--surface-bar: rgb(14 11 10 / 0.76);
 	--pool-frost: var(--grain), linear-gradient(var(--glass-body), var(--glass-body));
 }
 
