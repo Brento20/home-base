@@ -6,7 +6,7 @@
 	 * Reduce glow effects, and only in the snow season (or for a short preview from Preferences). The
 	 * engine is snow-globe.ts.
 	 */
-	import type { DisplayPrefs } from '#lib/display.js';
+	import { skinnyDipOn, type DisplayPrefs } from '#lib/display.js';
 	import { askAgainIfAllowedBefore } from './phone-motion.js';
 	import { SnowGlobe } from './snow-globe.js';
 	import { isSnowSeason, isPreviewing, markSensed, setGlobe } from './snow.svelte.js';
@@ -31,11 +31,11 @@
 		return () => query.removeEventListener('change', change);
 	});
 
-	// Paused under the pool light, which covers it completely: two full-screen animations where
+	// Paused under Skinny dip (the pool light), which covers it completely: two full-screen animations where
 	// only one can be seen is battery for nothing.
 	const active = $derived(
 		prefs.snowGlobe &&
-			!prefs.poolLight &&
+			!skinnyDipOn(prefs) &&
 			!prefs.reduceGlow &&
 			!still &&
 			(isSnowSeason() || isPreviewing())

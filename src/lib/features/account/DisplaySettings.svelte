@@ -9,6 +9,8 @@
 		CARD_LIMITS,
 		DEFAULT_DISPLAY,
 		POOL_SLIDERS,
+		SKINNY_DIP_READY,
+		skinnyDipOn,
 		type CardLimit,
 		type DisplayPrefs,
 		type PoolSlider
@@ -59,8 +61,8 @@
 			? 'Off while your phone’s Reduce Motion is on.'
 			: prefs.reduceGlow
 				? 'Off while Reduce glow effects is on.'
-				: prefs.snowGlobe && prefs.poolLight
-					? 'Paused while the pool light is on.'
+				: prefs.snowGlobe && skinnyDipOn(prefs)
+					? 'Paused while Skinny dip is on.'
 					: prefs.snowGlobe && motion === 'denied' && !motionSensed()
 						? 'Motion access is off for home base, so the snow just falls. Allow it in your phone’s settings to tilt it.'
 						: isSnowSeason()
@@ -69,20 +71,23 @@
 	);
 	const snowing = $derived(
 		prefs.snowGlobe &&
-			!prefs.poolLight &&
+			!skinnyDipOn(prefs) &&
 			!prefs.reduceGlow &&
 			!reducedMotion &&
 			(isSnowSeason() || isPreviewing())
 	);
 
-	// The pool light: on any time of year. It never asks for motion itself (tilting uses what the
+	// Skinny dip (the pool light): on any time of year once it's out (until then, Coming soon and
+	// the switch off, SKINNY_DIP_READY). It never asks for motion itself (tilting uses what the
 	// snow globe was allowed). Its light and sliders show once it's on, and move the water live.
 	const poolNote = $derived(
-		prefs.reduceGlow
-			? 'Off while Reduce glow effects is on.'
-			: reducedMotion
-				? 'Still while your phone’s Reduce Motion is on.'
-				: 'Tap anywhere for a ripple. Tilt your phone to move the light.'
+		!SKINNY_DIP_READY
+			? 'Coming soon'
+			: prefs.reduceGlow
+				? 'Off while Reduce glow effects is on.'
+				: reducedMotion
+					? 'Still while your phone’s Reduce Motion is on.'
+					: 'Tap anywhere for a ripple. Tilt your phone to move the light.'
 	);
 
 	const POOL_TIMES_SHOWN = [
@@ -266,18 +271,19 @@
 		{/if}
 		<li>
 			<label class="grouped-row switch-row">
-				<span class="grouped-label">Pool light<span class="grouped-sub">{poolNote}</span></span>
+				<span class="grouped-label">Skinny dip<span class="grouped-sub">{poolNote}</span></span>
 				<input
 					class="hidden-input"
 					type="checkbox"
 					role="switch"
-					checked={prefs.poolLight}
+					disabled={!SKINNY_DIP_READY}
+					checked={skinnyDipOn(prefs)}
 					onchange={(event) => change('poolLight', event.currentTarget.checked)}
 				/>
 				<span class="switch" aria-hidden="true"></span>
 			</label>
 		</li>
-		{#if prefs.poolLight && !prefs.reduceGlow}
+		{#if skinnyDipOn(prefs) && !prefs.reduceGlow}
 			<li class="grouped-row stacked">
 				<span class="grouped-label" id="pool-time-label"
 					>Light<span class="grouped-sub"

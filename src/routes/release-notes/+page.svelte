@@ -99,17 +99,13 @@
 
 	<section id="version-1-1">
 		<h2>Version 1.1 · 4 December 2026</h2>
-		<h3>New</h3>
+		<h3>Coming soon</h3>
 		<ul>
 			<li>
-				<strong>Pool light,</strong> in You &amp; friends › Preferences under the snow globe: the bottom
+				<strong>Skinny dip,</strong> in You &amp; friends › Preferences under the snow globe: the bottom
 				of a pool behind every page, with light moving through the water. Tap anywhere for a ripple, drag
-				for a trail, tilt your phone to move the light, shake it to splash.
-			</li>
-			<li>
-				Choose day, night, or the time of day, which moves from night to day with golden hours from
-				7 to 9 and 5 to 7. Sliders set how fast the water moves, how sharp the light is, and how
-				much colour shows at its edges.
+				for a trail, tilt your phone to move the light, shake it to splash. You’ll be able to choose day,
+				night, or the time of day, with golden hours from 7 to 9 and 5 to 7.
 			</li>
 		</ul>
 		<h3>Fixed</h3>

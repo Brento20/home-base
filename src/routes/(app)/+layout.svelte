@@ -127,7 +127,7 @@
 
 <!-- The Christmas snow, for anyone who's switched it on (Preferences). -->
 <SnowGlobe prefs={displayPrefs(data.display)} />
-<!-- Its summer counterpart, the pool light. -->
+<!-- Its summer counterpart, Skinny dip (the pool light; coming soon, SKINNY_DIP_READY). -->
 <PoolLight prefs={displayPrefs(data.display)} />
 
 <TabBar homeDot={data.unread} />

@@ -8,7 +8,7 @@
 	 * doesn't restart the water). The engine is pool-light.ts.
 	 */
 	import { untrack } from 'svelte';
-	import type { DisplayPrefs, PoolTime } from '#lib/display.js';
+	import { skinnyDipOn, type DisplayPrefs, type PoolTime } from '#lib/display.js';
 	import { zonedParts } from '#lib/time.js';
 	import { askAgainIfAllowedBefore } from './phone-motion.js';
 	import { DAY, FADE_IN_MS, lightAt, NIGHT, PoolLight, type Light } from './pool-light.js';
@@ -38,7 +38,7 @@
 		return () => query.removeEventListener('change', change);
 	});
 
-	const active = $derived(prefs.poolLight && !prefs.reduceGlow);
+	const active = $derived(skinnyDipOn(prefs) && !prefs.reduceGlow);
 
 	/** The hour now in the home's time zone, as 0 to 24. */
 	function homeHours() {

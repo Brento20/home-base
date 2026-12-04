@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+/** Skinny dip (the pool light) is coming soon. Keep in step with SKINNY_DIP_READY in src/lib/display.ts. */
+const SKINNY_DIP_READY = false;
+
 /** Opens a page and waits for the app to be running (not just the HTML), as a person would. */
 async function open(page: Page, path: string) {
 	await page.goto(path);
@@ -860,7 +863,9 @@ test('Recurring bills: repeat an expense, see it under Repeats, pause and stop i
 	expect(errors).toEqual([]);
 });
 
-test('Settle-up nudge, the snow globe and the pool light, from Preferences', async ({ page }) => {
+test('Settle-up nudge, the snow globe and Skinny dip (coming soon), from Preferences', async ({
+	page
+}) => {
 	const errors = watchErrors(page);
 	expect((await page.request.post('/account/display', { data: { prefs: {} } })).ok()).toBe(true);
 
@@ -873,20 +878,67 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	await page.locator('.switch-row', { hasText: 'Snow globe' }).click();
 	await expect(page.locator('canvas.snow')).toHaveCount(1);
 	await page.getByRole('button', { name: /Shake it/ }).click();
-	// The pool light covers it, so the snow pauses underneath rather than animate unseen.
-	await page.locator('.switch-row', { hasText: /^\s*Pool light/ }).click();
+	await page.locator('.switch-row', { hasText: 'Snow globe' }).click();
 	await expect(page.locator('canvas.snow')).toHaveCount(0);
-	await expect(page.getByText('Paused while the pool light is on.')).toBeVisible();
-	await page.locator('.switch-row', { hasText: /^\s*Pool light/ }).click();
+
+	if (!SKINNY_DIP_READY) {
+		// Skinny dip: shown under the snow globe, but not out yet: its switch is off and can't be
+		// pressed, and the water never shows, even for someone who switched it on before.
+		const dip = page.locator('.switch-row', { hasText: /^\s*Skinny dip/ });
+		await expect(dip).toContainText('Coming soon');
+		await expect(dip.getByRole('switch')).toBeDisabled();
+		await expect(dip.getByRole('switch')).not.toBeChecked();
+		expect(
+			(await page.request.post('/account/display', { data: { prefs: { poolLight: true } } })).ok()
+		).toBe(true);
+		await open(page, '/profile/preferences');
+		await expect(page.locator('canvas.pool')).toHaveCount(0);
+		await expect(page.locator('html')).not.toHaveAttribute('data-pool');
+		await expect(page.getByLabel(/^Speed/)).toHaveCount(0);
+		expect((await page.request.post('/account/display', { data: { prefs: {} } })).ok()).toBe(true);
+		await open(page, '/profile/preferences');
+	}
+
+	// Choosing a nudge amount saves; Today shows it once you're that far behind.
+	await page.locator('.segmented label', { hasText: /^\s*\$50\s*$/ }).click();
+	await expect(page.getByRole('radio', { name: '$50', exact: true })).toBeChecked();
+	await page.waitForTimeout(800);
+	await open(page, '/');
+	const nudge = page.locator('.nudge');
+	if (await nudge.count()) {
+		await expect(nudge).toContainText('behind');
+		await nudge.getByRole('button', { name: 'Not now' }).click();
+		await expect(nudge).toHaveCount(0);
+	}
+
+	expect((await page.request.post('/account/display', { data: { prefs: {} } })).ok()).toBe(true);
+	expect(errors).toEqual([]);
+});
+
+test('Skinny dip: the pool light, its settings, and the snow pausing under it', async ({
+	page
+}) => {
+	test.skip(!SKINNY_DIP_READY, 'Skinny dip is coming soon');
+	const errors = watchErrors(page);
+	expect((await page.request.post('/account/display', { data: { prefs: {} } })).ok()).toBe(true);
+	await open(page, '/profile/preferences');
+
+	// The snow pauses underneath rather than animate unseen.
+	await page.locator('.switch-row', { hasText: 'Snow globe' }).click();
+	await expect(page.locator('canvas.snow')).toHaveCount(1);
+	await page.locator('.switch-row', { hasText: /^\s*Skinny dip/ }).click();
+	await expect(page.locator('canvas.snow')).toHaveCount(0);
+	await expect(page.getByText('Paused while Skinny dip is on.')).toBeVisible();
+	await page.locator('.switch-row', { hasText: /^\s*Skinny dip/ }).click();
 	await expect(page.locator('canvas.snow')).toHaveCount(1);
 	await page.locator('.switch-row', { hasText: 'Snow globe' }).click();
 	await expect(page.locator('canvas.snow')).toHaveCount(0);
 
-	// Pool light: on any time of year. Switching it on brings the water in behind the page and
+	// Skinny dip: on any time of year. Switching it on brings the water in behind the page and
 	// shows its light and sliders; a tap anywhere sends out a ripple; the settings keep; switching
 	// it off takes it all away again.
 	const pool = page.locator('canvas.pool');
-	await page.locator('.switch-row', { hasText: /^\s*Pool light/ }).click();
+	await page.locator('.switch-row', { hasText: /^\s*Skinny dip/ }).click();
 	await expect(pool).toHaveCount(1);
 	await expect(pool).toHaveCSS('opacity', '1');
 	// The page dresses for the water: frostier cards, and no bottom edge fade.
@@ -911,22 +963,10 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	await page.getByRole('button', { name: 'Back to as designed' }).click();
 	await expect(page.getByLabel(/^Speed/)).toHaveValue('1');
 	await expect(page.getByRole('radio', { name: 'Time of day' })).toBeChecked();
-	await page.locator('.switch-row', { hasText: /^\s*Pool light/ }).click();
+	await page.locator('.switch-row', { hasText: /^\s*Skinny dip/ }).click();
 	await expect(pool).toHaveCount(0);
 	await expect(page.getByLabel(/^Speed/)).toHaveCount(0);
 	await expect(page.locator('html')).not.toHaveAttribute('data-pool');
-
-	// Choosing a nudge amount saves; Today shows it once you're that far behind.
-	await page.locator('.segmented label', { hasText: /^\s*\$50\s*$/ }).click();
-	await expect(page.getByRole('radio', { name: '$50', exact: true })).toBeChecked();
-	await page.waitForTimeout(800);
-	await open(page, '/');
-	const nudge = page.locator('.nudge');
-	if (await nudge.count()) {
-		await expect(nudge).toContainText('behind');
-		await nudge.getByRole('button', { name: 'Not now' }).click();
-		await expect(nudge).toHaveCount(0);
-	}
 
 	expect((await page.request.post('/account/display', { data: { prefs: {} } })).ok()).toBe(true);
 	expect(errors).toEqual([]);

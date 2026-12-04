@@ -162,6 +162,15 @@ input:checked + .switch::after {
 	transform: translateX(20px);
 }
 
+/* A switch for something not out yet: shown, but faded and not for pressing. */
+.switch-row:has(input:disabled) {
+	cursor: default;
+}
+
+input:disabled + .switch {
+	opacity: 0.4;
+}
+
 input:focus-visible + .switch {
 	outline: 2px solid var(--colour-accent);
 	outline-offset: 2px;

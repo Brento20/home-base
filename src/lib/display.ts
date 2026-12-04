@@ -10,6 +10,16 @@ import { NUDGE_AMOUNTS, type NudgeAmount } from '#lib/features/expenses/nudge.js
 
 export const CARD_LIMITS = [1, 3, 5] as const;
 
+/**
+ * Skinny dip (the pool light, `poolLight`): built, but not out yet. Preferences shows its switch,
+ * turned off with "Coming soon", and the water never shows, whatever anyone saved. Set this to
+ * true to launch it, and bring back its end-to-end journey (e2e/journeys.spec.ts).
+ */
+export const SKINNY_DIP_READY = false;
+
+/** Whether Skinny dip shows for these preferences. */
+export const skinnyDipOn = (prefs: { poolLight: boolean }) => SKINNY_DIP_READY && prefs.poolLight;
+
 /** The pool light's light: always day, always night, or following the time of day. */
 export const POOL_TIMES = ['dynamic', 'day', 'night'] as const;
 export type PoolTime = (typeof POOL_TIMES)[number];
