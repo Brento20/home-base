@@ -73,3 +73,25 @@ test('requests sent together near the end of a sign-in wait for one renewal', as
 	await page.evaluate(() => Promise.all([fetch('/data?d=notes'), fetch('/realtime')]));
 	expect(order.filter((name) => name === 'session')).toHaveLength(1);
 });
+
+test('signed out, the welcome page and sign up stay put: no reload loop', async ({ page }) => {
+	// Signed out, any data request is sent to the welcome page. The welcome page used to fetch the
+	// tabs' data ahead, get sent to itself, and reload every couple of seconds, which pulled you
+	// off sign up or sign in mid-tap and cleared what you'd typed.
+	await page.route('**/data?*', (route) =>
+		route.fulfill({ status: 303, headers: { location: '/welcome' } })
+	);
+	let loads = 0;
+	page.on('load', () => (loads += 1));
+	await page.goto('/welcome');
+	await page.waitForTimeout(4000);
+	expect(loads).toBe(1);
+
+	await page.getByRole('link', { name: 'Sign up' }).click();
+	await expect(page).toHaveURL(/\/signup$/);
+	await page.getByLabel('Email').fill('chris@example.com');
+	await page.waitForTimeout(4000);
+	await expect(page).toHaveURL(/\/signup$/);
+	await expect(page.getByLabel('Email')).toHaveValue('chris@example.com');
+	expect(loads).toBe(1);
+});

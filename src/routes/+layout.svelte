@@ -12,7 +12,7 @@
 	import AppStatus from '#lib/ui/AppStatus.svelte';
 	import { drift } from '#lib/ui/backdrop-drift.js';
 	import { listenForHaptics } from '#lib/ui/haptics.js';
-	import { preloadTabs, usePageTransitions } from '#lib/ui/page-transitions.js';
+	import { usePageTransitions } from '#lib/ui/page-transitions.js';
 	import { installPress } from '#lib/ui/press.js';
 	import type { LayoutProps } from './$types';
 
@@ -39,7 +39,6 @@
 		// From here on, each screen opened gets a fresh heading (src/lib/copy/pick.ts).
 		markHydrated();
 		applyDaypart();
-		preloadTabs();
 		const removePress = installPress();
 		const stopHaptics = listenForHaptics();
 		const timer = setInterval(applyDaypart, 5 * 60 * 1000);

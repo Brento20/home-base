@@ -5,6 +5,7 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 import * as devalue from 'devalue';
 import { del, get, keys as storedKeys, set } from 'idb-keyval';
 import { domainsOf, freshFor, pageOfKey, type DataKey } from './domains.js';
+import { followSignOut } from './sign-out.js';
 
 /**
  * The phone's copy of the app's data (domains.ts), held by TanStack Query: one copy per piece,
@@ -65,9 +66,10 @@ async function fetchPieces(fetcher: typeof fetch, keys: string[]): Promise<Recor
 	const response = await fetcher(`/data?d=${encodeURIComponent(query)}`, {
 		headers: { accept: 'application/json' }
 	});
-	// Sent to sign in: the session has gone. The whole app starts again from there.
+	// Sent to sign in: the session has gone. The whole app starts again from there, unless
+	// you're already on a signed-out page (or that one), where going there again only reloads it.
 	if (response.redirected && browser) {
-		location.assign(response.url);
+		if (followSignOut(response.url, location.href)) location.assign(response.url);
 		throw new Error('Signed out');
 	}
 	if (!response.ok) throw new DataError(query, response.status);
