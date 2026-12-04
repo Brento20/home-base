@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { advanceWaves, makeWaves, median, packWaves, smallerScale, toPool } from './pool-light.js';
+
+describe('the pool light’s waves', () => {
+	it('are the same ten every time, from long swells to short chop', () => {
+		const waves = makeWaves();
+		expect(waves).toHaveLength(10);
+		expect(makeWaves()).toEqual(waves);
+		const lengths = waves.map((wave) => Math.hypot(wave.kx, wave.ky));
+		expect(lengths[0]).toBeCloseTo(14, 6);
+		expect(lengths[9]).toBeCloseTo(48, 6);
+		for (let i = 1; i < 10; i++) expect(lengths[i]).toBeGreaterThan(lengths[i - 1]);
+		// Shorter waves are smaller (amplitude falls with k²) and quicker (speed grows with √k).
+		expect(waves[9].amp).toBeLessThan(waves[0].amp);
+		for (const wave of waves) {
+			expect(wave.phase).toBeGreaterThanOrEqual(0);
+			expect(wave.phase).toBeLessThan(Math.PI * 2);
+		}
+	});
+
+	it('follow the seeded recipe exactly', () => {
+		let seed = 11;
+		const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+		const angle = 0.4 + (rnd() - 0.5) * 2.4;
+		const amp = (0.42 / 196) * (0.7 + rnd() * 0.6);
+		const speed = 0.32 * Math.sqrt(14) * (0.8 + rnd() * 0.4);
+		const phase = rnd() * Math.PI * 2;
+		const [first] = makeWaves();
+		expect(first.kx).toBeCloseTo(Math.cos(angle) * 14, 12);
+		expect(first.ky).toBeCloseTo(Math.sin(angle) * 14, 12);
+		expect(first.amp).toBeCloseTo(amp, 12);
+		expect(first.speed).toBeCloseTo(speed, 12);
+		expect(first.phase).toBeCloseTo(phase, 12);
+	});
+
+	it('keep their phases wrapped however long it runs', () => {
+		const waves = makeWaves();
+		for (let i = 0; i < 100_000; i++) advanceWaves(waves, 1 / 60);
+		for (const wave of waves) {
+			expect(wave.phase).toBeGreaterThanOrEqual(0);
+			expect(wave.phase).toBeLessThan(Math.PI * 2);
+		}
+	});
+
+	it('swell with a shake when packed for the shader', () => {
+		const waves = makeWaves();
+		const calm = packWaves(waves, 0);
+		const shaken = packWaves(waves, 1);
+		expect(calm).toHaveLength(40);
+		expect(calm[2]).toBeCloseTo(waves[0].amp, 6);
+		expect(shaken[2]).toBeCloseTo(waves[0].amp * 2.2, 6);
+		expect(shaken[3]).toBeCloseTo(waves[0].phase, 6);
+	});
+});
+
+describe('the pool light’s ripples', () => {
+	it('start where the finger is, in the shader’s space (y up, x across the aspect)', () => {
+		expect(toPool(0, 0, 400, 800)).toEqual({ x: 0, y: 1 });
+		expect(toPool(400, 800, 400, 800)).toEqual({ x: 0.5, y: 0 });
+		expect(toPool(200, 400, 400, 800)).toEqual({ x: 0.25, y: 0.5 });
+	});
+});
+
+describe('the pool light’s safety net', () => {
+	it('steps the draw size down 0.5, 0.35, 0.25, then gives up', () => {
+		expect(smallerScale(0.5)).toBe(0.35);
+		expect(smallerScale(0.35)).toBe(0.25);
+		expect(smallerScale(0.25)).toBeNull();
+	});
+
+	it('judges the pace by the median gap, so one hitch doesn’t count', () => {
+		expect(median([16, 17, 16, 200, 17])).toBe(17);
+		expect(median([30, 28, 33, 16])).toBe(29);
+		expect(median([])).toBe(0);
+	});
+});

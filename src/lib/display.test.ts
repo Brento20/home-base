@@ -14,6 +14,7 @@ describe('display preferences', () => {
 				todayCardLimit: 3,
 				todayCardLayout: 'list',
 				settleNudge: 100,
+				poolLight: true,
 				extra: 1
 			})
 		).toEqual({
@@ -21,13 +22,14 @@ describe('display preferences', () => {
 			reduceGlow: true,
 			todayCardLimit: 3,
 			todayCardLayout: 'list',
-			settleNudge: 100
+			settleNudge: 100,
+			poolLight: true
 		});
 	});
 
 	it('ignores values it does not know', () => {
-		expect(parseDisplay({ reduceGlow: 'yes', todayCardLimit: 4, todayCardLayout: 'grid' })).toEqual(
-			DEFAULT_DISPLAY
-		);
+		expect(
+			parseDisplay({ reduceGlow: 'yes', todayCardLimit: 4, todayCardLayout: 'grid', poolLight: 1 })
+		).toEqual(DEFAULT_DISPLAY);
 	});
 });

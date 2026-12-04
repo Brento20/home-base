@@ -857,7 +857,7 @@ test('Recurring bills: repeat an expense, see it under Repeats, pause and stop i
 	expect(errors).toEqual([]);
 });
 
-test('Settle-up nudge and the snow globe, from Preferences', async ({ page }) => {
+test('Settle-up nudge, the snow globe and the pool light, from Preferences', async ({ page }) => {
 	const errors = watchErrors(page);
 	expect((await page.request.post('/account/display', { data: { prefs: {} } })).ok()).toBe(true);
 
@@ -872,6 +872,23 @@ test('Settle-up nudge and the snow globe, from Preferences', async ({ page }) =>
 	await page.getByRole('button', { name: /Shake it/ }).click();
 	await page.locator('.switch-row', { hasText: 'Snow globe' }).click();
 	await expect(page.locator('canvas.snow')).toHaveCount(0);
+
+	// Pool light: switching it on brings the water in behind the page (a preview outside summer),
+	// a tap anywhere sends out a ripple, and switching it off takes it away again.
+	const pool = page.locator('canvas.pool');
+	await page.locator('.switch-row', { hasText: 'Pool light' }).click();
+	await expect(pool).toHaveCount(1);
+	await expect(pool).toHaveCSS('opacity', '1');
+	await page.evaluate(() =>
+		document.dispatchEvent(new PointerEvent('pointerdown', { clientX: 40, clientY: 400 }))
+	);
+	const ripples = await page.evaluate(
+		() => (window as unknown as { __pool?: { stats: { ripples: number } } }).__pool?.stats.ripples
+	);
+	// The development hook (not in a production build) shows the ripple went in.
+	if (ripples !== undefined) expect(ripples).toBeGreaterThan(0);
+	await page.locator('.switch-row', { hasText: 'Pool light' }).click();
+	await expect(pool).toHaveCount(0);
 
 	// Choosing a nudge amount saves; Today shows it once you're that far behind.
 	await page.locator('.segmented label', { hasText: /^\s*\$50\s*$/ }).click();

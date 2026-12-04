@@ -7,7 +7,8 @@
 	 * engine is snow-globe.ts.
 	 */
 	import type { DisplayPrefs } from '#lib/display.js';
-	import { askForMotion, motionAnswer, motionNeedsAsking, SnowGlobe } from './snow-globe.js';
+	import { askAgainIfAllowedBefore } from './phone-motion.js';
+	import { SnowGlobe } from './snow-globe.js';
 	import { isSnowSeason, isPreviewing, markSensed, setGlobe } from './snow.svelte.js';
 
 	interface Props {
@@ -53,18 +54,11 @@
 		const mode = new MutationObserver(() => globe.setLight(root.dataset.mode === 'light'));
 		mode.observe(root, { attributeFilter: ['data-mode'] });
 
-		// iOS may want asking again on a new launch: someone who's said yes before gets asked on
-		// their first tap (no prompt when it's still allowed). Nobody else is ever prompted here.
-		let ask: (() => void) | undefined;
-		const check = setTimeout(() => {
-			if (globe.hasMotion || !motionNeedsAsking() || motionAnswer() !== 'granted') return;
-			ask = () => void askForMotion();
-			window.addEventListener('pointerdown', ask, { once: true });
-		}, 1500);
+		// Someone who's allowed motion before is asked again on their first tap (phone-motion.ts).
+		const stopAsking = askAgainIfAllowedBefore(() => globe.hasMotion);
 
 		return () => {
-			clearTimeout(check);
-			if (ask) window.removeEventListener('pointerdown', ask);
+			stopAsking();
 			mode.disconnect();
 			setGlobe(null);
 			fading = true;

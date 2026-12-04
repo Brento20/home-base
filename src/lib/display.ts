@@ -26,6 +26,8 @@ export interface DisplayPrefs {
 	settleNudge: NudgeAmount;
 	/** The snow globe behind the page, late November to Christmas: tilt to move the snow, shake to swirl it. */
 	snowGlobe: boolean;
+	/** The pool light behind the page, Boxing Day to the end of February: tap for ripples, tilt to move the light. */
+	poolLight: boolean;
 }
 
 export const DEFAULT_DISPLAY: DisplayPrefs = {
@@ -35,7 +37,8 @@ export const DEFAULT_DISPLAY: DisplayPrefs = {
 	todayCardLimit: 'all',
 	todayCardLayout: 'cards',
 	settleNudge: 0,
-	snowGlobe: false
+	snowGlobe: false,
+	poolLight: false
 };
 
 /** Reads stored preferences, keeping only what's recognised; the rest is the default. */
@@ -56,7 +59,8 @@ export function parseDisplay(value: unknown): DisplayPrefs {
 		settleNudge: (NUDGE_AMOUNTS as readonly unknown[]).includes(raw.settleNudge)
 			? (raw.settleNudge as NudgeAmount)
 			: 0,
-		snowGlobe: flag('snowGlobe')
+		snowGlobe: flag('snowGlobe'),
+		poolLight: flag('poolLight')
 	};
 }
 

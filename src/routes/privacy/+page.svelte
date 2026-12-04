@@ -99,7 +99,8 @@
 			<li>Your friend code, made the first time you look at it.</li>
 			<li>
 				Your preferences: light or dark and the palettes for each part of the day, Calmer screens
-				and Today settings, the settle-up nudge amount, the snow globe, and calendar choices.
+				and Today settings, the settle-up nudge amount, the snow globe and pool light, and calendar
+				choices.
 			</li>
 		</ul>
 
@@ -200,8 +201,8 @@
 				taken. PDF receipts are sent as they are.
 			</li>
 			<li>
-				Motion, only for the seasonal snow globe, if you turn it on. It’s used on your phone and
-				never sent.
+				Motion, only for the seasonal snow globe and pool light, if you turn one on. It’s used on
+				your phone and never sent.
 			</li>
 			<li>
 				No ads, analytics, trackers or outside scripts. Fonts are served by home base itself, not by

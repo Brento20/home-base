@@ -16,6 +16,7 @@
 		previewSnow,
 		shakeSnow
 	} from '#lib/ui/snow.svelte.js';
+	import { endPoolPreview, isPoolSeason, previewPool } from '#lib/ui/pool.svelte.js';
 	import { displayPrefs, setDisplay } from '#lib/display.svelte.js';
 
 	interface Props {
@@ -60,6 +61,24 @@
 	);
 	const snowing = $derived(
 		prefs.snowGlobe && !prefs.reduceGlow && !reducedMotion && (isSnowSeason() || isPreviewing())
+	);
+
+	// The pool light: a taste of it straight away outside its season, like the snow. It never asks
+	// for motion itself (tilting uses what the snow globe was allowed).
+	function togglePool(on: boolean) {
+		change('poolLight', on);
+		if (!on) return endPoolPreview();
+		if (!isPoolSeason()) previewPool();
+	}
+
+	const poolNote = $derived(
+		prefs.reduceGlow
+			? 'Off while Reduce glow effects is on.'
+			: reducedMotion
+				? 'Still while your phone’s Reduce Motion is on.'
+				: isPoolSeason()
+					? 'Tap anywhere for a ripple. Tilt your phone to move the light.'
+					: 'Shimmers from Boxing Day to the end of February. Tap anywhere for a ripple.'
 	);
 
 	const NUDGES: { value: NudgeAmount; label: string }[] = [
@@ -194,6 +213,19 @@
 				</button>
 			</li>
 		{/if}
+		<li>
+			<label class="grouped-row switch-row">
+				<span class="grouped-label">Pool light<span class="grouped-sub">{poolNote}</span></span>
+				<input
+					class="hidden-input"
+					type="checkbox"
+					role="switch"
+					checked={prefs.poolLight}
+					onchange={(event) => togglePool(event.currentTarget.checked)}
+				/>
+				<span class="switch" aria-hidden="true"></span>
+			</label>
+		</li>
 	</ul>
 
 	<h2 class="section-label caption-label today-label" id="money-heading">Money</h2>

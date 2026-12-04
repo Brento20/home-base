@@ -16,6 +16,7 @@
 	import { navigating } from '$app/state';
 	import { setHomeSettings } from '#lib/home.js';
 	import { applyDisplay, displayPrefs } from '#lib/display.svelte.js';
+	import PoolLight from '#lib/ui/PoolLight.svelte';
 	import SnowGlobe from '#lib/ui/SnowGlobe.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -126,6 +127,8 @@
 
 <!-- The Christmas snow, for anyone who's switched it on (Preferences). -->
 <SnowGlobe prefs={displayPrefs(data.display)} />
+<!-- Its summer counterpart, the pool light. -->
+<PoolLight prefs={displayPrefs(data.display)} />
 
 <TabBar homeDot={data.unread} />
 <!-- A save that failed after you'd left its page (save.svelte.ts). -->

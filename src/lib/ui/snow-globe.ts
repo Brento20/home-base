@@ -5,11 +5,8 @@
  * motion sensor (a laptop, or motion access turned down) it just snows, and the pointer can
  * stir it.
  *
- * How it reads the phone: gravity comes from `devicemotion`'s accelerationIncludingGravity,
- * because the tilt angles from `deviceorientation` lock up when the phone is held upright,
- * which is exactly how people hold it. Platforms disagree on that reading's sign, so the
- * orientation's front-back tilt (whose sign every platform agrees on) settles which way is
- * down. A shake is a sharp spike in `acceleration` (gravity removed).
+ * How it reads the phone (which way is down, and shakes) is in phone-motion.ts, shared with the
+ * pool light.
  *
  * Smooth, and still kind to the battery: up to 60 frames a second, evenly paced (every other
  * frame on a 120Hz screen), at no more than twice standard resolution, and nothing at all while
@@ -23,6 +20,7 @@
  * app's snowflake icon, drifts past slowly turning, now and then tumbling over like it's in 3D.
  */
 import { GLYPHS } from '#lib/icons/glyphs.js';
+import { PhoneMotion } from './phone-motion.js';
 
 interface Flake {
 	x: number;
@@ -112,8 +110,6 @@ const FALL = 130;
 /** How quickly the liquid slows a flake (per second); lower while swirling. */
 const DRAG = 1.7;
 const SWIRL_DRAG = 0.85;
-/** A spike past this (m/s², gravity removed) is a shake. */
-const SHAKE_AT = 9;
 const MAX_DT = 1 / 20;
 
 /** What the ledge's snow sits on, and the strip drawn over it (CSS pixels above its top edge). */
@@ -181,10 +177,11 @@ export class SnowGlobe {
 	private ratio = 1;
 	/** Where "down" is on the screen, smoothed; length is how upright the phone is (0 flat, 1 upright). */
 	private gravity = { x: 0, y: 1 };
-	private target = { x: 0, y: 1 };
-	/** +1 if this platform reports gravity as the spec says, -1 if inverted; 0 until known. */
-	private sign = 0;
-	private lastBeta: number | null = null;
+	/** The phone's tilt and shakes (phone-motion.ts). */
+	private motion = new PhoneMotion({
+		sensed: () => this.options.onSensed?.(),
+		shake: (strength) => this.shake(strength)
+	});
 	private swirl = 0;
 	/** Scrolling not yet passed on to the snow. */
 	private scrollKick = 0;
@@ -196,8 +193,6 @@ export class SnowGlobe {
 	/** Fades the whole layer in on start and out on stop. */
 	private opacity = 0;
 	private stopping: (() => void) | null = null;
-	private sensed = false;
-	private lastShake = 0;
 	private scrollY = 0;
 	private shelters: { left: number; top: number; right: number; bottom: number }[] = [];
 	private sheltersStale = true;
@@ -256,7 +251,7 @@ export class SnowGlobe {
 
 	/** Whether a motion sensor has been heard from (so tilting works). */
 	get hasMotion() {
-		return this.sensed;
+		return this.motion.sensed;
 	}
 
 	start() {
@@ -273,10 +268,7 @@ export class SnowGlobe {
 			this.cleanups.push(() => window.removeEventListener(type, listener, options));
 		};
 		on('resize', () => this.resize());
-		on('devicemotion', (event) => this.onMotion(event));
-		on('deviceorientation', (event) => {
-			if (event.beta !== null) this.lastBeta = event.beta;
-		});
+		this.cleanups.push(this.motion.listen());
 		on('scroll', () => this.onScroll());
 		// Cards move with scrolling and come and go with pages: look again now and then.
 		const shelterTimer = setInterval(() => (this.sheltersStale = true), 700);
@@ -436,48 +428,6 @@ export class SnowGlobe {
 			: { x: this.gravity.x / length, y: this.gravity.y / length };
 	}
 
-	private onMotion(event: DeviceMotionEvent) {
-		const reading = event.accelerationIncludingGravity;
-		if (!reading || reading.x === null || reading.y === null) return;
-		// Which way up: the front-back tilt's sine says whether the top of the phone points up.
-		if (this.sign === 0 && this.lastBeta !== null) {
-			const upright = Math.sin((this.lastBeta * Math.PI) / 180);
-			if (Math.abs(upright) > 0.5 && Math.abs(reading.y) > 4)
-				this.sign = Math.sign(reading.y) === Math.sign(upright) ? 1 : -1;
-		}
-		if (!this.sensed) {
-			this.sensed = true;
-			this.options.onSensed?.();
-		}
-		const sign = this.sign || 1;
-		// Spec: the reading is the opposite of gravity, in device axes (x right, y up the screen).
-		let x = (-reading.x * sign) / 9.81;
-		let y = (reading.y * sign) / 9.81;
-		const angle = ((screen.orientation?.angle ?? 0) * Math.PI) / 180;
-		if (angle)
-			[x, y] = [
-				x * Math.cos(angle) + y * Math.sin(angle),
-				-x * Math.sin(angle) + y * Math.cos(angle)
-			];
-		const length = Math.hypot(x, y);
-		if (length > 1) [x, y] = [x / length, y / length];
-		// Readings come in faster than they matter: smooth them, and ignore the tremble of a
-		// hand holding the phone still.
-		const nx = this.target.x + (x - this.target.x) * 0.25;
-		const ny = this.target.y + (y - this.target.y) * 0.25;
-		if (Math.hypot(nx - this.target.x, ny - this.target.y) > 0.004) this.target = { x: nx, y: ny };
-
-		const jolt = event.acceleration;
-		if (jolt && jolt.x !== null && jolt.y !== null) {
-			const size = Math.hypot(jolt.x, jolt.y, jolt.z ?? 0);
-			const now = performance.now();
-			if (size > SHAKE_AT && now - this.lastShake > 180) {
-				this.lastShake = now;
-				this.shake(Math.min(1, (size - SHAKE_AT) / 14 + 0.25));
-			}
-		}
-	}
-
 	/** Scrolling the page drifts the snow a little the other way, like moving through it. */
 	private onScroll() {
 		this.sheltersStale = true;
@@ -493,7 +443,7 @@ export class SnowGlobe {
 	 * bar: reaching for a tab used to sweep it all off, which flicked on every tab change.
 	 */
 	private onPointer(event: PointerEvent) {
-		if (event.pointerType === 'touch' && this.sensed) return;
+		if (event.pointerType === 'touch' && this.motion.sensed) return;
 		const dx = event.movementX || 0;
 		const dy = event.movementY || 0;
 		if (!dx && !dy) return;
@@ -560,8 +510,9 @@ export class SnowGlobe {
 			: Math.min(1, this.opacity + dt / 1.4);
 		// The accelerometer is noisy: follow it slowly enough that the noise never reaches the snow.
 		const ease = 1 - Math.exp(-dt * 3);
-		this.gravity.x += (this.target.x - this.gravity.x) * ease;
-		this.gravity.y += (this.target.y - this.gravity.y) * ease;
+		const { target } = this.motion;
+		this.gravity.x += (target.x - this.gravity.x) * ease;
+		this.gravity.y += (target.y - this.gravity.y) * ease;
 		this.swirl *= Math.exp(-dt / 1.6);
 		const kick = this.scrollKick * (1 - Math.exp(-dt * 10));
 		this.scrollKick -= kick;
@@ -1191,47 +1142,5 @@ export class SnowGlobe {
 	}
 }
 
-/**
- * Asks iOS for motion access, which it only grants from a tap. Elsewhere there's nothing to
- * ask. Remembers the answer on this phone, so the snow knows whether tilting can work.
- */
-export async function askForMotion(): Promise<'granted' | 'denied' | 'unneeded'> {
-	type Askable = { requestPermission?: () => Promise<'granted' | 'denied'> };
-	const motion = (globalThis as { DeviceMotionEvent?: Askable }).DeviceMotionEvent;
-	const orientation = (globalThis as { DeviceOrientationEvent?: Askable }).DeviceOrientationEvent;
-	if (typeof motion?.requestPermission !== 'function') return 'unneeded';
-	try {
-		const answer = await motion.requestPermission();
-		if (typeof orientation?.requestPermission === 'function')
-			await orientation.requestPermission().catch(() => 'denied');
-		rememberMotion(answer);
-		return answer === 'granted' ? 'granted' : 'denied';
-	} catch {
-		rememberMotion('denied');
-		return 'denied';
-	}
-}
-
-const MOTION_KEY = 'hb-motion';
-
-function rememberMotion(answer: string) {
-	try {
-		localStorage.setItem(MOTION_KEY, answer);
-	} catch {
-		// Private browsing: asked again next time.
-	}
-}
-
-export function motionAnswer(): 'granted' | 'denied' | null {
-	try {
-		const answer = localStorage.getItem(MOTION_KEY);
-		return answer === 'granted' || answer === 'denied' ? answer : null;
-	} catch {
-		return null;
-	}
-}
-
-/** Whether this phone has to be asked (iOS) before motion works. */
-export const motionNeedsAsking = () =>
-	typeof (globalThis as { DeviceMotionEvent?: { requestPermission?: unknown } }).DeviceMotionEvent
-		?.requestPermission === 'function';
+// Motion access lives with the motion reading (phone-motion.ts); kept here for older imports.
+export { askForMotion, motionAnswer, motionNeedsAsking } from './phone-motion.js';
