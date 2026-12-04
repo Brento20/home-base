@@ -200,7 +200,7 @@ float lum(float d,float hxx,float hyy,float hxy){float a=1.+d*hxx,b=1.+d*hyy,det
 vec3 floorAlb(vec2 fp,float asp,float m){vec2 tp=fp*16.;vec2 g=abs(fract(tp)-.5);float grt=smoothstep(.44,.49,max(g.x,g.y));float tv=hsh(floor(tp));
 float dx=abs(fp.x-asp*.5);float ln=(1.-smoothstep(.016,.02,dx))*(1.-smoothstep(.855,.86,fp.y));
 ln=max(ln,(1.-smoothstep(.076,.08,dx))*(1.-smoothstep(.016,.02,abs(fp.y-.86))));
-vec3 a;if(m<.5){a=vec3(.26,.58,.72)*(.93+.07*tv);a=mix(a,vec3(.66,.85,.89),grt*.92);a=mix(a,vec3(.05,.14,.34),ln);}
+vec3 a;if(m<.5){a=vec3(.12,.62,.93)*(.95+.05*tv);a=mix(a,vec3(.3,.8,.98),grt*.7);a=mix(a,vec3(.10,.44,.70),ln*.5);}
 else{a=vec3(.20,.50,.62)*(.92+.08*tv);a=mix(a,vec3(.43,.66,.72),grt*.92);a=mix(a,vec3(.03,.08,.18),ln);}return a;}
 void main(){vec2 uv=gl_FragCoord.xy/res;float asp=res.x/res.y;vec2 p=vec2(uv.x*asp,uv.y);vec2 q=p+drift;
 vec2 gr=vec2(0.);float hxx=0.,hyy=0.,hxy=0.;
@@ -215,13 +215,13 @@ vec3 L3=vec3(lum(D*sR,hxx,hyy,hxy),lum(D,hxx,hyy,hxy),lum(D*sB,hxx,hyy,hxy));
 vec3 N=normalize(vec3(-gr*5.,1.));vec3 Ld=normalize(vec3(.15+tilt*.35,.2+gold*.5,1.-gold*.35));float sp=pow(max(dot(N,Ld),0.),400.);
 vec3 col=vec3(0.);
 if(mode<.999){vec3 alb=vec3(floorAlb(fR,asp,0.).r,floorAlb(p+base,asp,0.).g,floorAlb(fB,asp,0.).b);
-vec3 c=alb*(.20*(1.-.25*gold)+.80*L3*mix(vec3(1.),vec3(1.7,1.,.66),gold))*vec3(1.,.97,.9)*mix(vec3(.66,.88,1.),vec3(.96,.84,.78),gold*.55)*mix(.78,1.,uv.y);c=1.-exp(-c*1.45);c+=sp*.6*mix(vec3(1.),vec3(1.,.85,.7),gold)+vec3(0.,.01,.02);col+=c*(1.-mode);}
+vec3 c=alb*(.6+.4*min(L3,vec3(2.2)))*mix(vec3(1.),vec3(1.16,.9,.78),gold)*mix(.9,1.,uv.y);c=1.-exp(-c*2.6);vec3 h=smoothstep(vec3(2.2),vec3(4.6),L3);c=mix(c,mix(vec3(1.),vec3(1.,.93,.85),gold),h*.9);c+=sp*.5*mix(vec3(1.),vec3(1.,.85,.7),gold);col+=c*(1.-mode);}
 if(mode>.001){vec3 alb=vec3(floorAlb(fR,asp,1.).r,floorAlb(p+base,asp,1.).g,floorAlb(fB,asp,1.).b);
 float glow=exp(-length((uv-vec2(.5,-.04))*vec2(1.3,1.7))*2.3);
 vec3 c=alb*(glow*1.3*vec3(.7,.95,1.)+.07*L3*vec3(.6,.75,1.))+vec3(0.,.012,.03);c=1.-exp(-c*1.7);c+=sp*vec3(.5,.7,.9)*.3;col+=c*mode;}
 float lu=dot(col,vec3(.3,.59,.11));
-if(ink<.5){float sh=smoothstep(.12,.85,lu);col*=mix(mix(1.,.6,sh),mix(.56,.38,sh),1.-mode);}
-else{col=mix(col,vec3(.84,.92,.95),.5*(1.-smoothstep(.2,.9,lu)));col=mix(col,vec3(.9,.95,.97),.18);}
+if(ink<.5){float sh=smoothstep(.12,.85,lu);col*=mix(vec3(mix(1.,.6,sh)),mix(vec3(.62),mix(vec3(.4,.62,.74),vec3(.62,.6,.58),gold),sh),1.-mode);}
+else{col=mix(col,vec3(.8,.94,.99),.3*(1.-smoothstep(.3,.9,lu)));col=mix(col,vec3(.9,.97,1.),.12);}
 col*=1.-.2*smoothstep(.35,.85,length((uv-.5)*vec2(1.,.7)));
 gl_FragColor=vec4(col,1.);}`;
 
