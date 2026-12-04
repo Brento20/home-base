@@ -12,7 +12,9 @@
  * up to six ripples; the shader turns their slopes and curvature into the bright, wobbling lines
  * of light (caustics) on the tiled floor. Day and night are drawn exactly as designed; between
  * them it draws both and blends (`mode`), and golden hour warms the day and lowers the sun
- * (`gold`), so pure day and pure night look just as they did.
+ * (`gold`). Last, it's softened for the page's text so words on it still read (`ink`): with light
+ * text (dark mode) its bright lines are dimmed, with dark text (light mode) its shadows are lifted
+ * and the whole washed paler.
  *
  * Kind to the battery: drawn at a quarter of the screen's pixels or less (half the resolution,
  * no more than twice standard, then stretched), up to 60 frames a second evenly paced (every
@@ -148,13 +150,15 @@ export interface PoolLightOptions extends PoolSettings {
 	light: () => Light;
 	/** One still frame and nothing more (Reduce Motion). */
 	still: boolean;
+	/** The page's text is dark (light mode): the water is lifted and washed so it reads. */
+	darkText: boolean;
 }
 
 const VERTEX = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 
 /* The water and the light: day and night exactly as designed, blended between (mode), warmed for golden hour (gold). */
 const FRAGMENT = `precision highp float;
-uniform vec2 res;uniform float mode;uniform float gold;uniform vec2 drift;uniform float tilt;uniform float D;uniform float ca;uniform vec4 wv[10];uniform vec4 rip[6];
+uniform vec2 res;uniform float mode;uniform float gold;uniform float ink;uniform vec2 drift;uniform float tilt;uniform float D;uniform float ca;uniform vec4 wv[10];uniform vec4 rip[6];
 float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float rg(float r,float age,float s){float fr=r-age*.32;return s*.001*sin(fr*40.)*exp(-fr*fr*30.)*exp(-age)/(1.+r*4.);}
 float lum(float d,float hxx,float hyy,float hxy){float a=1.+d*hxx,b=1.+d*hyy,det=a*b-d*d*hxy*hxy;return 1./sqrt(det*det+.02);}
@@ -176,14 +180,17 @@ vec3 L3=vec3(lum(D*sR,hxx,hyy,hxy),lum(D,hxx,hyy,hxy),lum(D*sB,hxx,hyy,hxy));
 vec3 N=normalize(vec3(-gr*5.,1.));vec3 Ld=normalize(vec3(.15+tilt*.35,.2+gold*.5,1.-gold*.35));float sp=pow(max(dot(N,Ld),0.),400.);
 vec3 col=vec3(0.);
 if(mode<.999){vec3 alb=vec3(floorAlb(fR,asp,0.).r,floorAlb(p+base,asp,0.).g,floorAlb(fB,asp,0.).b);
-vec3 c=alb*(.20*(1.-.25*gold)+.80*L3*mix(vec3(1.),vec3(2.,1.12,.42),gold))*vec3(1.,.97,.9)*mix(vec3(.66,.88,1.),vec3(1.,.84,.68),gold*.75)*mix(.78,1.,uv.y);c=1.-exp(-c*1.45);c+=sp*.6*mix(vec3(1.),vec3(1.,.8,.5),gold)+vec3(0.,.01,.02);col+=c*(1.-mode);}
+vec3 c=alb*(.20*(1.-.25*gold)+.80*L3*mix(vec3(1.),vec3(1.7,1.,.66),gold))*vec3(1.,.97,.9)*mix(vec3(.66,.88,1.),vec3(.96,.84,.78),gold*.55)*mix(.78,1.,uv.y);c=1.-exp(-c*1.45);c+=sp*.6*mix(vec3(1.),vec3(1.,.85,.7),gold)+vec3(0.,.01,.02);col+=c*(1.-mode);}
 if(mode>.001){vec3 alb=vec3(floorAlb(fR,asp,1.).r,floorAlb(p+base,asp,1.).g,floorAlb(fB,asp,1.).b);
 float glow=exp(-length((uv-vec2(.5,-.04))*vec2(1.3,1.7))*2.3);
 vec3 c=alb*(glow*1.3*vec3(.7,.95,1.)+.07*L3*vec3(.6,.75,1.))+vec3(0.,.012,.03);c=1.-exp(-c*1.7);c+=sp*vec3(.5,.7,.9)*.3;col+=c*mode;}
+float lu=dot(col,vec3(.3,.59,.11));
+if(ink<.5){col*=mix(1.,.5,smoothstep(.12,.85,lu));}
+else{col=mix(col,vec3(.84,.92,.95),.5*(1.-smoothstep(.2,.9,lu)));col=mix(col,vec3(.9,.95,.97),.18);}
 col*=1.-.2*smoothstep(.35,.85,length((uv-.5)*vec2(1.,.7)));
 gl_FragColor=vec4(col,1.);}`;
 
-const UNIFORMS = ['res', 'mode', 'gold', 'drift', 'tilt', 'D', 'ca', 'wv', 'rip'] as const;
+const UNIFORMS = ['res', 'mode', 'gold', 'ink', 'drift', 'tilt', 'D', 'ca', 'wv', 'rip'] as const;
 type Uniform = (typeof UNIFORMS)[number];
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -366,6 +373,12 @@ export class PoolLight {
 		if (this.settled) this.draw();
 	}
 
+	/** The page's text changed colour (light or dark mode): the water is softened to suit. */
+	setDarkText(darkText: boolean) {
+		this.options.darkText = darkText;
+		if (this.settled) this.draw();
+	}
+
 	/** A new way of choosing the light (day, night, time of day): eases over to it. */
 	setLight(light: () => Light) {
 		this.options.light = light;
@@ -524,6 +537,7 @@ export class PoolLight {
 		const snap = (x: number) => (x < 0.001 ? 0 : x > 0.999 ? 1 : x);
 		gl.uniform1f(u.mode, snap(this.lit.night));
 		gl.uniform1f(u.gold, snap(this.lit.gold));
+		gl.uniform1f(u.ink, this.options.darkText ? 1 : 0);
 		gl.uniform2f(u.drift, this.drift.x, this.drift.y);
 		gl.uniform1f(u.tilt, this.tilt);
 		gl.uniform4fv(u.wv, packWaves(this.waves, this.kick, this.waveData));

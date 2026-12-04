@@ -58,13 +58,19 @@
 			aberration: prefs.poolAberration,
 			light: lightFor(prefs.poolTime)
 		}));
-		const light = new PoolLight(canvas, { ...settings, still });
+		const root = document.documentElement;
+		const darkText = () => root.dataset.mode === 'light';
+		const light = new PoolLight(canvas, { ...settings, still, darkText: darkText() });
 		if (!light.start()) {
 			unavailable = true;
 			return;
 		}
 		unavailable = false;
 		engine = light;
+
+		// Softened to suit the page's text, following a change of light or dark mode straight away.
+		const mode = new MutationObserver(() => light.setDarkText(darkText()));
+		mode.observe(root, { attributeFilter: ['data-mode'] });
 
 		// The snow's motion permission, nothing new: someone who's allowed it before is asked again
 		// on their first tap (no prompt while it's still allowed).
@@ -83,6 +89,7 @@
 			clearInterval(tick);
 			readout = '';
 			stopAsking();
+			mode.disconnect();
 			engine = null;
 			fading = true;
 			void light.stop().then(() => (fading = false));
