@@ -426,6 +426,8 @@ test('Live refresh: Today reloads its own data each minute, other screens nothin
 
 	await page.locator('nav').getByRole('link', { name: 'Plans' }).click();
 	await expect(page).toHaveURL(/\/plans/);
+	// Plans' links are fetched ahead once it's settled, as on Today; let that finish first.
+	await page.clock.runFor(5_000);
 	await page.waitForLoadState('networkidle');
 	loads.length = 0;
 	await page.clock.runFor(125_000);
@@ -881,6 +883,9 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	await page.locator('.switch-row', { hasText: 'Pool light' }).click();
 	await expect(pool).toHaveCount(1);
 	await expect(pool).toHaveCSS('opacity', '1');
+	// The page dresses for the water: frostier cards, and no bottom edge fade.
+	await expect(page.locator('html')).toHaveAttribute('data-pool', '');
+	await expect(page.locator('.edge-fade.bottom')).toBeHidden();
 	await page.evaluate(() =>
 		document.dispatchEvent(new PointerEvent('pointerdown', { clientX: 40, clientY: 400 }))
 	);
@@ -903,6 +908,7 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	await page.locator('.switch-row', { hasText: 'Pool light' }).click();
 	await expect(pool).toHaveCount(0);
 	await expect(page.getByLabel(/^Speed/)).toHaveCount(0);
+	await expect(page.locator('html')).not.toHaveAttribute('data-pool');
 
 	// Choosing a nudge amount saves; Today shows it once you're that far behind.
 	await page.locator('.segmented label', { hasText: /^\s*\$50\s*$/ }).click();

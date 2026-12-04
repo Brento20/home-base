@@ -67,6 +67,9 @@
 		}
 		unavailable = false;
 		engine = light;
+		// The page dresses for the water while it's showing (tokens.css): frostier, more solid
+		// cards and no edge fades, which paint the usual backdrop and showed as bands over it.
+		root.dataset.pool = '';
 
 		// Softened to suit the page's text, following a change of light or dark mode straight away.
 		const mode = new MutationObserver(() => light.setDarkText(darkText()));
@@ -90,6 +93,7 @@
 			readout = '';
 			stopAsking();
 			mode.disconnect();
+			delete root.dataset.pool;
 			engine = null;
 			fading = true;
 			void light.stop().then(() => (fading = false));

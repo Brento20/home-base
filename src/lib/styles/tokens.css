@@ -470,3 +470,43 @@ html:root[data-glow='low'] {
 		--hairline: 0.334px;
 	}
 }
+
+/*
+ * While the pool light is showing (PoolLight.svelte sets data-pool): the water moves and is bright,
+ * so the cards are frostier and more solid (a deeper fill with the grain over it reads as frosted
+ * glass; live blur over a moving background would redraw every card every frame), the lists and
+ * the tab bar match. The edge fades paint the usual backdrop, which showed as bands: the bottom one
+ * goes, and the top one (behind the clock) takes the water's colour instead.
+ */
+:root[data-pool] {
+	--glass-body: rgb(14 11 10 / 0.8);
+	--surface-bar: rgb(14 11 10 / 0.84);
+	--pool-frost: var(--grain), linear-gradient(var(--glass-body), var(--glass-body));
+}
+
+:root[data-pool][data-mode='light'] {
+	--glass-body: rgb(255 253 250 / 0.86);
+	--surface-bar: rgb(255 253 250 / 0.9);
+}
+
+:root[data-pool] .glass-slot:not(.glow),
+:root[data-pool] .grouped {
+	background: var(--pool-frost);
+	background-size:
+		var(--grain-size) var(--grain-size),
+		100% 100%;
+}
+
+/* Behind the clock: the water's own deep blue (pale in light mode), not the usual backdrop. */
+:root[data-pool] .edge-fade.top {
+	background: rgb(5 12 18 / 0.88);
+}
+
+:root[data-pool][data-mode='light'] .edge-fade.top {
+	background: rgb(236 244 247 / 0.9);
+}
+
+/* The tab bar is solid enough over the water on its own. */
+:root[data-pool] .edge-fade.bottom {
+	display: none;
+}

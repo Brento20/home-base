@@ -13,8 +13,9 @@
  * of light (caustics) on the tiled floor. Day and night are drawn exactly as designed; between
  * them it draws both and blends (`mode`), and golden hour warms the day and lowers the sun
  * (`gold`). Last, it's softened for the page's text so words on it still read (`ink`): with light
- * text (dark mode) its bright lines are dimmed, with dark text (light mode) its shadows are lifted
- * and the whole washed paler.
+ * text (dark mode) the day pool is dimmed to a little over half its light and its bright lines
+ * further still (at night only the bright lines), with dark text (light mode) its shadows are
+ * lifted and the whole washed paler.
  *
  * Kind to the battery: drawn at a quarter of the screen's pixels or less (half the resolution,
  * no more than twice standard, then stretched), up to 60 frames a second evenly paced (every
@@ -185,7 +186,7 @@ if(mode>.001){vec3 alb=vec3(floorAlb(fR,asp,1.).r,floorAlb(p+base,asp,1.).g,floo
 float glow=exp(-length((uv-vec2(.5,-.04))*vec2(1.3,1.7))*2.3);
 vec3 c=alb*(glow*1.3*vec3(.7,.95,1.)+.07*L3*vec3(.6,.75,1.))+vec3(0.,.012,.03);c=1.-exp(-c*1.7);c+=sp*vec3(.5,.7,.9)*.3;col+=c*mode;}
 float lu=dot(col,vec3(.3,.59,.11));
-if(ink<.5){col*=mix(1.,.5,smoothstep(.12,.85,lu));}
+if(ink<.5){float sh=smoothstep(.12,.85,lu);col*=mix(mix(1.,.6,sh),mix(.56,.38,sh),1.-mode);}
 else{col=mix(col,vec3(.84,.92,.95),.5*(1.-smoothstep(.2,.9,lu)));col=mix(col,vec3(.9,.95,.97),.18);}
 col*=1.-.2*smoothstep(.35,.85,length((uv-.5)*vec2(1.,.7)));
 gl_FragColor=vec4(col,1.);}`;
