@@ -7,6 +7,9 @@ import {
 	paceAfter,
 	packWaves,
 	packRipples,
+	paceUp,
+	framesPerDraw,
+	rippleStrength,
 	smallerScale,
 	toPool
 } from './pool-light.js';
@@ -64,14 +67,25 @@ describe('the pool light’s waves', () => {
 });
 
 describe('the pool light’s ripples', () => {
+	it('swell in rather than appear at full strength, and a drag’s fade faster', () => {
+		const tap = { x: 0, y: 0, born: 0, strength: 1, fade: 0 };
+		const trail = { ...tap, strength: 0.45, fade: 1.5 };
+		expect(rippleStrength(tap, 0)).toBe(0);
+		expect(rippleStrength(tap, 0.06)).toBeCloseTo(0.5, 6);
+		expect(rippleStrength(tap, 0.12)).toBe(1);
+		expect(rippleStrength(tap, 2)).toBe(1);
+		expect(rippleStrength(trail, 1)).toBeCloseTo(0.45 * Math.exp(-1.5), 6);
+	});
+
 	it('pack in place for the shader, zeroed once faded or empty, with nothing new made', () => {
 		const into = new Float32Array(24).fill(9);
 		const ripples = [
-			{ x: 0.2, y: 0.3, born: 1, strength: 0.6 },
+			{ x: 0.2, y: 0.3, born: 1, strength: 0.6, fade: 0 },
 			null,
-			{ x: 0.5, y: 0.5, born: 0, strength: 1 }
+			{ x: 0.5, y: 0.5, born: 0, strength: 1, fade: 0 }
 		];
 		const out = packRipples(ripples, 3, 4, into);
+		// (Full strength by then: they swell in over the first eighth of a second.)
 		expect(out).toBe(into);
 		expect(Array.from(out.slice(0, 4))).toEqual([0.2, 0.3, 2, 0.6].map(Math.fround));
 		expect(Array.from(out.slice(4, 8))).toEqual([0, 0, 0, 0]);
@@ -92,6 +106,23 @@ describe('the pool light’s safety net', () => {
 		expect(smallerScale(0.5)).toBe(0.35);
 		expect(smallerScale(0.35)).toBe(0.25);
 		expect(smallerScale(0.25)).toBeNull();
+	});
+
+	it('climbs back the way it came down: the size first, then 60 a second', () => {
+		expect(paceUp({ scale: 0.25, fps: 30 })).toEqual({ scale: 0.35, fps: 30 });
+		expect(paceUp({ scale: 0.35, fps: 60 })).toEqual({ scale: 0.5, fps: 60 });
+		expect(paceUp({ scale: 0.5, fps: 30 })).toEqual({ scale: 0.5, fps: 60 });
+		expect(paceUp({ scale: 0.5, fps: 60 })).toBeNull();
+	});
+
+	it('draws every so many display frames, evenly, whatever the screen', () => {
+		expect(framesPerDraw(60, 16.7)).toBe(1);
+		expect(framesPerDraw(30, 16.7)).toBe(2);
+		expect(framesPerDraw(30, 15.2)).toBe(2);
+		expect(framesPerDraw(60, 8.33)).toBe(2);
+		expect(framesPerDraw(30, 8.33)).toBe(4);
+		// A phone already holding animation at 30 draws every frame it gets.
+		expect(framesPerDraw(60, 33.3)).toBe(1);
 	});
 
 	it('drops to an even 30 when the phone holds animation there, not to a still frame', () => {

@@ -52,9 +52,22 @@ const MAX_DT = 1 / 20;
 /** Ripples fade out by this age (seconds); the shader stops drawing them there too. */
 const RIPPLE_LIFE = 4;
 const RIPPLE_SLOTS = 6;
-const TRAIL_EVERY = 50;
+/** A drag leaves a ripple at most this often (ms), and only once the finger has moved this far (CSS px). */
+const TRAIL_EVERY = 80;
+const TRAIL_SPACING = 16;
 const TAP = 1;
-const TRAIL = 0.55;
+const TRAIL = 0.45;
+/** A drag's ripples fade faster than a tap's, so a long drag never cuts a loud one short. */
+const TRAIL_FADE = 1.5;
+/** Ripples swell in over this long (seconds) rather than appearing at full strength. */
+const RIPPLE_ATTACK = 0.12;
+/**
+ * After drawing less (30 a second, or smaller), it tries a step back up this long after (ms),
+ * doubling after each try that doesn't hold, to a limit. A brief stall (a busy page, starting a
+ * screen recording) used to lower it for the rest of the visit.
+ */
+const CLIMB_AFTER = 10_000;
+const CLIMB_AFTER_MAX = 160_000;
 const DROP = 0.6;
 const SHAKE = 0.9;
 const DROP_GAP = [6, 11] as const;
@@ -108,7 +121,7 @@ export function packWaves(waves: Wave[], kick: number, into = new Float32Array(4
 
 /** Packs the ripples for the shader's `rip[6]` in place: (x, y, age, strength), 0 once faded. */
 export function packRipples(
-	ripples: readonly ({ x: number; y: number; born: number; strength: number } | null)[],
+	ripples: readonly (Ripple | null)[],
 	time: number,
 	life: number,
 	into: Float32Array
@@ -120,7 +133,7 @@ export function packRipples(
 			into[at] = ripple.x;
 			into[at + 1] = ripple.y;
 			into[at + 2] = age;
-			into[at + 3] = ripple.strength;
+			into[at + 3] = rippleStrength(ripple, age);
 		} else {
 			into[at] = into[at + 1] = into[at + 2] = into[at + 3] = 0;
 		}
@@ -137,6 +150,24 @@ export function toPool(clientX: number, clientY: number, width: number, height: 
 export function smallerScale(scale: number): number | null {
 	const at = SCALES.findIndex((step) => step <= scale + 1e-6);
 	return at >= 0 && at < SCALES.length - 1 ? SCALES[at + 1] : null;
+}
+
+/** The step back up from a lowered pace: the next size up first, then 60 a second; null at the top. */
+export function paceUp(pace: Pace): Pace | null {
+	const at = SCALES.findIndex((step) => step <= pace.scale + 1e-6);
+	if (at > 0) return { ...pace, scale: SCALES[at - 1] };
+	return pace.fps === 30 ? { ...pace, fps: 60 } : null;
+}
+
+/** Display frames per drawn frame, for an even pace: 60 on a 60Hz screen is 1, 30 is 2, on 120Hz 2 and 4. */
+export function framesPerDraw(fps: number, refreshMs: number) {
+	return Math.max(1, Math.round(1000 / fps / refreshMs));
+}
+
+/** What the shader is sent as a ripple's strength at this age: swelling in, and a drag's fading faster. */
+export function rippleStrength(ripple: Ripple, age: number) {
+	const t = Math.min(1, Math.max(0, age / RIPPLE_ATTACK));
+	return ripple.strength * t * t * (3 - 2 * t) * Math.exp(-ripple.fade * age);
 }
 
 /** How it's drawing: the share of the screen's pixels, and frames a second it aims for. */
@@ -169,12 +200,14 @@ export function median(values: number[]) {
 	return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-interface Ripple {
+export interface Ripple {
 	x: number;
 	y: number;
 	/** When it started, on the light's own clock (seconds). */
 	born: number;
 	strength: number;
+	/** Extra fading a second, on top of the shader's own (0 for taps and drops). */
+	fade: number;
 }
 
 /** How the light is set: night (0 day to 1 night) and golden-hour warmth (0 to 1). */
@@ -270,7 +303,6 @@ export class PoolLight {
 	private waveData = new Float32Array(40);
 	private rippleData = new Float32Array(RIPPLE_SLOTS * 4);
 	private ripples: (Ripple | null)[] = Array(RIPPLE_SLOTS).fill(null);
-	private nextSlot = 0;
 	private motion = new PhoneMotion({ shake: () => this.shake() });
 	private tilt = 0;
 	private drift = { x: 0, y: 0 };
@@ -290,7 +322,6 @@ export class PoolLight {
 	private retry: ReturnType<typeof setTimeout> | undefined;
 	private frame = 0;
 	private last = 0;
-	private sinceDraw = 0;
 	private lastDrawAt = 0;
 	private gaps: number[] = [];
 	/** Frames drawn in the last second, for the development readout. */
@@ -300,6 +331,15 @@ export class PoolLight {
 	private lost = false;
 	private pressed = false;
 	private lastTrail = 0;
+	private trailX = 0;
+	private trailY = 0;
+	/** Display refresh, in ms between animation frames, eased from what it measures. */
+	private refresh = 1000 / 60;
+	private sinceDrawFrames = 0;
+	/** Climbing back up: when to try, how long to wait after one that doesn't hold, and what to go back to. */
+	private climbAt = 0;
+	private climbWait = CLIMB_AFTER;
+	private climbingFrom: Pace | null = null;
 	private running = false;
 	private cleanups: (() => void)[] = [];
 
@@ -392,12 +432,18 @@ export class PoolLight {
 		on('pointerdown', (event) => {
 			this.pressed = true;
 			this.lastTrail = event.timeStamp;
+			this.trailX = event.clientX;
+			this.trailY = event.clientY;
 			this.rippleAt(event.clientX, event.clientY, TAP);
 		});
 		on('pointermove', (event) => {
 			if (!this.pressed || event.timeStamp - this.lastTrail < TRAIL_EVERY) return;
+			const moved = Math.hypot(event.clientX - this.trailX, event.clientY - this.trailY);
+			if (moved < TRAIL_SPACING) return;
 			this.lastTrail = event.timeStamp;
-			this.rippleAt(event.clientX, event.clientY, TRAIL);
+			this.trailX = event.clientX;
+			this.trailY = event.clientY;
+			this.rippleAt(event.clientX, event.clientY, TRAIL, TRAIL_FADE);
 		});
 		const release = () => (this.pressed = false);
 		on('pointerup', release);
@@ -479,12 +525,25 @@ export class PoolLight {
 		gl.uniform1f(this.uniforms.ca, this.options.aberration);
 	}
 
-	/** A ripple from this point on the screen (CSS pixels from the top left), 0 to 1 strong. */
-	rippleAt(clientX: number, clientY: number, strength: number) {
+	/**
+	 * A ripple from this point on the screen (CSS pixels from the top left), 0 to 1 strong. It takes
+	 * the quietest of the six places, so a new one never cuts off a ripple that's still loud.
+	 */
+	rippleAt(clientX: number, clientY: number, strength: number, fade = 0) {
 		if (this.settled) return;
 		const { x, y } = toPool(clientX, clientY, innerWidth, innerHeight);
-		this.ripples[this.nextSlot] = { x, y, born: this.time, strength };
-		this.nextSlot = (this.nextSlot + 1) % RIPPLE_SLOTS;
+		let slot = 0;
+		let quietest = Infinity;
+		for (let i = 0; i < this.ripples.length; i++) {
+			const ripple = this.ripples[i];
+			const age = ripple ? this.time - ripple.born : RIPPLE_LIFE;
+			const loud = age >= RIPPLE_LIFE ? -1 : rippleStrength(ripple!, age) * Math.exp(-age);
+			if (loud < quietest) {
+				quietest = loud;
+				slot = i;
+			}
+		}
+		this.ripples[slot] = { x, y, born: this.time, strength, fade };
 	}
 
 	/** A shake: the waves swell for a moment and four ripples drop in. */
@@ -544,7 +603,7 @@ export class PoolLight {
 
 	private resetPace() {
 		this.last = 0;
-		this.sinceDraw = 0;
+		this.sinceDrawFrames = 0;
 		this.lastDrawAt = 0;
 		this.gaps.length = 0;
 	}
@@ -556,13 +615,15 @@ export class PoolLight {
 	/** One animation frame: the same function every time, so nothing new is made per frame. */
 	private tick = (now: number) => {
 		if (!this.running || this.lost) return;
-		const dt = this.last ? Math.min(MAX_DT, (now - this.last) / 1000) : 1 / 60;
+		const gap = this.last ? now - this.last : 0;
+		const dt = gap ? Math.min(MAX_DT, gap / 1000) : 1 / 60;
 		this.last = now;
 		this.step(dt);
-		// Up to 60 a second, evenly (on a 120Hz screen every other frame), or an even 30.
-		this.sinceDraw += dt;
-		if (this.sinceDraw >= 1 / (this.fps + 2)) {
-			this.sinceDraw = 0;
+		// Drawn every so many display frames, counted rather than timed: timing it let a slightly
+		// early frame slip a whole frame now and then, an uneven step you could see while dragging.
+		if (gap > 4 && gap < 50) this.refresh += (gap - this.refresh) * 0.05;
+		if (++this.sinceDrawFrames >= framesPerDraw(this.fps, this.refresh)) {
+			this.sinceDrawFrames = 0;
 			this.draw();
 			if (this.checkPace(now)) return;
 		}
@@ -574,8 +635,27 @@ export class PoolLight {
 		if (this.lastDrawAt) this.gaps.push(now - this.lastDrawAt);
 		this.lastDrawAt = now;
 		if (this.gaps.length < CHECK_EVERY) return false;
-		const next = paceAfter({ scale: this.scale, fps: this.fps }, median(this.gaps));
+		const pace: Pace = { scale: this.scale, fps: this.fps };
+		let next = paceAfter(pace, median(this.gaps));
 		this.gaps.length = 0;
+		const held = next !== 'rest' && next.scale === pace.scale && next.fps === pace.fps;
+		if (this.climbingFrom) {
+			// A step back up: kept if it held, otherwise back down, and a longer wait before the next.
+			if (!held) {
+				next = this.climbingFrom;
+				this.climbWait = Math.min(this.climbWait * 2, CLIMB_AFTER_MAX);
+			} else this.climbWait = CLIMB_AFTER;
+			this.climbingFrom = null;
+			this.climbAt = now + this.climbWait;
+		} else if (!held) {
+			this.climbAt = now + this.climbWait;
+		} else if (now >= this.climbAt) {
+			const up = paceUp(pace);
+			if (up) {
+				this.climbingFrom = pace;
+				next = up;
+			}
+		}
 		if (next !== 'rest') {
 			const resized = next.scale !== this.scale;
 			const changed = resized || next.fps !== this.fps;
