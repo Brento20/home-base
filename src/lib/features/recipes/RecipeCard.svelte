@@ -7,6 +7,7 @@
 	 */
 	import IconEtching from '#lib/icons/IconEtching.svelte';
 	import { pickIcon } from '#lib/icons/meaning.js';
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { formatMinutes, type RecipeSummary } from './recipe.js';
 	import Stars from './Stars.svelte';
@@ -34,7 +35,7 @@
 
 <a class="recipe-row" href="/dinner/{recipe.id}">
 	{#if recipe.photoUrl}
-		<img class="thumb" src={recipe.photoUrl} alt="" loading="lazy" decoding="async" />
+		<img class="thumb" src={smallUrl(recipe.photoUrl)} alt="" loading="lazy" decoding="async" />
 	{:else}
 		<span class="thumb empty" aria-hidden="true"
 			><span class="etched"><IconEtching icon={motif} /></span></span

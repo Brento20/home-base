@@ -9,7 +9,7 @@
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
-	import { resizePhoto } from '#lib/ui/photo.js';
+	import { resizePhoto, setPhoto, trySmallCopy } from '#lib/ui/photo.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { AVATAR_COLOURS } from './colours.js';
 	import type { AccountDetails, FieldErrors, ProfileField, ProfileValues } from '#lib/types.js';
@@ -56,6 +56,8 @@
 
 	const start = $derived(values ?? account);
 	let photo = $state<File | null>(null);
+	// Its small copy, for where it shows small (src/lib/photo-sizes.ts).
+	let small: File | null = null;
 	let preview = $state<string | null>(null);
 	let removePhoto = $state(false);
 	let photoProblem = $state<string | null>(null);
@@ -74,6 +76,7 @@
 		photoProblem = null;
 		try {
 			photo = await resizePhoto(file);
+			small = await trySmallCopy(photo);
 			if (preview) URL.revokeObjectURL(preview);
 			preview = URL.createObjectURL(photo);
 			removePhoto = false;
@@ -84,6 +87,7 @@
 
 	function clearPhoto() {
 		photo = null;
+		small = null;
 		if (preview) URL.revokeObjectURL(preview);
 		preview = null;
 		removePhoto = Boolean(account.avatarUrl);
@@ -94,7 +98,7 @@
 		start: ({ formData }) => {
 			// Send the shrunk copy, never the original from the camera roll.
 			formData.delete('photo');
-			if (photo) formData.set('photo', photo);
+			if (photo) setPhoto(formData, 'photo', photo, small);
 		}
 	});
 	// Shared with a Save button the page keeps elsewhere (bind:saving).

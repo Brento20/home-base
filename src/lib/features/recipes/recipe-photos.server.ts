@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { getHouseholdId } from '#lib/features/household/household.server.js';
 import { photoExtension, photoProblem, toBase64 } from '#lib/features/feed/photo-rules.js';
 import { dbError } from '#lib/server/db.js';
+import { downloadPhoto, pairSmall, uploadSmall, withSmall } from '#lib/server/photo-files.js';
 import { sampleRecipePhotos } from '#lib/server/sample-data.js';
 
 /**
@@ -51,8 +52,8 @@ export async function getRecipePhotoUrl(locals: App.Locals, recipeId: string) {
 	return data ? photoUrl(recipeId, data.photo_path) : null;
 }
 
-/** The photo file itself, for the photo route: only for people in the home. */
-export async function readRecipePhoto(locals: App.Locals, recipeId: string) {
+/** The photo file itself, for the photo route: only for people in the home; `small` for its small copy. */
+export async function readRecipePhoto(locals: App.Locals, recipeId: string, small = false) {
 	const { supabase } = locals;
 	if (!supabase || !isRecipeId(recipeId)) return null;
 	const { data } = await supabase
@@ -61,14 +62,14 @@ export async function readRecipePhoto(locals: App.Locals, recipeId: string) {
 		.eq('recipe_id', recipeId)
 		.maybeSingle();
 	if (!data) return null;
-	const { data: file } = await supabase.storage.from(BUCKET).download(data.photo_path);
-	return file ?? null;
+	return downloadPhoto(supabase.storage.from(BUCKET), data.photo_path, small);
 }
 
 /** The photo from a form, if one was chosen: null when none was, a message when it won't do. */
 export function photoFromForm(form: FormData): { photo: File | null; problem: string | null } {
 	const upload = form.get('photo');
 	const photo = upload instanceof File && upload.size > 0 ? upload : null;
+	pairSmall(form, photo);
 	return { photo, problem: photoProblem(photo) };
 }
 
@@ -100,6 +101,7 @@ export async function saveRecipePhoto(locals: App.Locals, recipeId: string, phot
 		console.error('[recipe photos] upload', uploadError);
 		error(500, 'That photo didn’t upload. Try again.');
 	}
+	await uploadSmall(supabase.storage.from(BUCKET), path, photo);
 
 	const { error: saveError } = await supabase
 		.from('recipe_photos')
@@ -108,11 +110,12 @@ export async function saveRecipePhoto(locals: App.Locals, recipeId: string, phot
 			{ onConflict: 'household_id,recipe_id' }
 		);
 	if (saveError) {
-		await supabase.storage.from(BUCKET).remove([path]);
+		await supabase.storage.from(BUCKET).remove(withSmall([path]));
 		dbError(saveError);
 	}
 	// The old file only once the new one is in place, so the recipe is never left without one.
-	if (before?.photo_path) await supabase.storage.from(BUCKET).remove([before.photo_path]);
+	if (before?.photo_path)
+		await supabase.storage.from(BUCKET).remove(withSmall([before.photo_path]));
 }
 
 /** Takes a recipe's photo off, file and all. */
@@ -130,7 +133,7 @@ export async function removeRecipePhoto(locals: App.Locals, recipeId: string) {
 		.eq('recipe_id', recipeId)
 		.maybeSingle();
 	if (!data) return;
-	await supabase.storage.from(BUCKET).remove([data.photo_path]);
+	await supabase.storage.from(BUCKET).remove(withSmall([data.photo_path]));
 	const { error: deleteError } = await supabase
 		.from('recipe_photos')
 		.delete()

@@ -4,6 +4,7 @@ import { photoExtension, photoProblem, toBase64 } from '#lib/features/feed/photo
 import { dbError } from '#lib/server/db.js';
 import { sampleNotePhotos } from '#lib/server/sample-data.js';
 import type { NotePhoto } from '#lib/types.js';
+import { downloadPhoto, pairSmall, uploadSmall, withSmall } from '#lib/server/photo-files.js';
 
 /**
  * Named photos on a home note (public.home_note_photos): each smart light's QR code, the router
@@ -68,8 +69,13 @@ export async function listNotePhotos(locals: App.Locals, noteId: string): Promis
 	}));
 }
 
-/** The file itself, for the photo route: only for people in the home. */
-export async function readNotePhoto(locals: App.Locals, noteId: string, photoId: string) {
+/** The file itself, for the photo route: only for people in the home; `small` for its small copy. */
+export async function readNotePhoto(
+	locals: App.Locals,
+	noteId: string,
+	photoId: string,
+	small = false
+) {
 	const { supabase } = locals;
 	if (!supabase || !UUID.test(noteId) || !UUID.test(photoId)) return null;
 	const { data } = await supabase
@@ -79,8 +85,7 @@ export async function readNotePhoto(locals: App.Locals, noteId: string, photoId:
 		.eq('note_id', noteId)
 		.maybeSingle();
 	if (!data) return null;
-	const { data: file } = await supabase.storage.from(BUCKET).download(data.photo_path);
-	return file ?? null;
+	return downloadPhoto(supabase.storage.from(BUCKET), data.photo_path, small);
 }
 
 /**
@@ -120,6 +125,7 @@ export function photosFromForm(form: FormData): { plan: PhotoPlan | null; proble
 				return { plan: null, problem: 'A photo didn’t come through. Try adding it again.' };
 			const problem = photoProblem(file);
 			if (problem) return { plan: null, problem };
+			pairSmall(form, file, `photo_file_${item.file}`);
 			plan.add.push({ file, name, position });
 		}
 	}
@@ -175,10 +181,12 @@ export async function savePhotoPlan(locals: App.Locals, noteId: string, plan: Ph
 			.upload(path, item.file, { contentType: item.file.type, upsert: false });
 		if (uploadError) {
 			console.error('[note photos] upload', uploadError);
-			if (uploaded.length) await supabase.storage.from(BUCKET).remove(uploaded.map((u) => u.path));
+			if (uploaded.length)
+				await supabase.storage.from(BUCKET).remove(withSmall(uploaded.map((u) => u.path)));
 			error(500, 'A photo didn’t upload. Try again.');
 		}
 		uploaded.push({ path, name: item.name, position: item.position });
+		await uploadSmall(supabase.storage.from(BUCKET), path, item.file);
 	}
 	if (uploaded.length) {
 		const { error: insertError } = await supabase.from('home_note_photos').insert(
@@ -191,7 +199,7 @@ export async function savePhotoPlan(locals: App.Locals, noteId: string, plan: Ph
 			}))
 		);
 		if (insertError) {
-			await supabase.storage.from(BUCKET).remove(uploaded.map((u) => u.path));
+			await supabase.storage.from(BUCKET).remove(withSmall(uploaded.map((u) => u.path)));
 			dbError(insertError);
 		}
 	}
@@ -222,7 +230,7 @@ export async function savePhotoPlan(locals: App.Locals, noteId: string, plan: Ph
 				gone.map((photo) => photo.id)
 			);
 		if (deleteError) dbError(deleteError);
-		await supabase.storage.from(BUCKET).remove(gone.map((photo) => photo.photo_path));
+		await supabase.storage.from(BUCKET).remove(withSmall(gone.map((photo) => photo.photo_path)));
 	}
 }
 
@@ -238,5 +246,5 @@ export async function removeNotePhotoFiles(locals: App.Locals, noteId: string) {
 		.select('photo_path')
 		.eq('note_id', noteId);
 	const paths = (data ?? []).map((row) => row.photo_path as string);
-	if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+	if (paths.length) await supabase.storage.from(BUCKET).remove(withSmall(paths));
 }

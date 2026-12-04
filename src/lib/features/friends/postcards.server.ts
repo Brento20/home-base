@@ -11,6 +11,7 @@ import {
 import { photoExtension, photoProblem, toBase64 } from '#lib/features/feed/photo-rules.js';
 import type { FeedPost, FeedReaction, FieldErrors } from '#lib/types.js';
 import { POSTCARD_MAX } from './friends.js';
+import { downloadPhoto, pairSmall, uploadSmall, withSmall } from '#lib/server/photo-files.js';
 
 /**
  * Postcards: a photo, a few lines or both, from friends, landing in your home's feed (see
@@ -269,6 +270,7 @@ export function parsePostcard(form: FormData) {
 	const body = String(form.get('body') ?? '').trim();
 	const upload = form.get('photo');
 	const photo = upload instanceof File && upload.size > 0 ? upload : null;
+	pairSmall(form, photo);
 	const errors: FieldErrors<PostcardField> = {};
 	let message: string | null = null;
 
@@ -330,6 +332,7 @@ export async function sendPostcard(
 			return { message: 'That photo didn’t upload. Try again.' };
 		}
 		photoPath = path;
+		await uploadSmall(supabase.storage.from(BUCKET), path, photo);
 	}
 
 	const { error: sendError } = await supabase.rpc('send_postcard', {
@@ -338,14 +341,14 @@ export async function sendPostcard(
 		photo: photoPath
 	});
 	if (sendError) {
-		if (photoPath) await supabase.storage.from(BUCKET).remove([photoPath]);
+		if (photoPath) await supabase.storage.from(BUCKET).remove(withSmall([photoPath]));
 		return { message: friendlyMessage(sendError) };
 	}
 	return { message: null };
 }
 
 /** A postcard's photo, read with the viewer's own session: only its home and its sender. */
-export async function getPostcardPhoto(locals: App.Locals, id: string) {
+export async function getPostcardPhoto(locals: App.Locals, id: string, small = false) {
 	if (!locals.supabase) return null;
 	const { data } = await locals.supabase
 		.from('postcards')
@@ -353,8 +356,7 @@ export async function getPostcardPhoto(locals: App.Locals, id: string) {
 		.eq('id', id)
 		.maybeSingle();
 	if (!data?.photo_path) return null;
-	const { data: file } = await locals.supabase.storage.from(BUCKET).download(data.photo_path);
-	return file ?? null;
+	return downloadPhoto(locals.supabase.storage.from(BUCKET), data.photo_path, small);
 }
 
 /** Deletes the photos on postcards someone sent to your home (before blocking them). */
@@ -367,7 +369,7 @@ export async function removePhotosFrom(locals: App.Locals, profileId: string) {
 		.eq('to_household', await getHouseholdId(locals))
 		.not('photo_path', 'is', null);
 	const paths = (data ?? []).map((row) => row.photo_path as string);
-	if (paths.length) await locals.supabase.storage.from(BUCKET).remove(paths);
+	if (paths.length) await locals.supabase.storage.from(BUCKET).remove(withSmall(paths));
 }
 
 /** Takes a postcard down for everyone: from the home it went to, or by the person who sent it. */
@@ -385,7 +387,8 @@ export async function removePostcard(locals: App.Locals, id: string) {
 		.select('photo_path')
 		.eq('id', id)
 		.maybeSingle();
-	if (data?.photo_path) await locals.supabase.storage.from(BUCKET).remove([data.photo_path]);
+	if (data?.photo_path)
+		await locals.supabase.storage.from(BUCKET).remove(withSmall([data.photo_path]));
 	const { error: deleteError } = await locals.supabase.from('postcards').delete().eq('id', id);
 	return { message: deleteError ? friendlyMessage(deleteError) : null };
 }

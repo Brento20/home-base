@@ -10,7 +10,7 @@
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { shrinkPhoto } from '#lib/ui/photo.js';
+	import { setPhoto, shrinkPhoto, trySmallCopy } from '#lib/ui/photo.js';
 	import type { FieldErrors } from '#lib/types.js';
 
 	interface Props {
@@ -26,6 +26,8 @@
 		fields?: Snippet;
 		/** A note or message above the buttons. */
 		footer?: Snippet;
+		/** Send a small copy of the photo too, for where it shows small (postcards: src/lib/photo-sizes.ts). */
+		smallCopy?: boolean;
 	}
 
 	let {
@@ -36,12 +38,14 @@
 		submitLabel = 'Post',
 		busyLabel = 'Posting…',
 		fields,
-		footer
+		footer,
+		smallCopy = false
 	}: Props = $props();
 
 	// Starts from what was sent if the post bounced back with an error.
 	let body = $state(untrack(() => startBody));
 	let photo = $state<File | null>(null);
+	let small: File | null = null;
 	let preview = $state<string | null>(null);
 	let photoProblem = $state<string | null>(null);
 	let reading = $state(false);
@@ -50,7 +54,7 @@
 			if (empty) return false;
 			// Send the shrunk copy, never the original from the camera roll.
 			formData.delete('photo');
-			if (photo) formData.set('photo', photo);
+			if (photo) setPhoto(formData, 'photo', photo, small);
 		}
 	});
 	let fileInput = $state<HTMLInputElement>();
@@ -65,6 +69,7 @@
 		reading = true;
 		try {
 			photo = await shrinkPhoto(file);
+			small = smallCopy ? await trySmallCopy(photo) : null;
 			if (preview) URL.revokeObjectURL(preview);
 			preview = URL.createObjectURL(photo);
 		} catch {
@@ -76,6 +81,7 @@
 
 	function removePhoto() {
 		photo = null;
+		small = null;
 		if (preview) URL.revokeObjectURL(preview);
 		preview = null;
 		if (fileInput) fileInput.value = '';

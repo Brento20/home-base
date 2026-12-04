@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SMALL_AVATAR_MAX, smallUrl } from '#lib/photo-sizes.js';
 	import type { Profile } from '#lib/types.js';
 
 	interface Props {
@@ -21,6 +22,8 @@
 	let { person, size = 32, dot = false, ring = false }: Props = $props();
 	let broken = $state(false);
 	const hasPhoto = $derived(Boolean(person.avatarUrl) && !broken);
+	// Small spots take the photo's small copy (src/lib/photo-sizes.ts): a fraction of the size.
+	const src = $derived(size <= SMALL_AVATAR_MAX ? smallUrl(person.avatarUrl) : person.avatarUrl);
 </script>
 
 <!-- Their photo, or their initial on their colour when there's no photo (or it won't load). -->
@@ -33,7 +36,7 @@
 	aria-hidden="true"
 >
 	{#if hasPhoto}
-		<img src={person.avatarUrl} alt="" width={size} height={size} onerror={() => (broken = true)} />
+		<img {src} alt="" width={size} height={size} onerror={() => (broken = true)} />
 	{:else if !dot}
 		{person.initials}
 	{/if}

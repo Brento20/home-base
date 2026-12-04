@@ -9,6 +9,8 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
+	import { smallUrl } from '#lib/photo-sizes.js';
+	import { setPhoto } from '#lib/ui/photo.js';
 	import type { FieldErrors, NotePhoto } from '#lib/types.js';
 	import NotePhotosField, { type PhotoItem } from './NotePhotosField.svelte';
 
@@ -28,7 +30,12 @@
 	const bodyExamples = $derived(examples?.body ?? PLACEHOLDERS.noteBody);
 	let items = $state<PhotoItem[]>(
 		untrack(() =>
-			photos.map((photo) => ({ key: photo.id, id: photo.id, name: photo.name, preview: photo.url }))
+			photos.map((photo) => ({
+				key: photo.id,
+				id: photo.id,
+				name: photo.name,
+				preview: smallUrl(photo.url)
+			}))
 		)
 	);
 	let readingPhotos = $state(false);
@@ -44,7 +51,7 @@
 			let files = 0;
 			const list = items.map((item) => {
 				if (item.id) return { id: item.id, name: item.name };
-				formData.set(`photo_file_${files}`, item.file!);
+				setPhoto(formData, `photo_file_${files}`, item.file!, item.small ?? null);
 				return { file: files++, name: item.name };
 			});
 			formData.set('photos', JSON.stringify(list));

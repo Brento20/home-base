@@ -43,6 +43,7 @@
 		placeholders={PLACEHOLDERS.postcard}
 		submitLabel="Send"
 		busyLabel="Sending…"
+		smallCopy
 	>
 		{#snippet fields()}
 			<label class="field">

@@ -4,6 +4,7 @@
 	 * who it was from or to, the start of the message, when, and how many reactions and replies.
 	 * Each opens the postcard. Used on your profile and on a friend's page.
 	 */
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { formatPostTime } from '#lib/time.js';
 	import type { FeedPost } from '#lib/types.js';
@@ -31,7 +32,7 @@
 		<li>
 			<a class="grouped-row" href="/postcards/{card.id}">
 				{#if card.photoUrl}
-					<img class="thumb" src={card.photoUrl} alt="" loading="lazy" decoding="async" />
+					<img class="thumb" src={smallUrl(card.photoUrl)} alt="" loading="lazy" decoding="async" />
 				{:else}
 					<span class="thumb stamp" style:--stamp={from.colour} aria-hidden="true"
 						>{from.initials}</span

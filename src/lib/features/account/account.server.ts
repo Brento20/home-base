@@ -7,6 +7,7 @@ import type { AccountDetails, FieldErrors, ProfileField, ProfileValues } from '#
 import { photoExtension, PHOTO_TYPES, toBase64 } from '#lib/features/feed/photo-rules.js';
 import { BIO_MAX } from '#lib/features/friends/public-profile.js';
 import { isAvatarColour } from './colours.js';
+import { pairSmall, uploadSmall, withSmall } from '#lib/server/photo-files.js';
 
 /** Sign-up, sign-in and profile details for the signed-in person. */
 
@@ -118,6 +119,7 @@ export function parseProfileForm(form: FormData) {
 	else if (photo && photo.size > PHOTO_MAX_BYTES) errors.photo = 'That photo is too big.';
 
 	const removePhoto = form.get('removePhoto') === 'on';
+	if (!errors.photo) pairSmall(form, photo);
 
 	return { values, photo, removePhoto, errors, valid: Object.keys(errors).length === 0 };
 }
@@ -182,7 +184,10 @@ export async function saveProfile(
 			.from('avatars')
 			.upload(path, photo, { contentType: photo.type, upsert: false });
 		if (uploadError) photoError = 'That photo didn’t upload. Try again.';
-		else avatarPath = path;
+		else {
+			avatarPath = path;
+			await uploadSmall(supabase.storage.from('avatars'), path, photo);
+		}
 	}
 
 	const { error: saveError } = await supabase
@@ -213,7 +218,8 @@ export async function saveProfile(
 		.eq('id', user.id)
 		.is('onboarded_at', null);
 
-	if (oldPath && oldPath !== avatarPath) await supabase.storage.from('avatars').remove([oldPath]);
+	if (oldPath && oldPath !== avatarPath)
+		await supabase.storage.from('avatars').remove(withSmall([oldPath]));
 
 	return { photoError };
 }

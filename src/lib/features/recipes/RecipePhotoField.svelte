@@ -8,7 +8,7 @@
 	 */
 	import { onMount, untrack } from 'svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { shrinkPhoto } from '#lib/ui/photo.js';
+	import { shrinkPhoto, trySmallCopy } from '#lib/ui/photo.js';
 
 	interface Props {
 		/** The photo it starts with: the recipe's own, or one brought in from a link. */
@@ -18,6 +18,8 @@
 		error?: string;
 		/** The file to send, once one is chosen or adopted. */
 		photo?: File | null;
+		/** Its small copy, sent beside it (src/lib/photo-sizes.ts). */
+		small?: File | null;
 		/** The recipe's own photo was removed here. */
 		removed?: boolean;
 		reading?: boolean;
@@ -28,6 +30,7 @@
 		adopt = false,
 		error,
 		photo = $bindable(null),
+		small = $bindable(null),
 		removed = $bindable(false),
 		reading = $bindable(false)
 	}: Props = $props();
@@ -41,6 +44,7 @@
 		reading = true;
 		try {
 			photo = await shrinkPhoto(file);
+			small = await trySmallCopy(photo);
 			removed = false;
 			if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview);
 			preview = URL.createObjectURL(photo);
@@ -82,6 +86,7 @@
 		if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview);
 		preview = null;
 		photo = null;
+		small = null;
 		removed = Boolean(current) && !adopt;
 		if (input) input.value = '';
 	}

@@ -6,6 +6,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
+	import { setPhoto } from '#lib/ui/photo.js';
 	import { RECIPE_TITLE } from '#lib/copy/voice.js';
 	import { placeholderReel } from '#lib/ui/placeholder-reel.js';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -35,6 +36,7 @@
 	}: Props = $props();
 
 	let chosenPhoto = $state<File | null>(null);
+	let chosenSmall = $state<File | null>(null);
 	let photoRemoved = $state(false);
 	let readingPhoto = $state(false);
 
@@ -70,7 +72,7 @@
 		start: ({ formData }) => {
 			// The shrunk copy, never the original from the camera roll.
 			formData.delete('photo');
-			if (chosenPhoto) formData.set('photo', chosenPhoto);
+			if (chosenPhoto) setPhoto(formData, 'photo', chosenPhoto, chosenSmall);
 			else if (photoRemoved) formData.set('removePhoto', '1');
 		}
 	});
@@ -106,6 +108,7 @@
 		adopt={adoptPhoto}
 		error={errors.photo}
 		bind:photo={chosenPhoto}
+		bind:small={chosenSmall}
 		bind:removed={photoRemoved}
 		bind:reading={readingPhoto}
 	/>

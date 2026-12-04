@@ -3,6 +3,8 @@
  * data phones attach, including where it was taken.
  */
 
+import { SMALL_QUALITY, SMALL_SIDE, smallField } from '#lib/photo-sizes.js';
+
 const AVATAR_SIZE = 512;
 /** Feed photos: the long side, enough for a phone screen at 2–3× without a slow upload. */
 const POST_LONG_SIDE = 1600;
@@ -17,7 +19,8 @@ async function draw(
 		w: number;
 		h: number;
 	},
-	name: string
+	name: string,
+	quality = 0.85
 ): Promise<File> {
 	const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
 	const { sx, sy, sw, sh, w, h } = size(bitmap);
@@ -31,7 +34,7 @@ async function draw(
 	bitmap.close();
 
 	const blob = await new Promise<Blob | null>((resolve) =>
-		canvas.toBlob(resolve, 'image/jpeg', 0.85)
+		canvas.toBlob(resolve, 'image/jpeg', quality)
 	);
 	if (!blob) throw new Error('Couldn’t read that photo');
 	return new File([blob], name, { type: 'image/jpeg' });
@@ -73,4 +76,38 @@ export function shrinkPhoto(file: File): Promise<File> {
 		},
 		'photo.jpg'
 	);
+}
+
+/**
+ * The small copy that goes beside a photo (src/lib/photo-sizes.ts): the whole picture, its
+ * shorter side SMALL_SIDE px (never enlarged), for the places it shows small. Make it from the
+ * shrunk photo: it's quicker, and looks the same.
+ */
+export function smallCopy(file: File): Promise<File> {
+	return draw(
+		file,
+		(bitmap) => {
+			const scale = Math.min(1, SMALL_SIDE / Math.min(bitmap.width, bitmap.height));
+			return {
+				sx: 0,
+				sy: 0,
+				sw: bitmap.width,
+				sh: bitmap.height,
+				w: Math.max(1, Math.round(bitmap.width * scale)),
+				h: Math.max(1, Math.round(bitmap.height * scale))
+			};
+		},
+		'small.jpg',
+		SMALL_QUALITY
+	);
+}
+
+/** A small copy, or null if this phone can't make one (the photo still goes, full size). */
+export const trySmallCopy = (file: File) => smallCopy(file).catch(() => null);
+
+/** Puts a chosen photo, and its small copy if there is one, into a form being sent. */
+export function setPhoto(formData: FormData, field: string, photo: File, small: File | null) {
+	formData.set(field, photo);
+	if (small) formData.set(smallField(field), small);
+	else formData.delete(smallField(field));
 }

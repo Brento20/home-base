@@ -12,6 +12,29 @@ async function open(page: Page, path: string) {
 /** A short tag so this run's items don't collide with an earlier run's on a reused server. */
 const run = Date.now().toString(36).slice(-4);
 
+/**
+ * Notes the fields of each form the page sends from here on (a form's request body isn't readable
+ * from the test when it carries files), for `sentFields`.
+ */
+async function recordFormFields(page: Page) {
+	await page.evaluate(() => {
+		const record = window as unknown as { sentFields?: string[][] };
+		record.sentFields = [];
+		const send = window.fetch;
+		window.fetch = (input, init) => {
+			if (init?.body instanceof FormData) {
+				const names = [...new Set(init.body.keys())].filter((name) => name.startsWith('photo'));
+				record.sentFields?.push(names);
+			}
+			return send(input, init);
+		};
+	});
+}
+
+/** The photo fields of each form sent since `recordFormFields`. */
+const sentFields = (page: Page) =>
+	page.evaluate(() => (window as unknown as { sentFields?: string[][] }).sentFields ?? []);
+
 /** Fails the test on any uncaught error in the page. */
 function watchErrors(page: Page) {
 	const errors: string[] = [];
@@ -1042,8 +1065,11 @@ test('Recipe photos: add one to a library recipe, see it in the list, then remov
 	};
 	await open(page, '/dinner/recipe_003');
 	await expect(page.locator('.hero')).toHaveCount(0);
-	// The camera button opens the phone's own picker; the photo saves as soon as it's picked.
+	// The camera button opens the phone's own picker; the photo saves as soon as it's picked,
+	// with a small copy beside it for the list's thumbnail (src/lib/photo-sizes.ts).
+	await recordFormFields(page);
 	await page.locator('.header-tools input[type="file"]').setInputFiles(photo);
+	await expect.poll(() => sentFields(page)).toContainEqual(['photo', 'photoSmall']);
 	await expect(page.locator('.hero img')).toBeVisible();
 
 	await open(page, '/dinner');
@@ -1127,7 +1153,12 @@ test('Note photos: a note of named QR codes, hidden from Home until it’s opene
 	await page.getByLabel('Name for photo 2').fill('Back deck');
 	// Move the second up, so it comes first.
 	await page.getByRole('button', { name: 'Move photo 2 up' }).click();
+	await recordFormFields(page);
 	await page.getByRole('button', { name: 'Pin it up' }).click();
+	// Each new photo goes with a small copy, for the form's little previews.
+	await expect
+		.poll(async () => (await sentFields(page)).flat())
+		.toEqual(expect.arrayContaining(['photo_file_0Small', 'photo_file_1Small']));
 
 	// Saved, it opens to show them, in that order, each with its name.
 	await expect(page).toHaveURL(/\/home\/notes\/.+\/view/);

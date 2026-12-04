@@ -8,7 +8,7 @@
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
-	import { shrinkPhoto } from '#lib/ui/photo.js';
+	import { setPhoto, shrinkPhoto, trySmallCopy } from '#lib/ui/photo.js';
 
 	interface Props {
 		action: string;
@@ -34,16 +34,18 @@
 	let form = $state<HTMLFormElement>();
 	let input = $state<HTMLInputElement>();
 	let photo: File | null = null;
+	let small: File | null = null;
 
 	const uploading = save({
 		reset: true,
 		start: ({ formData }) => {
 			formData.delete('photo');
-			if (photo) formData.set('photo', photo);
+			if (photo) setPhoto(formData, 'photo', photo, small);
 		},
 		after: (result) => {
 			busy = false;
 			photo = null;
+			small = null;
 			if (result.type === 'success') onsaved?.();
 			else if (result.type === 'failure')
 				onproblem?.(String(result.data?.photoError ?? 'That photo didn’t save. Try again.'));
@@ -57,6 +59,7 @@
 		busy = true;
 		try {
 			photo = await shrinkPhoto(file);
+			small = await trySmallCopy(photo);
 		} catch {
 			busy = false;
 			onproblem?.('That photo couldn’t be read. Try a different one.');

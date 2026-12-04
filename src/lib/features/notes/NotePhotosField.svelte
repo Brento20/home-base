@@ -4,6 +4,8 @@
 		key: string;
 		id?: string;
 		file?: File;
+		/** The new file's small copy (src/lib/photo-sizes.ts), sent beside it. */
+		small?: File | null;
 		name: string;
 		preview: string;
 	}
@@ -17,7 +19,7 @@
 	 */
 	import { onDestroy } from 'svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { shrinkPhoto } from '#lib/ui/photo.js';
+	import { shrinkPhoto, trySmallCopy } from '#lib/ui/photo.js';
 
 	interface Props {
 		items: PhotoItem[];
@@ -45,9 +47,16 @@
 			for (const file of files.slice(0, Math.max(0, room))) {
 				try {
 					const photo = await shrinkPhoto(file);
+					const small = await trySmallCopy(photo);
 					items = [
 						...items,
-						{ key: crypto.randomUUID(), file: photo, name: '', preview: URL.createObjectURL(photo) }
+						{
+							key: crypto.randomUUID(),
+							file: photo,
+							small,
+							name: '',
+							preview: URL.createObjectURL(small ?? photo)
+						}
 					];
 				} catch {
 					problem = 'One of those couldn’t be read. Try a different one.';
