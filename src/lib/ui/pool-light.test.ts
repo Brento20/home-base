@@ -4,6 +4,7 @@ import {
 	lightAt,
 	makeWaves,
 	median,
+	paceAfter,
 	packWaves,
 	smallerScale,
 	toPool
@@ -74,6 +75,21 @@ describe('the pool light’s safety net', () => {
 		expect(smallerScale(0.5)).toBe(0.35);
 		expect(smallerScale(0.35)).toBe(0.25);
 		expect(smallerScale(0.25)).toBeNull();
+	});
+
+	it('drops to an even 30 when the phone holds animation there, not to a still frame', () => {
+		// Low Power Mode or a warm phone: frames every 33 ms. Same size, half the frames.
+		expect(paceAfter({ scale: 0.5, fps: 60 }, 33.4)).toEqual({ scale: 0.5, fps: 30 });
+		expect(paceAfter({ scale: 0.5, fps: 30 }, 33.4)).toEqual({ scale: 0.5, fps: 30 });
+		expect(paceAfter({ scale: 0.5, fps: 60 }, 16.7)).toEqual({ scale: 0.5, fps: 60 });
+	});
+
+	it('draws smaller when the drawing itself is slow, and rests only past the smallest at 30', () => {
+		expect(paceAfter({ scale: 0.5, fps: 60 }, 55)).toEqual({ scale: 0.35, fps: 60 });
+		expect(paceAfter({ scale: 0.25, fps: 60 }, 55)).toEqual({ scale: 0.25, fps: 30 });
+		expect(paceAfter({ scale: 0.35, fps: 30 }, 60)).toEqual({ scale: 0.25, fps: 30 });
+		expect(paceAfter({ scale: 0.25, fps: 30 }, 44)).toEqual({ scale: 0.25, fps: 30 });
+		expect(paceAfter({ scale: 0.25, fps: 30 }, 60)).toBe('rest');
 	});
 
 	it('judges the pace by the median gap, so one hitch doesn’t count', () => {

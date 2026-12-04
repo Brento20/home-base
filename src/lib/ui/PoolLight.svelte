@@ -83,8 +83,12 @@
 		if (import.meta.env.DEV) {
 			(window as unknown as { __pool?: PoolLight }).__pool = light;
 			tick = setInterval(() => {
-				const { fps, scale, settled } = light.stats;
-				readout = settled ? `pool: still (${scale})` : `pool: ${fps} fps · ${scale}`;
+				const { fps, aim, scale, settled, resting } = light.stats;
+				readout = settled
+					? `pool: still (${scale})`
+					: resting
+						? `pool: resting (${scale}, retrying)`
+						: `pool: ${fps}/${aim} fps · ${scale}`;
 			}, 500);
 		}
 

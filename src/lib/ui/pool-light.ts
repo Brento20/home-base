@@ -20,9 +20,11 @@
  * Kind to the battery: drawn at a quarter of the screen's pixels or less (half the resolution,
  * no more than twice standard, then stretched), up to 60 frames a second evenly paced (every
  * other frame on a 120Hz screen), nothing at all while the app is in the background, and a
- * safety net: if frames come slower than about 38 a second it draws smaller still, and past the
- * smallest it settles on one still frame. With Reduce Motion it's that one still frame from the
- * start. No WebGL, nothing at all.
+ * safety net (`paceAfter`): when the phone holds animation at 30 a second (Low Power Mode, or
+ * warm) it draws an even 30; when the drawing itself is slow it draws smaller; only if even the
+ * smallest at 30 can't keep up does it rest on a still frame, and it tries again 20 seconds later
+ * or when you come back to the app, so it never freezes for good. With Reduce Motion it's one
+ * still frame from the start. No WebGL, nothing at all.
  */
 import { PhoneMotion } from './phone-motion.js';
 
@@ -35,8 +37,17 @@ const LIGHT_CHECK = 30_000;
 export const SCALES = [0.5, 0.35, 0.25] as const;
 /** Frames between checks on the pace. */
 const CHECK_EVERY = 90;
-/** A median gap between drawn frames over this (ms) is too slow (about 38 a second). */
+/** Aiming for 60 a second, a median gap between drawn frames over this (ms) is too slow (about 38). */
 const SLOW_GAP = 26;
+/**
+ * Up to here (ms) at 60 is the phone holding animation at 30 a second (Low Power Mode, or warm):
+ * drop to an even 30 at the same size rather than shrinking. Past it, it's the drawing that's slow.
+ */
+const CAPPED_GAP = 40;
+/** Aiming for 30 a second, a median gap over this (ms) is too slow (about 22). */
+const SLOW_GAP_30 = 45;
+/** After resting on a still frame for being too slow, it tries again this much later (ms). */
+const RETRY_AFTER = 20_000;
 const MAX_DT = 1 / 20;
 /** Ripples fade out by this age (seconds); the shader stops drawing them there too. */
 const RIPPLE_LIFE = 4;
@@ -95,6 +106,29 @@ export function toPool(clientX: number, clientY: number, width: number, height: 
 export function smallerScale(scale: number): number | null {
 	const at = SCALES.findIndex((step) => step <= scale + 1e-6);
 	return at >= 0 && at < SCALES.length - 1 ? SCALES[at + 1] : null;
+}
+
+/** How it's drawing: the share of the screen's pixels, and frames a second it aims for. */
+export interface Pace {
+	scale: number;
+	fps: 60 | 30;
+}
+
+/**
+ * The pace after a check, from the median gap between drawn frames (ms): the same if it's keeping
+ * up; an even 30 a second if the phone is holding animation there; smaller if the drawing itself
+ * is slow; and 'rest' (a still frame for a while) only when even the smallest at 30 can't keep up.
+ * It never stops for good: a rest is retried (RETRY_AFTER), and so is coming back to the app.
+ */
+export function paceAfter(pace: Pace, gap: number): Pace | 'rest' {
+	const smaller = smallerScale(pace.scale);
+	if (pace.fps === 60) {
+		if (gap <= SLOW_GAP) return pace;
+		if (gap <= CAPPED_GAP || smaller === null) return { ...pace, fps: 30 };
+		return { ...pace, scale: smaller };
+	}
+	if (gap <= SLOW_GAP_30) return pace;
+	return smaller === null ? 'rest' : { ...pace, scale: smaller };
 }
 
 export function median(values: number[]) {
@@ -166,8 +200,8 @@ float lum(float d,float hxx,float hyy,float hxy){float a=1.+d*hxx,b=1.+d*hyy,det
 vec3 floorAlb(vec2 fp,float asp,float m){vec2 tp=fp*16.;vec2 g=abs(fract(tp)-.5);float grt=smoothstep(.44,.49,max(g.x,g.y));float tv=hsh(floor(tp));
 float dx=abs(fp.x-asp*.5);float ln=(1.-smoothstep(.016,.02,dx))*(1.-smoothstep(.855,.86,fp.y));
 ln=max(ln,(1.-smoothstep(.076,.08,dx))*(1.-smoothstep(.016,.02,abs(fp.y-.86))));
-vec3 a;if(m<.5){a=vec3(.26,.58,.72)*(.93+.07*tv);a=mix(a,vec3(.55,.76,.82),grt*.8);a=mix(a,vec3(.05,.14,.34),ln);}
-else{a=vec3(.20,.50,.62)*(.92+.08*tv);a=mix(a,vec3(.32,.55,.62),grt*.8);a=mix(a,vec3(.03,.08,.18),ln);}return a;}
+vec3 a;if(m<.5){a=vec3(.26,.58,.72)*(.93+.07*tv);a=mix(a,vec3(.62,.82,.87),grt*.92);a=mix(a,vec3(.05,.14,.34),ln);}
+else{a=vec3(.20,.50,.62)*(.92+.08*tv);a=mix(a,vec3(.39,.62,.69),grt*.92);a=mix(a,vec3(.03,.08,.18),ln);}return a;}
 void main(){vec2 uv=gl_FragCoord.xy/res;float asp=res.x/res.y;vec2 p=vec2(uv.x*asp,uv.y);vec2 q=p+drift;
 vec2 gr=vec2(0.);float hxx=0.,hyy=0.,hxy=0.;
 for(int i=0;i<10;i++){vec4 w=wv[i];float a=dot(w.xy,q)+w.w;float s=sin(a),c=cos(a);gr+=w.z*c*w.xy;hxx-=w.z*s*w.x*w.x;hyy-=w.z*s*w.y*w.y;hxy-=w.z*s*w.x*w.y;}
@@ -216,6 +250,11 @@ export class PoolLight {
 	private time = 0;
 	private nextDrop = rand(...DROP_GAP);
 	private scale: number = SCALES[0];
+	/** Frames a second it aims for: 60, or an even 30 when the phone holds it there. */
+	private fps: 60 | 30 = 60;
+	/** Resting on a still frame for being too slow; tried again shortly (`retry`). */
+	private resting = false;
+	private retry: ReturnType<typeof setTimeout> | undefined;
 	private frame = 0;
 	private last = 0;
 	private sinceDraw = 0;
@@ -251,9 +290,11 @@ export class PoolLight {
 		const now = performance.now();
 		this.drawn = this.drawn.filter((at) => now - at < 1000);
 		return {
-			fps: this.settled ? 0 : this.drawn.length,
+			fps: this.settled || this.resting ? 0 : this.drawn.length,
+			aim: this.fps,
 			scale: this.scale,
 			settled: this.settled,
+			resting: this.resting,
 			ripples: this.ripples.filter((ripple) => ripple && this.time - ripple.born < RIPPLE_LIFE)
 				.length,
 			kick: Math.round(this.kick * 100) / 100,
@@ -277,7 +318,7 @@ export class PoolLight {
 		};
 		const resize = () => {
 			this.resize();
-			if (this.settled) this.draw();
+			if (this.settled || this.resting) this.draw();
 		};
 		window.addEventListener('resize', resize, { passive: true });
 		this.cleanups.push(() => window.removeEventListener('resize', resize));
@@ -290,7 +331,7 @@ export class PoolLight {
 			this.lost = false;
 			if (!this.setUp()) return;
 			this.resetPace();
-			if (this.settled) this.draw();
+			if (this.settled || this.resting) this.draw();
 			else this.loop();
 		};
 		this.canvas.addEventListener('webglcontextlost', lost);
@@ -329,11 +370,13 @@ export class PoolLight {
 		on('pointerup', release);
 		on('pointercancel', release);
 		const visibility = () => {
-			if (document.hidden) cancelAnimationFrame(this.frame);
-			else if (!this.settled && !this.lost) {
-				this.resetPace();
-				this.loop();
+			if (document.hidden) {
+				cancelAnimationFrame(this.frame);
+				return;
 			}
+			if (this.settled || this.lost) return;
+			// Coming back is a fresh try, even after a rest.
+			this.wake();
 		};
 		on('visibilitychange', visibility);
 
@@ -347,6 +390,7 @@ export class PoolLight {
 	stop(): Promise<void> {
 		const finish = () => {
 			this.running = false;
+			clearTimeout(this.retry);
 			cancelAnimationFrame(this.frame);
 			this.cleanups.forEach((cleanup) => cleanup());
 			this.cleanups = [];
@@ -476,9 +520,9 @@ export class PoolLight {
 			const dt = this.last ? Math.min(MAX_DT, (now - this.last) / 1000) : 1 / 60;
 			this.last = now;
 			this.step(dt);
-			// Every frame up to 60 a second, evenly: on a 120Hz screen, every other one.
+			// Up to 60 a second, evenly (on a 120Hz screen every other frame), or an even 30.
 			this.sinceDraw += dt;
-			if (this.sinceDraw >= 1 / 62) {
+			if (this.sinceDraw >= 1 / (this.fps + 2)) {
 				this.sinceDraw = 0;
 				this.draw();
 				if (this.checkPace(now)) return;
@@ -487,26 +531,39 @@ export class PoolLight {
 		});
 	};
 
-	/** Watches the gaps between drawn frames; true when it's settled on a still frame. */
+	/** Watches the gaps between drawn frames; true when it's resting on a still frame. */
 	private checkPace(now: number) {
 		if (this.lastDrawAt) this.gaps.push(now - this.lastDrawAt);
 		this.lastDrawAt = now;
 		if (this.gaps.length < CHECK_EVERY) return false;
-		const slow = median(this.gaps) > SLOW_GAP;
+		const next = paceAfter({ scale: this.scale, fps: this.fps }, median(this.gaps));
 		this.gaps = [];
-		if (!slow) return false;
-		const next = smallerScale(this.scale);
-		if (next !== null) {
-			this.scale = next;
-			this.resize();
-			this.resetPace();
+		if (next !== 'rest') {
+			const resized = next.scale !== this.scale;
+			const changed = resized || next.fps !== this.fps;
+			this.scale = next.scale;
+			this.fps = next.fps;
+			if (resized) this.resize();
+			if (changed) this.resetPace();
 			return false;
 		}
-		// Too slow even at the smallest: one still frame, and stop.
-		this.settled = true;
-		this.ripples.fill(null);
+		// Too slow even at its smallest and at 30: a still frame for now, and another go shortly.
+		this.resting = true;
 		this.draw();
+		clearTimeout(this.retry);
+		this.retry = setTimeout(() => {
+			if (this.running && !document.hidden && !this.lost) this.wake();
+		}, RETRY_AFTER);
 		return true;
+	}
+
+	/** Starts drawing again after a rest or a spell in the background, timing afresh. */
+	private wake() {
+		clearTimeout(this.retry);
+		cancelAnimationFrame(this.frame);
+		this.resting = false;
+		this.resetPace();
+		this.loop();
 	}
 
 	private step(dt: number) {
