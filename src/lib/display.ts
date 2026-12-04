@@ -9,6 +9,18 @@
 import { NUDGE_AMOUNTS, type NudgeAmount } from '#lib/features/expenses/nudge.js';
 
 export const CARD_LIMITS = [1, 3, 5] as const;
+
+/** The pool light's light: always day, always night, or following the time of day. */
+export const POOL_TIMES = ['dynamic', 'day', 'night'] as const;
+export type PoolTime = (typeof POOL_TIMES)[number];
+
+/** The pool light's sliders: their range, step and starting point (the look as designed). */
+export const POOL_SLIDERS = {
+	poolSpeed: { min: 0.25, max: 2, step: 0.05, initial: 1 },
+	poolFocus: { min: 0.5, max: 3, step: 0.1, initial: 1.9 },
+	poolAberration: { min: 0, max: 3, step: 0.1, initial: 1.7 }
+} as const;
+export type PoolSlider = keyof typeof POOL_SLIDERS;
 export type CardLimit = (typeof CARD_LIMITS)[number] | 'all';
 
 export interface DisplayPrefs {
@@ -26,8 +38,16 @@ export interface DisplayPrefs {
 	settleNudge: NudgeAmount;
 	/** The snow globe behind the page, late November to Christmas: tilt to move the snow, shake to swirl it. */
 	snowGlobe: boolean;
-	/** The pool light behind the page, Boxing Day to the end of February: tap for ripples, tilt to move the light. */
+	/** The pool light behind the page: tap for ripples, tilt to move the light. */
 	poolLight: boolean;
+	/** Day, night, or following the time of day (with golden hours, 7 to 9 and 5 to 7). */
+	poolTime: PoolTime;
+	/** How fast the water moves, times as designed. */
+	poolSpeed: number;
+	/** How tightly the water focuses the light into lines. */
+	poolFocus: number;
+	/** How far red and blue part at the edges of the lines of light. */
+	poolAberration: number;
 }
 
 export const DEFAULT_DISPLAY: DisplayPrefs = {
@@ -38,8 +58,20 @@ export const DEFAULT_DISPLAY: DisplayPrefs = {
 	todayCardLayout: 'cards',
 	settleNudge: 0,
 	snowGlobe: false,
-	poolLight: false
+	poolLight: false,
+	poolTime: 'dynamic',
+	poolSpeed: POOL_SLIDERS.poolSpeed.initial,
+	poolFocus: POOL_SLIDERS.poolFocus.initial,
+	poolAberration: POOL_SLIDERS.poolAberration.initial
 };
+
+/** A slider's value kept to its range and step; anything else is its starting point. */
+export function poolSlider(key: PoolSlider, value: unknown): number {
+	const { min, max, step, initial } = POOL_SLIDERS[key];
+	if (typeof value !== 'number' || !Number.isFinite(value)) return initial;
+	const stepped = Math.round(Math.min(max, Math.max(min, value)) / step) * step;
+	return Math.round(stepped * 100) / 100;
+}
 
 /** Reads stored preferences, keeping only what's recognised; the rest is the default. */
 export function parseDisplay(value: unknown): DisplayPrefs {
@@ -60,7 +92,13 @@ export function parseDisplay(value: unknown): DisplayPrefs {
 			? (raw.settleNudge as NudgeAmount)
 			: 0,
 		snowGlobe: flag('snowGlobe'),
-		poolLight: flag('poolLight')
+		poolLight: flag('poolLight'),
+		poolTime: (POOL_TIMES as readonly unknown[]).includes(raw.poolTime)
+			? (raw.poolTime as PoolTime)
+			: DEFAULT_DISPLAY.poolTime,
+		poolSpeed: poolSlider('poolSpeed', raw.poolSpeed),
+		poolFocus: poolSlider('poolFocus', raw.poolFocus),
+		poolAberration: poolSlider('poolAberration', raw.poolAberration)
 	};
 }
 

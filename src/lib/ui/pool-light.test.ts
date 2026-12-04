@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { advanceWaves, makeWaves, median, packWaves, smallerScale, toPool } from './pool-light.js';
+import {
+	advanceWaves,
+	lightAt,
+	makeWaves,
+	median,
+	packWaves,
+	smallerScale,
+	toPool
+} from './pool-light.js';
 
 describe('the pool light’s waves', () => {
 	it('are the same ten every time, from long swells to short chop', () => {
@@ -72,5 +80,38 @@ describe('the pool light’s safety net', () => {
 		expect(median([16, 17, 16, 200, 17])).toBe(17);
 		expect(median([30, 28, 33, 16])).toBe(29);
 		expect(median([])).toBe(0);
+	});
+});
+
+describe('the pool light through the day', () => {
+	it('is night before dawn and after dusk, plain day at midday', () => {
+		expect(lightAt(2)).toEqual({ night: 1, gold: 0 });
+		expect(lightAt(23.5)).toEqual({ night: 1, gold: 0 });
+		expect(lightAt(13)).toEqual({ night: 0, gold: 0 });
+	});
+
+	it('glows golden 7 to 9 in the morning and 5 to 7 in the evening', () => {
+		for (const hour of [7.3, 8, 17.75, 18.5, 19]) {
+			expect(lightAt(hour).gold, `at ${hour}`).toBeCloseTo(1, 5);
+			expect(lightAt(hour).night, `at ${hour}`).toBe(0);
+		}
+		expect(lightAt(9).gold).toBe(0);
+		expect(lightAt(16.9).gold).toBe(0);
+	});
+
+	it('changes slowly: no jump of more than a few percent in any minute', () => {
+		for (let minute = 0; minute < 24 * 60; minute++) {
+			const a = lightAt(minute / 60);
+			const b = lightAt((minute + 1) / 60);
+			expect(Math.abs(b.night - a.night), `night at ${minute}`).toBeLessThan(0.03);
+			expect(Math.abs(b.gold - a.gold), `gold at ${minute}`).toBeLessThan(0.04);
+		}
+	});
+
+	it('goes from night through a golden dawn to day, and back through a golden dusk', () => {
+		expect(lightAt(6.5).night).toBeGreaterThan(0);
+		expect(lightAt(6.5).night).toBeLessThan(1);
+		expect(lightAt(19.5).night).toBeGreaterThan(0);
+		expect(lightAt(19.5).gold).toBeGreaterThan(0);
 	});
 });

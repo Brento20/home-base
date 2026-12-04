@@ -1,15 +1,17 @@
 <script lang="ts">
 	/**
-	 * The summer pool light behind every page, Boxing Day to the end of February, for anyone
-	 * who's switched it on (Preferences): the snow globe's summer counterpart, and placed the same
-	 * way (SnowGlobe.svelte). It sits between the backdrop and the page (z-index -1), so it shows
-	 * behind the cards. Off with Reduce glow effects; with Reduce Motion it's one still frame.
-	 * Only in its season, or for a short preview from Preferences. The engine is pool-light.ts.
+	 * The pool light behind every page, for anyone who's switched it on (Preferences, under the
+	 * snow globe): placed like the snow (SnowGlobe.svelte), between the backdrop and the page
+	 * (z-index -1), so it shows behind the cards. Off with Reduce glow effects; with Reduce
+	 * Motion it's one still frame. Day, night, or following the time of day in the home's time
+	 * zone, with each person's speed, light focus and aberration, changed live (moving a slider
+	 * doesn't restart the water). The engine is pool-light.ts.
 	 */
-	import type { DisplayPrefs } from '#lib/display.js';
+	import { untrack } from 'svelte';
+	import type { DisplayPrefs, PoolTime } from '#lib/display.js';
+	import { zonedParts } from '#lib/time.js';
 	import { askAgainIfAllowedBefore } from './phone-motion.js';
-	import { PoolLight } from './pool-light.js';
-	import { isPoolPreviewing, isPoolSeason } from './pool.svelte.js';
+	import { DAY, lightAt, NIGHT, PoolLight, type Light } from './pool-light.js';
 
 	interface Props {
 		prefs: DisplayPrefs;
@@ -22,6 +24,7 @@
 	let fading = $state(false);
 	/** No WebGL here: nothing is shown. */
 	let unavailable = $state(false);
+	let engine = $state.raw<PoolLight | null>(null);
 	/** Development only: frames a second and draw size, to check it on a phone. */
 	let readout = $state('');
 
@@ -33,23 +36,35 @@
 		return () => query.removeEventListener('change', change);
 	});
 
-	const active = $derived(
-		prefs.poolLight && !prefs.reduceGlow && (isPoolSeason() || isPoolPreviewing())
-	);
+	const active = $derived(prefs.poolLight && !prefs.reduceGlow);
+
+	/** The hour now in the home's time zone, as 0 to 24. */
+	function homeHours() {
+		const [hours, minutes] = zonedParts(new Date()).time.split(':').map(Number);
+		return hours + minutes / 60;
+	}
+
+	function lightFor(time: PoolTime): () => Light {
+		if (time === 'day') return () => DAY;
+		if (time === 'night') return () => NIGHT;
+		return () => lightAt(homeHours());
+	}
 
 	$effect(() => {
 		if (!active || !canvas) return;
-		const root = document.documentElement;
-		const light = new PoolLight(canvas, { night: root.dataset.mode !== 'light', still });
+		const settings = untrack(() => ({
+			speed: prefs.poolSpeed,
+			focus: prefs.poolFocus,
+			aberration: prefs.poolAberration,
+			light: lightFor(prefs.poolTime)
+		}));
+		const light = new PoolLight(canvas, { ...settings, still });
 		if (!light.start()) {
 			unavailable = true;
 			return;
 		}
 		unavailable = false;
-
-		// Light is a day pool, dark a night one, following a change straight away.
-		const mode = new MutationObserver(() => light.setNight(root.dataset.mode !== 'light'));
-		mode.observe(root, { attributeFilter: ['data-mode'] });
+		engine = light;
 
 		// The snow's motion permission, nothing new: someone who's allowed it before is asked again
 		// on their first tap (no prompt while it's still allowed).
@@ -68,10 +83,25 @@
 			clearInterval(tick);
 			readout = '';
 			stopAsking();
-			mode.disconnect();
+			engine = null;
 			fading = true;
 			void light.stop().then(() => (fading = false));
 		};
+	});
+
+	// Sliders move the water as they're dragged.
+	$effect(() => {
+		const settings = {
+			speed: prefs.poolSpeed,
+			focus: prefs.poolFocus,
+			aberration: prefs.poolAberration
+		};
+		untrack(() => engine)?.set(settings);
+	});
+
+	$effect(() => {
+		const light = lightFor(prefs.poolTime);
+		untrack(() => engine)?.setLight(light);
 	});
 </script>
 

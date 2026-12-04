@@ -361,7 +361,8 @@ test('Help & privacy: privacy page, release notes, data download, leaving', asyn
 	await expect(
 		page.getByRole('heading', { name: 'Add home base to your Home Screen' })
 	).toBeVisible();
-	await expect(page.getByRole('heading', { name: /^Version 1/ })).toBeVisible();
+	await expect(page.getByRole('heading', { name: /^Version 1 ·/ })).toBeVisible();
+	await expect(page.getByRole('heading', { name: /^Version 1\.1 ·/ })).toBeVisible();
 	await page.getByRole('link', { name: 'Home', exact: true }).first().click();
 	await expect(page).toHaveURL(/\/home$/);
 
@@ -873,8 +874,9 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	await page.locator('.switch-row', { hasText: 'Snow globe' }).click();
 	await expect(page.locator('canvas.snow')).toHaveCount(0);
 
-	// Pool light: switching it on brings the water in behind the page (a preview outside summer),
-	// a tap anywhere sends out a ripple, and switching it off takes it away again.
+	// Pool light: on any time of year. Switching it on brings the water in behind the page and
+	// shows its light and sliders; a tap anywhere sends out a ripple; the settings keep; switching
+	// it off takes it all away again.
 	const pool = page.locator('canvas.pool');
 	await page.locator('.switch-row', { hasText: 'Pool light' }).click();
 	await expect(pool).toHaveCount(1);
@@ -887,8 +889,20 @@ test('Settle-up nudge, the snow globe and the pool light, from Preferences', asy
 	);
 	// The development hook (not in a production build) shows the ripple went in.
 	if (ripples !== undefined) expect(ripples).toBeGreaterThan(0);
+	await page.locator('.segmented label', { hasText: 'Night' }).click();
+	await page.getByLabel(/^Speed/).fill('1.5');
+	await expect(page.locator('output[for="poolSpeed"]')).toHaveText('1.5×');
+	await expect(page.getByRole('button', { name: 'Back to as designed' })).toBeVisible();
+	await page.waitForTimeout(800);
+	await open(page, '/profile/preferences');
+	await expect(page.getByRole('radio', { name: 'Night' })).toBeChecked();
+	await expect(page.getByLabel(/^Speed/)).toHaveValue('1.5');
+	await page.getByRole('button', { name: 'Back to as designed' }).click();
+	await expect(page.getByLabel(/^Speed/)).toHaveValue('1');
+	await expect(page.getByRole('radio', { name: 'Time of day' })).toBeChecked();
 	await page.locator('.switch-row', { hasText: 'Pool light' }).click();
 	await expect(pool).toHaveCount(0);
+	await expect(page.getByLabel(/^Speed/)).toHaveCount(0);
 
 	// Choosing a nudge amount saves; Today shows it once you're that far behind.
 	await page.locator('.segmented label', { hasText: /^\s*\$50\s*$/ }).click();

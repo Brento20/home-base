@@ -97,6 +97,28 @@
 		</ul>
 	</section>
 
+	<section id="version-1-1">
+		<h2>Version 1.1 · 4 December 2026</h2>
+		<h3>New</h3>
+		<ul>
+			<li>
+				<strong>Pool light,</strong> in You &amp; friends › Preferences under the snow globe: the bottom
+				of a pool behind every page, with light moving through the water. Tap anywhere for a ripple, drag
+				for a trail, tilt your phone to move the light, shake it to splash.
+			</li>
+			<li>
+				Choose day, night, or the time of day, which moves from night to day with golden hours from
+				7 to 9 and 5 to 7. Sliders set how fast the water moves, how sharp the light is, and how
+				much colour shows at its edges.
+			</li>
+		</ul>
+		<h3>Fixed</h3>
+		<ul>
+			<li>Staying signed in on a weak signal: the app no longer signs you out after an hour.</li>
+			<li>Today no longer looks empty for a few minutes right after you sign in.</li>
+		</ul>
+	</section>
+
 	<section id="version-1">
 		<h2>Version 1 · 30 November 2026</h2>
 		<p>

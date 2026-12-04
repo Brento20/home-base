@@ -1,15 +1,18 @@
 /**
- * The summer pool light: the bottom of a pool seen through moving water, behind the page, Boxing
- * Day to the end of February. Sunlit tiles by day (light mode), a lit pool at night (dark mode).
+ * The pool light: the bottom of a pool seen through moving water, behind the page, for anyone
+ * who's switched it on. Sunlit tiles by day, a lit pool at night, or following the time of day:
+ * night slides into a golden morning (7 to 9), plain day, a golden evening (5 to 7), and back to
+ * night (`lightAt`). Speed, light focus and aberration are each person's to set (Preferences).
  * Taps send out ripples, dragging leaves a trail of smaller ones, and now and then something drops
  * in on its own. Tilting the phone drifts the light and moves the sun's glints; a shake whips the
  * water up and drops four ripples at once. The tilt and shakes come from the snow globe's motion
  * reading (phone-motion.ts), with no asking of its own.
  *
- * One WebGL 1 full-screen triangle and one fragment shader (exactly as designed: change the look
- * only through FOCUS and ABERRATION). The water is ten travelling waves plus up to six ripples;
- * the shader turns their slopes and curvature into the bright, wobbling lines of light (caustics)
- * on the tiled floor.
+ * One WebGL 1 full-screen triangle and one fragment shader. The water is ten travelling waves plus
+ * up to six ripples; the shader turns their slopes and curvature into the bright, wobbling lines
+ * of light (caustics) on the tiled floor. Day and night are drawn exactly as designed; between
+ * them it draws both and blends (`mode`), and golden hour warms the day and lowers the sun
+ * (`gold`), so pure day and pure night look just as they did.
  *
  * Kind to the battery: drawn at a quarter of the screen's pixels or less (half the resolution,
  * no more than twice standard, then stretched), up to 60 frames a second evenly paced (every
@@ -20,10 +23,10 @@
  */
 import { PhoneMotion } from './phone-motion.js';
 
-/** How tightly the water focuses the light into lines. */
-export const FOCUS = 1.9;
-/** How far red and blue part at the edges of a line of light. */
-export const ABERRATION = 1.7;
+/** How fast day and night move to a new setting (and a light change eases in). */
+const LIGHT_EASE = 1.2;
+/** How often the time of day is looked at again (ms). */
+const LIGHT_CHECK = 30_000;
 
 /** Draw sizes, as a share of the screen's pixels, from the start down to the smallest. */
 export const SCALES = [0.5, 0.35, 0.25] as const;
@@ -106,24 +109,59 @@ interface Ripple {
 	strength: number;
 }
 
-export interface PoolLightOptions {
-	night: boolean;
+/** How the light is set: night (0 day to 1 night) and golden-hour warmth (0 to 1). */
+export interface Light {
+	night: number;
+	gold: number;
+}
+
+export const DAY: Light = { night: 0, gold: 0 };
+export const NIGHT: Light = { night: 1, gold: 0 };
+
+const ease = (from: number, to: number, x: number) => {
+	const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+	return t * t * (3 - 2 * t);
+};
+
+/**
+ * The light at this hour of the day (0 to 24, in the home's time zone): night until 6, dawn to
+ * 7, a golden morning 7 to 9 (fading to plain day by 9), day, a golden evening 5 to 7, and dusk
+ * to night by 8.
+ */
+export function lightAt(hours: number): Light {
+	const night = Math.min(1, Math.max(0, 1 - ease(6, 7, hours) + ease(19, 20, hours)));
+	const gold =
+		ease(6.5, 7.25, hours) * (1 - ease(8.25, 9, hours)) +
+		ease(17, 17.75, hours) * (1 - ease(19, 20, hours));
+	return { night, gold: Math.min(1, gold) };
+}
+
+export interface PoolSettings {
+	/** How fast the water moves, times as designed. */
+	speed: number;
+	focus: number;
+	aberration: number;
+}
+
+export interface PoolLightOptions extends PoolSettings {
+	/** Where the light should be now; asked at the start and every half minute. */
+	light: () => Light;
 	/** One still frame and nothing more (Reduce Motion). */
 	still: boolean;
 }
 
 const VERTEX = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 
-/* The water and the light, exactly as designed. */
+/* The water and the light: day and night exactly as designed, blended between (mode), warmed for golden hour (gold). */
 const FRAGMENT = `precision highp float;
-uniform vec2 res;uniform float mode;uniform vec2 drift;uniform float tilt;uniform float D;uniform float ca;uniform vec4 wv[10];uniform vec4 rip[6];
+uniform vec2 res;uniform float mode;uniform float gold;uniform vec2 drift;uniform float tilt;uniform float D;uniform float ca;uniform vec4 wv[10];uniform vec4 rip[6];
 float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float rg(float r,float age,float s){float fr=r-age*.32;return s*.001*sin(fr*40.)*exp(-fr*fr*30.)*exp(-age)/(1.+r*4.);}
 float lum(float d,float hxx,float hyy,float hxy){float a=1.+d*hxx,b=1.+d*hyy,det=a*b-d*d*hxy*hxy;return 1./sqrt(det*det+.02);}
-vec3 floorAlb(vec2 fp,float asp){vec2 tp=fp*16.;vec2 g=abs(fract(tp)-.5);float grt=smoothstep(.44,.49,max(g.x,g.y));float tv=hsh(floor(tp));
+vec3 floorAlb(vec2 fp,float asp,float m){vec2 tp=fp*16.;vec2 g=abs(fract(tp)-.5);float grt=smoothstep(.44,.49,max(g.x,g.y));float tv=hsh(floor(tp));
 float dx=abs(fp.x-asp*.5);float ln=(1.-smoothstep(.016,.02,dx))*(1.-smoothstep(.855,.86,fp.y));
 ln=max(ln,(1.-smoothstep(.076,.08,dx))*(1.-smoothstep(.016,.02,abs(fp.y-.86))));
-vec3 a;if(mode<.5){a=vec3(.26,.58,.72)*(.93+.07*tv);a=mix(a,vec3(.55,.76,.82),grt*.8);a=mix(a,vec3(.05,.14,.34),ln);}
+vec3 a;if(m<.5){a=vec3(.26,.58,.72)*(.93+.07*tv);a=mix(a,vec3(.55,.76,.82),grt*.8);a=mix(a,vec3(.05,.14,.34),ln);}
 else{a=vec3(.20,.50,.62)*(.92+.08*tv);a=mix(a,vec3(.32,.55,.62),grt*.8);a=mix(a,vec3(.03,.08,.18),ln);}return a;}
 void main(){vec2 uv=gl_FragCoord.xy/res;float asp=res.x/res.y;vec2 p=vec2(uv.x*asp,uv.y);vec2 q=p+drift;
 vec2 gr=vec2(0.);float hxx=0.,hyy=0.,hxy=0.;
@@ -133,18 +171,19 @@ float g0=rg(rr,r.z,r.w),gp=rg(rr+e,r.z,r.w),gm=rg(rr-e,r.z,r.w);float g1=(gp-gm)
 gr+=g1*n;hxx+=g2*n.x*n.x+tg*(1.-n.x*n.x);hyy+=g2*n.y*n.y+tg*(1.-n.y*n.y);hxy+=(g2-tg)*n.x*n.y;}}
 vec2 cen=p-vec2(asp*.5,.5);vec2 base=gr*D*.28;
 vec2 fR=p+base*(1.-.10*ca)-cen*.006*ca;vec2 fB=p+base*(1.+.10*ca)+cen*.006*ca;
-vec3 alb=vec3(floorAlb(fR,asp).r,floorAlb(p+base,asp).g,floorAlb(fB,asp).b);
 float sR=1.-.05*ca,sB=1.+.06*ca;
 vec3 L3=vec3(lum(D*sR,hxx,hyy,hxy),lum(D,hxx,hyy,hxy),lum(D*sB,hxx,hyy,hxy));
-vec3 N=normalize(vec3(-gr*5.,1.));vec3 Ld=normalize(vec3(.15+tilt*.35,.2,1.));float sp=pow(max(dot(N,Ld),0.),400.);
-vec3 col;
-if(mode<.5){col=alb*(.20+.80*L3)*vec3(1.,.97,.9)*vec3(.66,.88,1.)*mix(.78,1.,uv.y);col=1.-exp(-col*1.45);col+=sp*.6+vec3(0.,.01,.02);}
-else{float glow=exp(-length((uv-vec2(.5,-.04))*vec2(1.3,1.7))*2.3);
-col=alb*(glow*1.3*vec3(.7,.95,1.)+.07*L3*vec3(.6,.75,1.))+vec3(0.,.012,.03);col=1.-exp(-col*1.7);col+=sp*vec3(.5,.7,.9)*.3;}
+vec3 N=normalize(vec3(-gr*5.,1.));vec3 Ld=normalize(vec3(.15+tilt*.35,.2+gold*.5,1.-gold*.35));float sp=pow(max(dot(N,Ld),0.),400.);
+vec3 col=vec3(0.);
+if(mode<.999){vec3 alb=vec3(floorAlb(fR,asp,0.).r,floorAlb(p+base,asp,0.).g,floorAlb(fB,asp,0.).b);
+vec3 c=alb*(.20*(1.-.25*gold)+.80*L3*mix(vec3(1.),vec3(2.,1.12,.42),gold))*vec3(1.,.97,.9)*mix(vec3(.66,.88,1.),vec3(1.,.84,.68),gold*.75)*mix(.78,1.,uv.y);c=1.-exp(-c*1.45);c+=sp*.6*mix(vec3(1.),vec3(1.,.8,.5),gold)+vec3(0.,.01,.02);col+=c*(1.-mode);}
+if(mode>.001){vec3 alb=vec3(floorAlb(fR,asp,1.).r,floorAlb(p+base,asp,1.).g,floorAlb(fB,asp,1.).b);
+float glow=exp(-length((uv-vec2(.5,-.04))*vec2(1.3,1.7))*2.3);
+vec3 c=alb*(glow*1.3*vec3(.7,.95,1.)+.07*L3*vec3(.6,.75,1.))+vec3(0.,.012,.03);c=1.-exp(-c*1.7);c+=sp*vec3(.5,.7,.9)*.3;col+=c*mode;}
 col*=1.-.2*smoothstep(.35,.85,length((uv-.5)*vec2(1.,.7)));
 gl_FragColor=vec4(col,1.);}`;
 
-const UNIFORMS = ['res', 'mode', 'drift', 'tilt', 'D', 'ca', 'wv', 'rip'] as const;
+const UNIFORMS = ['res', 'mode', 'gold', 'drift', 'tilt', 'D', 'ca', 'wv', 'rip'] as const;
 type Uniform = (typeof UNIFORMS)[number];
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -161,6 +200,10 @@ export class PoolLight {
 	private tilt = 0;
 	private drift = { x: 0, y: 0 };
 	private kick = 0;
+	/** The light as drawn, easing toward `target`. */
+	private lit: Light = { ...DAY };
+	private target: Light = { ...DAY };
+	private lightTimer: ReturnType<typeof setInterval> | undefined;
 	/** The light's own clock (seconds), stopped while the app is in the background. */
 	private time = 0;
 	private nextDrop = rand(...DROP_GAP);
@@ -206,6 +249,8 @@ export class PoolLight {
 			ripples: this.ripples.filter((ripple) => ripple && this.time - ripple.born < RIPPLE_LIFE)
 				.length,
 			kick: Math.round(this.kick * 100) / 100,
+			night: Math.round(this.lit.night * 100) / 100,
+			gold: Math.round(this.lit.gold * 100) / 100,
 			tilt: Math.round(this.tilt * 100) / 100,
 			size: [this.canvas.width, this.canvas.height]
 		};
@@ -248,6 +293,10 @@ export class PoolLight {
 		});
 
 		this.resize();
+		this.target = this.options.light();
+		this.lit = { ...this.target };
+		this.lightTimer = setInterval(() => this.lookAtLight(), LIGHT_CHECK);
+		this.cleanups.push(() => clearInterval(this.lightTimer));
 		if (this.options.still) {
 			// Reduce Motion: one still frame of calm water, redrawn only for a new size or mode.
 			this.settled = true;
@@ -310,9 +359,33 @@ export class PoolLight {
 		);
 	}
 
-	setNight(night: boolean) {
-		this.options.night = night;
+	/** New speed, focus or aberration, straight away. */
+	set(settings: PoolSettings) {
+		Object.assign(this.options, settings);
+		this.applyLook();
 		if (this.settled) this.draw();
+	}
+
+	/** A new way of choosing the light (day, night, time of day): eases over to it. */
+	setLight(light: () => Light) {
+		this.options.light = light;
+		this.lookAtLight();
+	}
+
+	private lookAtLight() {
+		this.target = this.options.light();
+		// A still frame jumps straight there; a moving one eases (step).
+		if (this.settled) {
+			this.lit = { ...this.target };
+			this.draw();
+		}
+	}
+
+	private applyLook() {
+		const gl = this.gl;
+		if (!gl) return;
+		gl.uniform1f(this.uniforms.D, this.options.focus);
+		gl.uniform1f(this.uniforms.ca, this.options.aberration);
 	}
 
 	/** A ripple from this point on the screen (CSS pixels from the top left), 0 to 1 strong. */
@@ -364,9 +437,8 @@ export class PoolLight {
 		gl.enableVertexAttribArray(corner);
 		gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
 		for (const name of UNIFORMS) this.uniforms[name] = gl.getUniformLocation(program, name);
-		gl.uniform1f(this.uniforms.D, FOCUS);
-		gl.uniform1f(this.uniforms.ca, ABERRATION);
 		this.gl = gl;
+		this.applyLook();
 		return true;
 	}
 
@@ -428,9 +500,13 @@ export class PoolLight {
 		// The tilt follows the phone gently; it drifts the light across and moves the glints.
 		this.tilt += (this.motion.target.x - this.tilt) * Math.min(1, dt * 3);
 		this.drift.x = (this.drift.x + this.tilt * dt * 0.08) % 50;
-		this.drift.y = (this.drift.y + dt * 0.011) % 50;
+		const water = dt * this.options.speed;
+		this.drift.y = (this.drift.y + water * 0.011) % 50;
 		this.kick *= 0.3 ** dt;
-		advanceWaves(this.waves, dt);
+		advanceWaves(this.waves, water);
+		const towards = Math.min(1, dt * LIGHT_EASE);
+		this.lit.night += (this.target.night - this.lit.night) * towards;
+		this.lit.gold += (this.target.gold - this.lit.gold) * towards;
 		// Now and then something drops in.
 		this.nextDrop -= dt;
 		if (this.nextDrop <= 0) {
@@ -444,7 +520,10 @@ export class PoolLight {
 		if (!gl || this.lost) return;
 		const { uniforms: u } = this;
 		gl.uniform2f(u.res, this.canvas.width, this.canvas.height);
-		gl.uniform1f(u.mode, this.options.night ? 1 : 0);
+		// Snapped at the ends, so pure day and pure night draw only their own half of the shader.
+		const snap = (x: number) => (x < 0.001 ? 0 : x > 0.999 ? 1 : x);
+		gl.uniform1f(u.mode, snap(this.lit.night));
+		gl.uniform1f(u.gold, snap(this.lit.gold));
 		gl.uniform2f(u.drift, this.drift.x, this.drift.y);
 		gl.uniform1f(u.tilt, this.tilt);
 		gl.uniform4fv(u.wv, packWaves(this.waves, this.kick, this.waveData));
