@@ -120,7 +120,16 @@ function elements(xml, name) {
 const first = (xml, name) => elements(xml, name)[0];
 const textOf = (xml, name) => {
 	const inner = first(xml, name);
-	return inner == null ? null : decode(inner.replace(/<[^>]+>/g, '')).trim();
+	if (inner == null) return null;
+	// iCloud sends calendar data as CDATA: take it as it is. Stripping tags first would eat it
+	// whole (it has no '>' until its end), which is why the first run read every calendar as empty.
+	const cdata = [...inner.matchAll(/<!\[CDATA\[([\s\S]*?)\]\]>/g)];
+	if (cdata.length)
+		return cdata
+			.map((part) => part[1])
+			.join('')
+			.trim();
+	return decode(inner.replace(/<[^>]+>/g, '')).trim();
 };
 const has = (xml, name) => first(xml, name) != null;
 
@@ -629,7 +638,7 @@ async function main() {
 			const read = await readCalendar(calendar);
 			step(
 				`Read "${calendar.name}" (${calendar.shared}${calendar.writable ? '' : ', read-only'})`,
-				read.status === 207,
+				read.status === 207 && (read.queryResponses === 0 || read.events > 0),
 				{
 					ms: read.ms,
 					events: read.events,
