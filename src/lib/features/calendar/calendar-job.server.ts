@@ -185,6 +185,40 @@ async function lookalikes(
 	return twins;
 }
 
+interface ExistingPlan {
+	id: string;
+	source_uid: string;
+	calendar_id: string | null;
+	calendar_href: string | null;
+	calendar_occurrence: string | null;
+	title: string;
+	notes: string;
+	location: string;
+	starts_at: string;
+	ends_at: string | null;
+	all_day: boolean;
+	private_to: string | null;
+}
+
+const sameTime = (a: string | null, b: string | null) =>
+	a === b || (a !== null && b !== null && Date.parse(a) === Date.parse(b));
+
+/** Whether a plan already says what the event does, from the same calendar. */
+function unchanged(plan: ExistingPlan, row: ReturnType<typeof planRows>[number]) {
+	return (
+		plan.calendar_id === row.calendar_id &&
+		plan.calendar_href === row.calendar_href &&
+		plan.calendar_occurrence === row.calendar_occurrence &&
+		plan.title === row.title &&
+		plan.notes === row.notes &&
+		plan.location === row.location &&
+		plan.all_day === row.all_day &&
+		plan.private_to === row.private_to &&
+		sameTime(plan.starts_at, row.starts_at) &&
+		sameTime(plan.ends_at, row.ends_at)
+	);
+}
+
 /** Saves events read from a calendar and makes their plans match (sync, and a push that lost). */
 async function saveFiles(db: SupabaseClient, source: SourceRow, files: ReadFile[]) {
 	if (!files.length) return;
@@ -203,7 +237,9 @@ async function saveFiles(db: SupabaseClient, source: SourceRow, files: ReadFile[
 		uids.length
 			? db
 					.from('plans')
-					.select('id, source_uid, calendar_id')
+					.select(
+						'id, source_uid, calendar_id, calendar_href, calendar_occurrence, title, notes, location, starts_at, ends_at, all_day, private_to'
+					)
 					.eq('household_id', source.household_id)
 					.in('source_uid', uids)
 			: Promise.resolve({ data: [], error: null })
@@ -215,10 +251,7 @@ async function saveFiles(db: SupabaseClient, source: SourceRow, files: ReadFile[
 	if (stale.length) check(await db.from('plans').delete().in('id', stale));
 
 	const existing = new Map(
-		(check(matching) ?? []).map((plan) => [
-			plan.source_uid as string,
-			plan as { id: string; calendar_id: string | null }
-		])
+		((check(matching) ?? []) as unknown as ExistingPlan[]).map((plan) => [plan.source_uid, plan])
 	);
 	const twins = await lookalikes(db, source, rows);
 	const updates = [];
@@ -233,8 +266,10 @@ async function saveFiles(db: SupabaseClient, source: SourceRow, files: ReadFile[
 			if (found && found.id !== twin) copies.push(found.id);
 			updates.push({ id: twin, ...row });
 		} else if (!found) inserts.push(row);
-		else if (found.calendar_id === null || found.calendar_id === source.id)
-			updates.push({ id: found.id, ...row });
+		else if (found.calendar_id === null || found.calendar_id === source.id) {
+			// Only a plan that changed is written: every write tells the home's phones to reload.
+			if (!unchanged(found, row)) updates.push({ id: found.id, ...row });
+		}
 		// Otherwise another calendar in the home already brings this event in.
 	}
 	if (copies.length) check(await db.from('plans').delete().in('id', copies));

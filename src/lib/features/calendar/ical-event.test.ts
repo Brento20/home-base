@@ -529,6 +529,34 @@ describe('readOccurrences', () => {
 		).toEqual([]);
 	});
 
+	it('finds the window’s days of a series that began years ago, quickly', () => {
+		const old = (start: string, rule: string, extra: string[] = []) =>
+			series()
+				.replace('20260930T090000', start)
+				.replace('20260930T100000', start.replace('T09', 'T10'))
+				.replace('RRULE:FREQ=WEEKLY;COUNT=6', `RRULE:${rule}`)
+				.replace('SUMMARY:Gym', ['SUMMARY:Gym', ...extra].join('\r\n'));
+		const window = {
+			timeZone: SYDNEY,
+			from: Date.parse('2026-11-30T00:00:00Z'),
+			until: Date.parse('2026-12-14T00:00:00Z')
+		};
+		const started = performance.now();
+		const daily = readOccurrences(old('20210104T090000', 'FREQ=DAILY'), window);
+		expect(daily).toHaveLength(14);
+		// 9 am on 30 November in Sydney is still the 29th in UTC, before the window.
+		expect(daily[0].occurrence).toBe('2026-12-01T09:00:00');
+		// Every other week on Tuesdays and Thursdays since 2019, still on its own weeks.
+		const fortnightly = readOccurrences(
+			old('20190101T090000', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH', [
+				'EXDATE;TZID=Australia/Sydney:20261210T090000'
+			]),
+			window
+		);
+		expect(fortnightly.map((day) => day.occurrence)).toEqual(['2026-12-08T09:00:00']);
+		expect(performance.now() - started).toBeLessThan(200);
+	});
+
 	it('repeats all-day events by date', () => {
 		const birthday = [
 			'BEGIN:VCALENDAR',

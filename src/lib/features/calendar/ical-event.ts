@@ -126,13 +126,20 @@ function instantOf(
 	return instant;
 }
 
+/** Whether Intl knows a zone, remembered: building a formatter to find out is slow. */
+const knownZones = new Map<string, boolean>();
 const knownZone = (zone: string) => {
-	try {
-		new Intl.DateTimeFormat('en-AU', { timeZone: zone });
-		return true;
-	} catch {
-		return false;
+	let known = knownZones.get(zone);
+	if (known === undefined) {
+		try {
+			new Intl.DateTimeFormat('en-AU', { timeZone: zone });
+			known = true;
+		} catch {
+			known = false;
+		}
+		knownZones.set(zone, known);
 	}
+	return known;
 };
 
 /** The zone's short name at an instant (AEDT), or its offset when it has none. */
@@ -352,7 +359,46 @@ export interface Occurrence extends ReadEvent {
 }
 
 /** How many occurrences of a series are looked at before giving up on reaching the window. */
-const MAX_STEPS = 2000;
+const MAX_STEPS = 3000;
+const DAY_MS = 86_400_000;
+
+/** A series' time on the wall clock as if it were UTC: cheap, and within a day of the instant. */
+const floatingMs = (time: ICAL.Time) =>
+	Date.UTC(time.year, time.month - 1, time.day, time.hour, time.minute, time.second);
+
+/**
+ * A daily or weekly series that began long ago, started again a little before the window: the
+ * same days, without stepping through years of them (a daily series from 2021 is 2,000 steps).
+ * Only for series without COUNT (counted from their first day) and with a whole number of days
+ * between repeats; the restarted first day lands before the window, so it's never shown. Null
+ * when the series is fine as it is.
+ */
+function restarted(master: ICAL.Component, from: number): ICAL.Component | null {
+	const rule = master.getFirstPropertyValue('rrule') as ICAL.Recur | null;
+	const start = master.getFirstPropertyValue('dtstart') as ICAL.Time | null;
+	if (!rule || !start || rule.count || master.getAllProperties('rrule').length > 1) return null;
+	const periodDays =
+		rule.freq === 'DAILY'
+			? rule.interval || 1
+			: rule.freq === 'WEEKLY'
+				? 7 * (rule.interval || 1)
+				: 0;
+	if (!periodDays) return null;
+	// Whole periods to skip, leaving at least two before the window.
+	const periods = Math.floor((from - floatingMs(start)) / (periodDays * DAY_MS)) - 2;
+	if (periods < 4) return null;
+	const days = periods * periodDays;
+	const copy = new ICAL.Component(master.toJSON());
+	for (const name of ['dtstart', 'dtend']) {
+		const property = copy.getFirstProperty(name);
+		const value = property?.getFirstValue() as ICAL.Time | undefined;
+		if (!property || !value) continue;
+		const moved = value.clone();
+		moved.adjust(days, 0, 0, 0);
+		property.setValue(moved);
+	}
+	return copy;
+}
 
 /** A floating time from a series, as an instant: in the zone its start was written in. */
 function instantOfTime(time: ICAL.Time, tzid: unknown, homeZone: string) {
@@ -393,7 +439,7 @@ export function readOccurrences(
 	const exceptions = root
 		.getAllSubcomponents('vevent')
 		.filter((each) => each !== master && each.hasProperty('recurrence-id'));
-	const series = new ICAL.Event(master, { exceptions });
+	const series = new ICAL.Event(restarted(master, from) ?? master, { exceptions });
 	const zone = master.getFirstProperty('dtstart')?.getParameter('tzid');
 	const length = Date.parse(event.endsAt ?? event.startsAt) - Date.parse(event.startsAt);
 	const found: Occurrence[] = [];
@@ -401,12 +447,18 @@ export function readOccurrences(
 	for (let step = 0; step < MAX_STEPS; step++) {
 		const next = steps.next();
 		if (!next) break;
+		// Well before the window (by the wall clock, give or take a zone): next, without the
+		// slower work of placing it. An exception moved into the window from a day this far
+		// back is the one thing missed.
+		const wall = floatingMs(next);
+		if (wall + Math.max(0, length) < from - 2 * DAY_MS) continue;
+		if (wall > until + 2 * DAY_MS) break;
 		const start = instantOfTime(next, zone, timeZone);
 		if (start >= until) break;
 		const details = series.getOccurrenceDetails(next);
 		const occurrence = details.recurrenceId.toString();
 		let item: ReadEvent | null;
-		if (details.item.component !== master) {
+		if (details.item.component !== series.component) {
 			// A day changed on its own: read as it is.
 			item = readMaster(details.item.component, timeZone);
 			if (!item || item.cancelled) continue;

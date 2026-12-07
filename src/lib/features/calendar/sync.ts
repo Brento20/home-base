@@ -12,13 +12,17 @@ import { readOccurrences, type Occurrence } from './ical-event.js';
  * window is history: it stays as it was.
  *
  * A Worker on the free plan gets 10 ms of CPU a run, and reading an event takes about half a
- * millisecond, so a run reads at most `budget` events. A calendar with more to read carries on
+ * millisecond (a series about a tenth of one per day it has in the window), so a run reads at
+ * most `budget` events' worth. A calendar with more to read carries on
  * next run; whatever was saved is already up to date, so nothing is read twice.
  */
 
 /** Days of the past and the future each calendar is read for. */
 export const WINDOW_PAST_DAYS = 7;
 export const WINDOW_FUTURE_DAYS = 90;
+
+/** How many days of a series cost as much to read as one ordinary event. */
+const OCCURRENCES_PER_EVENT = 25;
 
 /** What sync needs to know about a calendar. */
 export interface SyncSource {
@@ -169,18 +173,29 @@ export async function syncCalendar(
 		if (gone.length) await store.removeFiles(source.id, gone);
 
 		const batch = toRead.slice(0, Math.max(0, budget));
+		const read: ReadFile[] = [];
 		if (batch.length) {
 			const files = await dav.events(source.url, batch);
-			const read = files.map((file) =>
-				readFile(file, { timeZone: source.timeZone, from: window.from, until: window.until })
-			);
+			// A series costs more to read the more days it has in the window (a daily one, about
+			// 25 times an ordinary event), so the budget counts those too.
+			let spent = 0;
+			for (const file of files) {
+				if (spent >= budget) break;
+				const each = readFile(file, {
+					timeZone: source.timeZone,
+					from: window.from,
+					until: window.until
+				});
+				read.push(each);
+				spent += 1 + Math.floor(each.occurrences.length / OCCURRENCES_PER_EVENT);
+			}
 			await store.saveFiles(source.id, read);
 		}
 
-		const done = batch.length === toRead.length;
+		const done = read.length === toRead.length;
 		// Only a calendar read in full is marked up to date, so the next run carries on.
 		if (done) await store.finished(source.id, ctag, window.windowFrom);
-		return { kind: 'synced', read: batch.length, removed: gone.length, done };
+		return { kind: 'synced', read: read.length, removed: gone.length, done };
 	} catch (problem) {
 		if (problem instanceof DavError) return { kind: 'problem', problem: problem.problem };
 		throw problem;
