@@ -291,6 +291,35 @@ describe('reading what Apple wrote', () => {
 		).toBe('2026-12-12T19:00:00.000Z');
 	});
 
+	it('reads an empty link as no link', () => {
+		const empty = APPLE.replace('URL;VALUE=URI:https://example.com/booking', 'URL;VALUE=URI:');
+		expect(readEvent(empty, { timeZone: SYDNEY })?.url).toBeNull();
+		const fields = { ...readEvent(empty, { timeZone: SYDNEY })! } as EventFields;
+		expect(writeEvent(fields, { timeZone: SYDNEY, original: empty, now: NOW })).toBe(empty);
+	});
+
+	it('keeps lines ical.js would rewrite differently, untouched, when another field changes', () => {
+		// Parameters in an order and quoting ical.js wouldn't write back the same way.
+		const odd = APPLE.replace(
+			/X-APPLE-STRUCTURED-LOCATION[^\r]*/,
+			'X-APPLE-STRUCTURED-LOCATION;X-TITLE=Bar Nina;VALUE=URI;X-APPLE-RADIUS=70;X-ADDRESS=1 Stanley St\\, Darlinghurst:geo:-33.877,151.218'
+		);
+		const file = writeEvent(
+			{ ...(readEvent(odd, { timeZone: SYDNEY })! as EventFields), title: 'New' },
+			{
+				timeZone: SYDNEY,
+				original: odd,
+				now: NOW
+			}
+		);
+		expect(file).toContain(odd.match(/X-APPLE-STRUCTURED-LOCATION[^\r]*/)![0]);
+		expect(
+			file.replace(/SUMMARY:[^\r]*\r\n/, '').replace(/(LAST-MODIFIED|DTSTAMP):[^\r]*\r\n/g, '')
+		).toBe(
+			odd.replace(/SUMMARY:[^\r]*\r\n/, '').replace(/(LAST-MODIFIED|DTSTAMP):[^\r]*\r\n/g, '')
+		);
+	});
+
 	it('notices repeats and cancellations, and skips files that aren’t calendars', () => {
 		const repeating = APPLE.replace('SEQUENCE:2', 'SEQUENCE:2\r\nRRULE:FREQ=WEEKLY');
 		expect(readEvent(repeating, { timeZone: SYDNEY })?.repeats).toBe(true);

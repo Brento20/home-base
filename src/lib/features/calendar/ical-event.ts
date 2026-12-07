@@ -309,7 +309,8 @@ function readMaster(event: ICAL.Component, homeZone: string): ReadEvent | null {
 		title: text(event, 'summary'),
 		notes: text(event, 'description'),
 		location: text(event, 'location'),
-		url: event.hasProperty('url') ? text(event, 'url') : null,
+		// Apple sometimes writes an empty link; that's no link.
+		url: text(event, 'url') || null,
 		startsAt: new Date(startsAtMs).toISOString(),
 		endsAt,
 		allDay,
@@ -335,13 +336,6 @@ export function readEvent(file: string, { timeZone }: { timeZone: string }): Rea
 // ---------------------------------------------------------------- writing
 
 const utcTime = (instant: number) => ICAL.Time.fromJSDate(new Date(instant), true);
-
-/** Sets a property to a single value, adding it if it's missing. */
-function setValue(event: ICAL.Component, name: string, value: string | ICAL.Time | number) {
-	const property = event.getFirstProperty(name);
-	if (property) property.setValue(value);
-	else event.addPropertyWithValue(name, value);
-}
 
 /** Writes start and end in the home's zone (all-day as dates), replacing whatever was there. */
 function setTimes(event: ICAL.Component, fields: EventFields, zone: string) {
@@ -396,29 +390,10 @@ function setTimes(event: ICAL.Component, fields: EventFields, zone: string) {
 	}
 }
 
-/** Makes sure the file carries a VTIMEZONE for the zone, covering the event's years. */
-function ensureZone(root: ICAL.Component, zone: string, instants: number[]) {
-	const present = root
-		.getAllSubcomponents('vtimezone')
-		.some((component) => component.getFirstPropertyValue('tzid') === zone);
-	if (present) return;
+/** A VTIMEZONE for the zone covering these instants' years, as a component. */
+function zoneFor(zone: string, instants: number[]) {
 	const years = instants.map((instant) => wallClock(instant, zone).year);
-	const component = vtimezone(zone, Math.min(...years), Math.max(...years) + 1);
-	// Time zones go before the events, as Apple writes them.
-	const firstEvent = root.getFirstSubcomponent('vevent');
-	if (firstEvent) {
-		root.removeSubcomponent(firstEvent);
-		root.addSubcomponent(component);
-		root.addSubcomponent(firstEvent);
-		for (const other of root.getAllSubcomponents('vevent')) {
-			if (other !== firstEvent) {
-				root.removeSubcomponent(other);
-				root.addSubcomponent(other);
-			}
-		}
-	} else {
-		root.addSubcomponent(component);
-	}
+	return vtimezone(zone, Math.min(...years), Math.max(...years) + 1);
 }
 
 const sameInstant = (a: string | null, b: string | null) =>
@@ -436,7 +411,7 @@ export function writeEvent(
 		const root = new ICAL.Component(ICAL.parse(original));
 		const event = root.name === 'vevent' ? root : masterOf(root);
 		const current = event ? readMaster(event, timeZone) : null;
-		if (event && current) return merge(root, event, current, fields, timeZone, now) ?? original;
+		if (event && current) return merge(original, root, current, fields, timeZone, now) ?? original;
 	}
 
 	const root = new ICAL.Component('vcalendar');
@@ -456,61 +431,152 @@ export function writeEvent(
 	if (fields.notes) event.addPropertyWithValue('description', fields.notes);
 	if (fields.url) event.addPropertyWithValue('url', fields.url);
 	event.addPropertyWithValue('transp', fields.allDay ? 'TRANSPARENT' : 'OPAQUE');
-	if (!fields.allDay) ensureZone(root, timeZone, [Date.parse(fields.startsAt)]);
+	if (!fields.allDay) root.addSubcomponent(zoneFor(timeZone, [Date.parse(fields.startsAt)]));
 	root.addSubcomponent(event);
 	return root.toString() + '\r\n';
 }
 
-/** Applies what differs; null when nothing does. */
+/**
+ * Applies what differs to the original text; null when nothing does. It edits the file's own
+ * lines rather than rewriting the file, because ical.js doesn't write every property back the
+ * way Apple did (a map pin's parameters, for one): every line it doesn't change stays as it was.
+ */
 function merge(
+	original: string,
 	root: ICAL.Component,
-	event: ICAL.Component,
 	current: ReadEvent,
 	fields: EventFields,
 	zone: string,
 	now: Date
 ): string | null {
-	let changed = false;
+	// What to set (as unfolded lines) or remove (null), by property name.
+	const changes = new Map<string, string[] | null>();
+	const line = (name: string, value: string | number | ICAL.Time) => {
+		const property = new ICAL.Property(name);
+		property.setValue(value);
+		return property.toICALString();
+	};
 	let rescheduled = false;
 
-	if (fields.title !== current.title) {
-		setValue(event, 'summary', fields.title);
-		changed = true;
-	}
-	if (fields.notes !== current.notes) {
-		if (fields.notes) setValue(event, 'description', fields.notes);
-		else event.removeAllProperties('description');
-		changed = true;
-	}
+	if (fields.title !== current.title) changes.set('SUMMARY', [line('summary', fields.title)]);
+	if (fields.notes !== current.notes)
+		changes.set('DESCRIPTION', fields.notes ? [line('description', fields.notes)] : null);
 	if (fields.location !== current.location) {
-		if (fields.location) setValue(event, 'location', fields.location);
-		else event.removeAllProperties('location');
+		changes.set('LOCATION', fields.location ? [line('location', fields.location)] : null);
 		// The map pin was for the old place.
-		event.removeAllProperties('x-apple-structured-location');
-		changed = true;
+		changes.set('X-APPLE-STRUCTURED-LOCATION', null);
 	}
-	if (fields.url !== undefined && (fields.url ?? null) !== current.url) {
-		if (fields.url) setValue(event, 'url', fields.url);
-		else event.removeAllProperties('url');
-		changed = true;
-	}
+	if (fields.url !== undefined && (fields.url || null) !== current.url)
+		changes.set('URL', fields.url ? [line('url', fields.url)] : null);
 	if (
 		fields.allDay !== current.allDay ||
 		!sameInstant(fields.startsAt, current.startsAt) ||
 		!sameInstant(fields.endsAt, current.endsAt)
 	) {
-		setTimes(event, fields, zone);
-		if (!fields.allDay) {
-			ensureZone(root, zone, [Date.parse(fields.startsAt)]);
-		}
+		const scratch = new ICAL.Component('vevent');
+		setTimes(scratch, fields, zone);
+		const of = (name: string) =>
+			scratch.getAllProperties(name).map((property) => property.toICALString());
+		changes.set('DTSTART', of('dtstart'));
+		changes.set('DTEND', of('dtend'));
+		changes.set('DURATION', null);
+		changes.set(NO_END, of(NO_END.toLowerCase()).length ? of(NO_END.toLowerCase()) : null);
 		rescheduled = true;
-		changed = true;
 	}
-	if (!changed) return null;
+	if (!changes.size) return null;
 
 	const stamp = utcTime(now.getTime());
-	setValue(event, 'last-modified', stamp);
-	setValue(event, 'dtstamp', stamp);
-	if (rescheduled) setValue(event, 'sequence', current.sequence + 1);
-	return root.toString() + '\r\n';
+	changes.set('LAST-MODIFIED', [line('last-modified', stamp)]);
+	changes.set('DTSTAMP', [line('dtstamp', stamp)]);
+	if (rescheduled) changes.set('SEQUENCE', [line('sequence', current.sequence + 1)]);
+
+	const needsZone =
+		rescheduled &&
+		!fields.allDay &&
+		!root
+			.getAllSubcomponents('vtimezone')
+			.some((component) => component.getFirstPropertyValue('tzid') === zone);
+	return patch(original, changes, needsZone ? zoneFor(zone, [Date.parse(fields.startsAt)]) : null);
+}
+
+/** The file's lines, each with its folded original text and its unfolded content. */
+function linesOf(text: string, eol: string) {
+	const physical = text.split(eol);
+	const ending = physical.at(-1) === '' ? physical.pop() : undefined;
+	const lines: { raw: string[]; content: string }[] = [];
+	for (const part of physical) {
+		const last = lines.at(-1);
+		if (last && (part.startsWith(' ') || part.startsWith('\t'))) {
+			last.raw.push(part);
+			last.content += part.slice(1);
+		} else {
+			lines.push({ raw: [part], content: part });
+		}
+	}
+	return { lines, ending: ending !== undefined };
+}
+
+const nameOf = (content: string) => content.split(/[;:]/, 1)[0].toUpperCase();
+
+/** Sets or removes the master event's properties in the text, leaving every other line as it was. */
+function patch(
+	original: string,
+	changes: Map<string, string[] | null>,
+	zone: ICAL.Component | null
+) {
+	const eol = original.includes('\r\n') ? '\r\n' : '\n';
+	const { lines, ending } = linesOf(original, eol);
+	const fold = (content: string) => ICAL.helpers.foldline(content).split('\r\n');
+
+	// The master event: the first VEVENT without a RECURRENCE-ID, its own lines only.
+	type Block = { begin: number; end: number; own: number[] };
+	let master: Block | null = null;
+	let fallback: Block | null = null;
+	for (let index = 0; index < lines.length && !master; index++) {
+		if (lines[index].content.toUpperCase() !== 'BEGIN:VEVENT') continue;
+		const own: number[] = [];
+		let depth = 0;
+		let end = index + 1;
+		for (; end < lines.length; end++) {
+			const content = lines[end].content.toUpperCase();
+			if (content.startsWith('BEGIN:')) depth += 1;
+			else if (content.startsWith('END:')) {
+				if (depth === 0) break;
+				depth -= 1;
+			} else if (depth === 0) own.push(end);
+		}
+		const block = { begin: index, end, own };
+		fallback ??= block;
+		if (!own.some((at) => nameOf(lines[at].content) === 'RECURRENCE-ID')) master = block;
+		index = end;
+	}
+	const event = master ?? fallback;
+	if (!event) return original;
+
+	// Where new lines go: before the event's first part (an alert), or before its END.
+	const firstPart = lines.findIndex(
+		(line, index) => index > event.begin && index < event.end && /^BEGIN:/i.test(line.content)
+	);
+	const insertAt = firstPart >= 0 ? firstPart : event.end;
+	const replaced = new Map<number, string[]>();
+	const removed = new Set<number>();
+	const added: string[] = [];
+	for (const [name, values] of changes) {
+		const at = event.own.filter((index) => nameOf(lines[index].content) === name);
+		at.forEach((index) => removed.add(index));
+		if (!values) continue;
+		const folded = values.flatMap(fold);
+		if (at.length) replaced.set(at[0], folded);
+		else added.push(...folded);
+	}
+
+	const out: string[] = [];
+	lines.forEach((line, index) => {
+		if (zone && index === event.begin) out.push(...zone.toString().split('\r\n'));
+		if (index === insertAt) out.push(...added);
+		if (replaced.has(index)) out.push(...replaced.get(index)!);
+		else if (!removed.has(index)) out.push(...line.raw);
+	});
+	if (insertAt >= lines.length) out.push(...added);
+	return out.join(eol) + (ending ? eol : '');
 }
