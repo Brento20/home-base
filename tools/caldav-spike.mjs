@@ -6,9 +6,11 @@
 // also adds, edits and deletes two test events, only ever in a calendar named "home base test"
 // (make that calendar in the Calendar app first: a Worker can't create calendars).
 //
-//   read -s APPLE_APP_PASSWORD && export APPLE_APP_PASSWORD     (paste it; nothing shows)
-//   APPLE_ID=you@icloud.com node tools/caldav-spike.mjs          (reads only)
-//   APPLE_ID=you@icloud.com node tools/caldav-spike.mjs --write  (and the write tests)
+//   node tools/caldav-spike.mjs           (reads only)
+//   node tools/caldav-spike.mjs --write   (and the write tests)
+//
+// It asks for your Apple Account email and the app-specific password (the password doesn't show
+// as you paste it). APPLE_ID and APPLE_APP_PASSWORD in the environment skip the questions.
 //
 // The app-specific password comes from account.apple.com › Sign-In and Security ›
 // App-Specific Passwords. Revoke it there when you're done if you like.
@@ -16,7 +18,9 @@
 // It writes caldav-spike-report.json: calendar names, counts, field names and timings, never an
 // event's title, notes, place or people, so the report is safe to send back.
 import { writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline/promises';
+import { createInterface as createAsker } from 'node:readline/promises';
+import { createInterface } from 'node:readline';
+import { Writable } from 'node:stream';
 import ICAL from 'ical.js';
 
 const BASE = process.env.CALDAV_URL ?? 'https://caldav.icloud.com/';
@@ -505,7 +509,7 @@ async function writeTests(calendars) {
 					'  • Sun 4 April 2027, 1:30 to 3:30am, with a map of the Opera House and a link\n' +
 					'  • Fri 1 and Sat 2 January 2027, all day\n'
 			);
-			const ask = createInterface({ input: process.stdin, output: process.stdout });
+			const ask = createAsker({ input: process.stdin, output: process.stdout });
 			const answer = (
 				await ask.question('  Do both look right on your iPhone? (y/n, then Return) ')
 			)
@@ -564,13 +568,44 @@ async function writeTests(calendars) {
 	}
 }
 
+/** Asks a question in the terminal; with `hidden`, what's typed or pasted isn't shown. */
+function ask(question, hidden = false) {
+	return new Promise((resolve) => {
+		let muted = false;
+		// Everything the prompt echoes goes through here, so a hidden answer never reaches the screen.
+		const output = new Writable({
+			write(chunk, encoding, done) {
+				if (!muted) process.stdout.write(chunk, encoding);
+				done();
+			}
+		});
+		const prompt = createInterface({ input: process.stdin, output, terminal: true });
+		prompt.question(question, (answer) => {
+			muted = false;
+			if (hidden) process.stdout.write('\n');
+			prompt.close();
+			resolve(answer.trim());
+		});
+		muted = hidden;
+	});
+}
+
 async function main() {
 	if (!process.env.APPLE_ID || !process.env.APPLE_APP_PASSWORD) {
-		console.error(
-			'Needs APPLE_ID and APPLE_APP_PASSWORD:\n' +
-				'  read -s APPLE_APP_PASSWORD && export APPLE_APP_PASSWORD\n' +
-				'  APPLE_ID=you@icloud.com node tools/caldav-spike.mjs [--write]'
-		);
+		if (!process.stdin.isTTY) {
+			console.error(
+				'Run it in Terminal (it asks for your Apple Account email and password), or set APPLE_ID and APPLE_APP_PASSWORD.'
+			);
+			process.exit(1);
+		}
+		process.env.APPLE_ID ||= await ask('Apple Account email: ');
+		process.env.APPLE_APP_PASSWORD ||= (
+			await ask('App-specific password (paste it, it won’t show): ', true)
+		).replace(/\s+/g, '');
+		console.log('');
+	}
+	if (!process.env.APPLE_ID.includes('@') || !process.env.APPLE_APP_PASSWORD) {
+		console.error('That needs an email address and the app-specific password. Try again.');
 		process.exit(1);
 	}
 	console.log(
