@@ -38,7 +38,9 @@ export function redirectFor(stage: Stage, routeId: string | null): string | null
 		routeId === '/privacy' ||
 		routeId === '/release-notes' ||
 		routeId === '/logout' ||
-		routeId === '/session'
+		routeId === '/session' ||
+		// The calendar sync job, which brings its own key (src/routes/calendar-sync).
+		routeId === '/calendar-sync'
 	)
 		return null;
 

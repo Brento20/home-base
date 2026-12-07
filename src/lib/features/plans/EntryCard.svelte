@@ -1,8 +1,9 @@
 <script lang="ts">
 	/**
 	 * A plan or a dinner as a tappable glass card: a small coloured label (when it is), the
-	 * title, an optional detail line, and a chevron. The Plans list (PlanRow) and the calendar's
-	 * day list both use it, so the two always match.
+	 * title, an optional detail line, the calendar it came from (an event brought in from Apple
+	 * Calendar), and a chevron. The Plans list (PlanRow) and the calendar's day list both use it,
+	 * so the two always match.
 	 */
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon, { type IconName } from '#lib/ui/Icon.svelte';
@@ -19,9 +20,11 @@
 		detail?: string;
 		/** Over (an earlier plan today, a cooked dinner): shown dimmed. */
 		past?: boolean;
+		/** The calendar an event came from, with its colour. */
+		source?: { name: string; colour: string | null; onlyYou: boolean } | null;
 	}
 
-	let { href, when, icon, tone = 'plan', title, detail, past = false }: Props = $props();
+	let { href, when, icon, tone = 'plan', title, detail, past = false, source }: Props = $props();
 </script>
 
 <a class="entry-card" class:past {href}>
@@ -32,6 +35,10 @@
 		</span>
 		<span class="title">{title}</span>
 		{#if detail}<span class="detail one-line">{detail}</span>{/if}
+		{#if source}<span class="source one-line"
+				><span class="source-dot" style:--dot={source.colour ?? 'var(--colour-text-faint)'}
+				></span>{source.name}{source.onlyYou ? ' · only you' : ''}</span
+			>{/if}
 		<span class="chevron"><Icon name="chevron" size={18} /></span>
 	</span>
 </a>
@@ -94,9 +101,26 @@
 		color: var(--colour-text-muted);
 	}
 
+	.source {
+		grid-column: 1;
+		margin-top: 4px;
+		font-size: var(--text-caption);
+		color: var(--colour-text-muted);
+	}
+
+	.source-dot {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		margin-right: 6px;
+		border-radius: 50%;
+		background: var(--dot);
+		vertical-align: 1px;
+	}
+
 	.chevron {
 		grid-column: 2;
-		grid-row: 1 / span 3;
+		grid-row: 1 / span 4;
 		align-self: center;
 		color: var(--colour-text-faint);
 	}

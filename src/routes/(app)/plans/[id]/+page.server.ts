@@ -17,11 +17,12 @@ export const _read = (async ({ locals, params }) => {
 		listGuests(locals, params.id),
 		listFriends(locals)
 	]);
-	// Friends whose homes this plan could still invite (your own plans only).
+	// Friends whose homes this plan could still invite (your own plans, not calendar events).
 	const invited = new Set((plan.guestHomes ?? []).map((home) => home.name));
-	const invitable = plan.invitedBy
-		? []
-		: friends.filter((friend) => friend.homeName && !invited.has(friend.homeName));
+	const invitable =
+		plan.invitedBy || plan.calendar
+			? []
+			: friends.filter((friend) => friend.homeName && !invited.has(friend.homeName));
 	return { plan, guests, invitable, today: todayISO() };
 }) satisfies PageServerLoad;
 

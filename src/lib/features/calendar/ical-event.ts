@@ -333,6 +333,93 @@ export function readEvent(file: string, { timeZone }: { timeZone: string }): Rea
 	return event ? readMaster(event, timeZone) : null;
 }
 
+/** One occurrence of an event: the event itself, or one day of a repeating series. */
+export interface Occurrence extends ReadEvent {
+	/** Which occurrence, as its recurrence id in the event's own time ('' when it doesn't repeat). */
+	occurrence: string;
+}
+
+/** How many occurrences of a series are looked at before giving up on reaching the window. */
+const MAX_STEPS = 2000;
+
+/** A floating time from a series, as an instant: in the zone its start was written in. */
+function instantOfTime(time: ICAL.Time, tzid: unknown, homeZone: string) {
+	if (time.isDate) return instantOf(time.year, time.month, time.day, 0, 0, 0, homeZone);
+	if (time.zone?.tzid === 'UTC' || time.zone === ICAL.Timezone.utcTimezone)
+		return Date.UTC(time.year, time.month - 1, time.day, time.hour, time.minute, time.second);
+	const zone = typeof tzid === 'string' && knownZone(tzid) ? tzid : homeZone;
+	return instantOf(time.year, time.month, time.day, time.hour, time.minute, time.second, zone);
+}
+
+/**
+ * The event's occurrences that overlap `from`..`until` (instants): the event itself when it
+ * doesn't repeat, or each day of a series, with its exceptions (moved or retitled days) and
+ * without its skipped or cancelled ones. Empty for a cancelled event or a file that isn't one.
+ */
+export function readOccurrences(
+	file: string,
+	{ timeZone, from, until }: { timeZone: string; from: number; until: number }
+): Occurrence[] {
+	let root: ICAL.Component;
+	try {
+		root = new ICAL.Component(ICAL.parse(file));
+	} catch {
+		return [];
+	}
+	const master = root.name === 'vevent' ? root : masterOf(root);
+	const event = master ? readMaster(master, timeZone) : null;
+	if (!master || !event || event.cancelled) return [];
+	const overlaps = (item: ReadEvent) => {
+		const start = Date.parse(item.startsAt);
+		const end = item.endsAt
+			? Date.parse(item.endsAt)
+			: start + (item.allDay ? 86_400_000 : NO_END_MINUTES * 60_000);
+		return start < until && end > from;
+	};
+	if (!event.repeats) return overlaps(event) ? [{ ...event, occurrence: '' }] : [];
+
+	const exceptions = root
+		.getAllSubcomponents('vevent')
+		.filter((each) => each !== master && each.hasProperty('recurrence-id'));
+	const series = new ICAL.Event(master, { exceptions });
+	const zone = master.getFirstProperty('dtstart')?.getParameter('tzid');
+	const length = Date.parse(event.endsAt ?? event.startsAt) - Date.parse(event.startsAt);
+	const found: Occurrence[] = [];
+	const steps = series.iterator();
+	for (let step = 0; step < MAX_STEPS; step++) {
+		const next = steps.next();
+		if (!next) break;
+		const start = instantOfTime(next, zone, timeZone);
+		if (start >= until) break;
+		const details = series.getOccurrenceDetails(next);
+		const occurrence = details.recurrenceId.toString();
+		let item: ReadEvent | null;
+		if (details.item.component !== master) {
+			// A day changed on its own: read as it is.
+			item = readMaster(details.item.component, timeZone);
+			if (!item || item.cancelled) continue;
+			item = { ...item, repeats: true };
+		} else {
+			const startsAt = new Date(start).toISOString();
+			let endsAt: string | null = null;
+			if (event.endsAt) {
+				// Same length on the wall clock, so a daylight saving change doesn't stretch it.
+				const wallEnd = details.endDate
+					? instantOfTime(
+							details.endDate,
+							master.getFirstProperty('dtend')?.getParameter('tzid') ?? zone,
+							timeZone
+						)
+					: start + length;
+				endsAt = new Date(wallEnd > start ? wallEnd : start + length).toISOString();
+			}
+			item = { ...event, startsAt, endsAt };
+		}
+		if (overlaps(item)) found.push({ ...item, occurrence });
+	}
+	return found;
+}
+
 // ---------------------------------------------------------------- writing
 
 const utcTime = (instant: number) => ICAL.Time.fromJSDate(new Date(instant), true);

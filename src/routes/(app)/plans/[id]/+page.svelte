@@ -43,7 +43,8 @@
 
 <nav class="top-bar" aria-label="Plan">
 	<a class="button-quiet back" href="/plans"><Icon name="back" size={18} /> Plans</a>
-	{#if !plan.invitedBy}<a class="button-edit" href="/plans/{plan.id}/edit">Edit</a>{/if}
+	{#if !plan.invitedBy && !plan.calendar}<a class="button-edit" href="/plans/{plan.id}/edit">Edit</a
+		>{/if}
 </nav>
 
 <article class="summary">
@@ -59,6 +60,18 @@
 			</p>
 		</div>
 	</header>
+
+	{#if plan.calendar}
+		<p class="from-calendar">
+			<span class="calendar-dot" style:--dot={plan.calendar.colour ?? 'var(--colour-text-faint)'}
+			></span>
+			<span
+				>From <strong>{plan.calendar.name}</strong>{plan.calendar.onlyYou
+					? ', which only you see'
+					: ''}. Change it in the Calendar app and home base follows within a few minutes.</span
+			>
+		</p>
+	{/if}
 
 	{#if plan.invitedBy}
 		<p class="invited-by">
@@ -304,6 +317,26 @@
 
 	.when .time {
 		color: var(--colour-text-muted);
+	}
+
+	.from-calendar {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-s);
+		margin: var(--space-l) 0 0;
+		color: var(--colour-text-muted);
+	}
+
+	.from-calendar strong {
+		color: var(--colour-text);
+	}
+
+	.calendar-dot {
+		flex: none;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--dot);
 	}
 
 	.invited-by {

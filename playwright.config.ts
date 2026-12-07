@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
  * End-to-end journeys at phone size, in sample mode (no real database). Sample data lives in
  * memory and is shared, so the journeys run one at a time.
  *
- * By default against the dev server. With E2E_WORKER=1 (as CI does, after `vite build`), against
+ * By default against the dev server. With E2E_WORKER=1 (as CI does, after `npm run build`), against
  * the real Cloudflare Worker build in wrangler, which catches what Node lets slide but Workers
  * refuse (such as making random ids while a module loads).
  */

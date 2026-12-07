@@ -41,6 +41,15 @@ export const variables = defineEnvVars({
 			'Phone notifications: how push services can reach you about this app, as mailto:you@example.com. Optional: defaults to the feedback address.',
 		schema: optional
 	},
+	SUPABASE_SECRET_KEY: {
+		description:
+			'Calendar sync: a secret key from Supabase › Project Settings › API keys (sb_secret_…), so the scheduled job can bring in calendars with nobody signed in. Keep it secret: a Cloudflare secret, never in the code. Optional: without it, calendars can’t be connected.',
+		schema: optional
+	},
+	CALDAV_URL: {
+		description: 'Only for tests: points calendar sync at a stand-in CalDAV server.',
+		schema: optional
+	},
 	ANTHROPIC_BASE_URL: {
 		description: 'Only for tests: points the AI helpers at a stand-in server.',
 		schema: optional

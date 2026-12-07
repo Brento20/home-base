@@ -30,7 +30,7 @@ jobs:
         run: npm test
 
       - name: Build
-        run: npx vite build
+        run: npm run build
 
       - name: Install the test browser
         run: npx playwright install --with-deps chromium

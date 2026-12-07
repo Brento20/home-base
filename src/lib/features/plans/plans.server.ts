@@ -52,6 +52,9 @@ interface PlanRow {
 	ends_at: string | null;
 	all_day: boolean;
 	post_id: string | null;
+	calendar_id?: string | null;
+	private_to?: string | null;
+	calendar_sources?: { name: string; colour: string | null } | null;
 	plan_invites: {
 		household_id: string;
 		guest_home: string;
@@ -62,6 +65,7 @@ interface PlanRow {
 }
 
 const COLUMNS = `id, household_id, title, notes, location, starts_at, ends_at, all_day, post_id,
+	calendar_id, private_to, calendar_sources ( name, colour ),
 	plan_invites ( household_id, guest_home, host_home, invited_by_name ),
 	plan_responses ( profile_id, response )`;
 
@@ -81,6 +85,14 @@ function toPlan(row: PlanRow, { home, me }: { home: string; me: string }): Plan 
 		allDay: row.all_day,
 		postId: row.post_id
 	};
+	if (row.calendar_id) {
+		// From someone's calendar (src/lib/features/calendar): changed there, not here.
+		plan.calendar = {
+			name: row.calendar_sources?.name || 'Calendar',
+			colour: row.calendar_sources?.colour ?? null,
+			onlyYou: Boolean(row.private_to)
+		};
+	}
 	const invites = row.plan_invites ?? [];
 	if (row.household_id !== home) {
 		// Another home's plan: the only invite row you can see is your own home's.

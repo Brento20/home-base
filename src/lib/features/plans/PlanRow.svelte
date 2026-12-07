@@ -32,6 +32,7 @@
 		when={describePlanTime(plan)}
 		title={plan.title}
 		detail={detail || undefined}
+		source={plan.calendar}
 		{past}
 	/>
 </li>

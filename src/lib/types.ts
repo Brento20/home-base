@@ -153,6 +153,11 @@ export interface Plan {
 	guestHomes?: { id: string; name: string }[];
 	/** Your answer, on a plan with guests: going, not going, or none yet. */
 	myResponse?: PlanResponse | null;
+	/**
+	 * Set on an event brought in from someone's calendar: which one. It's changed in Calendar,
+	 * not in home base. `onlyYou`: from a calendar only you see.
+	 */
+	calendar?: { name: string; colour: string | null; onlyYou: boolean } | null;
 }
 
 export type PlanResponse = 'going' | 'not_going';

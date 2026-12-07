@@ -97,6 +97,24 @@
 		</ul>
 	</section>
 
+	<section id="version-1-2">
+		<h2>Version 1.2 · 7 December 2026</h2>
+		<h3>New</h3>
+		<ul>
+			<li>
+				<strong>Apple Calendar,</strong> in You &amp; friends › Preferences › Calendars: connect
+				your Apple Account with an app-specific password and choose which calendars come in. Their
+				events show in Plans with the calendar’s colour and keep up within a few minutes. Mark a
+				calendar
+				<strong>Only me</strong> and nobody else in the home sees its events. For now you change them
+				in the Calendar app; changing them from home base comes next.
+			</li>
+		</ul>
+		<p>
+			The <a href="/privacy">privacy page</a> has a new section on what calendar sync reads and keeps.
+		</p>
+	</section>
+
 	<section id="version-1-1">
 		<h2>Version 1.1 · 4 December 2026</h2>
 		<h3>Coming soon</h3>

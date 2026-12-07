@@ -1,6 +1,12 @@
 import ICAL from 'ical.js';
 import { describe, expect, it } from 'vitest';
-import { readEvent, vtimezone, writeEvent, type EventFields } from './ical-event.js';
+import {
+	readEvent,
+	readOccurrences,
+	vtimezone,
+	writeEvent,
+	type EventFields
+} from './ical-event.js';
 
 const SYDNEY = 'Australia/Sydney';
 const NOW = new Date('2026-12-07T06:00:00Z');
@@ -417,5 +423,133 @@ describe('changing an event Apple wrote', () => {
 			startsAt: '2026-12-12T08:00:00.000Z',
 			endsAt: '2026-12-12T10:00:00.000Z'
 		});
+	});
+});
+
+describe('readOccurrences', () => {
+	const series = (extra: string[] = [], exceptions: string[][] = []) =>
+		[
+			'BEGIN:VCALENDAR',
+			'VERSION:2.0',
+			'BEGIN:VEVENT',
+			'UID:gym-1',
+			'DTSTART;TZID=Australia/Sydney:20260930T090000',
+			'DTEND;TZID=Australia/Sydney:20260930T100000',
+			'RRULE:FREQ=WEEKLY;COUNT=6',
+			'SUMMARY:Gym',
+			...extra,
+			'END:VEVENT',
+			...exceptions.flatMap((lines) => ['BEGIN:VEVENT', 'UID:gym-1', ...lines, 'END:VEVENT']),
+			'END:VCALENDAR',
+			''
+		].join('\r\n');
+	const all = { timeZone: SYDNEY, from: Date.parse('2026-09-01'), until: Date.parse('2027-01-01') };
+
+	it('gives each day of a series at the same wall-clock time across daylight saving', () => {
+		const days = readOccurrences(series(), all);
+		expect(days.map((day) => day.occurrence)).toEqual([
+			'2026-09-30T09:00:00',
+			'2026-10-07T09:00:00',
+			'2026-10-14T09:00:00',
+			'2026-10-21T09:00:00',
+			'2026-10-28T09:00:00',
+			'2026-11-04T09:00:00'
+		]);
+		// 9am AEST (UTC+10), then 9am AEDT (UTC+11) after 4 October.
+		expect(days[0].startsAt).toBe('2026-09-29T23:00:00.000Z');
+		expect(days[0].endsAt).toBe('2026-09-30T00:00:00.000Z');
+		expect(days[1].startsAt).toBe('2026-10-06T22:00:00.000Z');
+		expect(days[1].endsAt).toBe('2026-10-06T23:00:00.000Z');
+		expect(days.every((day) => day.repeats && day.title === 'Gym')).toBe(true);
+	});
+
+	it('skips removed days and uses changed ones as they are', () => {
+		const days = readOccurrences(
+			series(
+				['EXDATE;TZID=Australia/Sydney:20261014T090000'],
+				[
+					[
+						'RECURRENCE-ID;TZID=Australia/Sydney:20261021T090000',
+						'DTSTART;TZID=Australia/Sydney:20261021T110000',
+						'DTEND;TZID=Australia/Sydney:20261021T120000',
+						'SUMMARY:Gym, later'
+					],
+					[
+						'RECURRENCE-ID;TZID=Australia/Sydney:20261028T090000',
+						'DTSTART;TZID=Australia/Sydney:20261028T090000',
+						'DTEND;TZID=Australia/Sydney:20261028T100000',
+						'STATUS:CANCELLED',
+						'SUMMARY:Gym'
+					]
+				]
+			),
+			all
+		);
+		expect(days.map((day) => day.occurrence)).toEqual([
+			'2026-09-30T09:00:00',
+			'2026-10-07T09:00:00',
+			'2026-10-21T09:00:00',
+			'2026-11-04T09:00:00'
+		]);
+		const moved = days[2];
+		expect(moved.title).toBe('Gym, later');
+		expect(moved.startsAt).toBe('2026-10-21T00:00:00.000Z');
+	});
+
+	it('keeps to the window, and an endless series ends there', () => {
+		const days = readOccurrences(series().replace('COUNT=6', 'INTERVAL=1'), {
+			timeZone: SYDNEY,
+			from: Date.parse('2026-10-15T00:00:00Z'),
+			until: Date.parse('2026-11-01T00:00:00Z')
+		});
+		expect(days.map((day) => day.occurrence)).toEqual([
+			'2026-10-21T09:00:00',
+			'2026-10-28T09:00:00'
+		]);
+	});
+
+	it('gives a one-off event once, and nothing for a cancelled one or one outside the window', () => {
+		expect(readOccurrences(APPLE, { ...all, until: Date.parse('2030-01-01') })).toHaveLength(1);
+		expect(readOccurrences(APPLE, { ...all, until: Date.parse('2030-01-01') })[0].occurrence).toBe(
+			''
+		);
+		expect(
+			readOccurrences(APPLE.replace('END:VEVENT', 'STATUS:CANCELLED\r\nEND:VEVENT'), {
+				...all,
+				until: Date.parse('2030-01-01')
+			})
+		).toEqual([]);
+		expect(
+			readOccurrences(APPLE, {
+				...all,
+				from: Date.parse('2031-01-01'),
+				until: Date.parse('2032-01-01')
+			})
+		).toEqual([]);
+	});
+
+	it('repeats all-day events by date', () => {
+		const birthday = [
+			'BEGIN:VCALENDAR',
+			'BEGIN:VEVENT',
+			'UID:bday',
+			'DTSTART;VALUE=DATE:20261201',
+			'DTEND;VALUE=DATE:20261202',
+			'RRULE:FREQ=YEARLY',
+			'SUMMARY:Sam’s birthday',
+			'END:VEVENT',
+			'END:VCALENDAR',
+			''
+		].join('\r\n');
+		const days = readOccurrences(birthday, {
+			timeZone: SYDNEY,
+			from: Date.parse('2026-11-01'),
+			until: Date.parse('2028-01-01')
+		});
+		expect(days.map((day) => [day.occurrence, day.allDay, day.endsAt])).toEqual([
+			['2026-12-01', true, null],
+			['2027-12-01', true, null]
+		]);
+		expect(days[0].startsAt).toBe('2026-11-30T13:00:00.000Z'); // midnight AEDT
 	});
 });

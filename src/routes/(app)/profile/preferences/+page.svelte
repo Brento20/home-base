@@ -2,7 +2,8 @@
 	/**
 	 * Preferences: how home base looks and behaves for you, and only you (your housemates keep
 	 * their own). Notifications on this phone, appearance (light or dark, the background through
-	 * the day), then calmer screens and Today (display preferences). Everything saves as you tap. A quiet
+	 * the day), then calmer screens and Today (display preferences). Everything saves as you tap.
+	 * Calendars (Apple Calendar sync) has a page of its own. A quiet
 	 * link at the foot opens the connection log.
 	 */
 	import AppearanceSettings from '#lib/features/account/AppearanceSettings.svelte';
@@ -29,6 +30,20 @@
 
 <NotificationSettings pushKey={data.pushKey} sampleMode={data.sampleMode} />
 
+<section class="calendars" aria-labelledby="calendars-heading">
+	<h2 id="calendars-heading" class="group-title">Calendars</h2>
+	<ul class="grouped">
+		<li>
+			<a class="grouped-row" href="/profile/preferences/calendars"
+				><span class="grouped-label"
+					>Apple Calendar<span class="grouped-sub">Bring your calendars’ events into Plans</span
+					></span
+				><span class="grouped-chevron"><Icon name="chevron" size={16} /></span></a
+			>
+		</li>
+	</ul>
+</section>
+
 <AppearanceSettings />
 
 <DisplaySettings saved={data.display} />
@@ -42,6 +57,10 @@
 	.explain {
 		margin: 0 0 var(--space-l);
 		color: var(--colour-text-muted);
+	}
+
+	.calendars {
+		margin-bottom: var(--space-xl);
 	}
 
 	.footnote {

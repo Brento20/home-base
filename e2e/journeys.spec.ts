@@ -657,6 +657,27 @@ test('House-sitter link: pick what to share, open it signed out, stop it', async
 	expect(errors).toEqual([]);
 });
 
+test('Calendars: an event from Apple Calendar says where it came from and is changed there', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/plans/sample-plan-calendar');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pilates');
+	await expect(page.locator('.from-calendar')).toContainText('From Chris & Brenton');
+	// Changed in Calendar, so no Edit and no inviting friends here.
+	await expect(page.getByRole('link', { name: 'Edit' })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Invite friends' })).toHaveCount(0);
+	await open(page, '/plans/sample-plan-calendar/edit');
+	await expect(page).toHaveURL(/\/plans\/sample-plan-calendar$/);
+
+	// Preferences › Calendars: where calendars are connected (not on sample data).
+	await open(page, '/profile/preferences');
+	await page.getByRole('link', { name: /Apple Calendar/ }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Calendars');
+	await expect(page.getByText('it’s off on sample data')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('Plan invites: answer for yourself, see who is going, invite a friend, add someone you went with', async ({
 	page
 }) => {
@@ -1266,7 +1287,11 @@ test('Money: my own spending, a kept receipt, work for tax time, and reports by 
 	await open(page, '/money/sample-group-place/reports');
 	await page.getByRole('link', { name: 'Week', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
-	await expect(page.getByRole('link', { name: /^week of 30 Nov/ })).toHaveAttribute(
+	// This week's bar: weeks start on Monday.
+	const monday = new Date();
+	monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+	const thisWeek = `week of ${monday.getDate()} ${monday.toLocaleString('en-AU', { month: 'short' })}`;
+	await expect(page.getByRole('link', { name: new RegExp(`^${thisWeek}`) })).toHaveAttribute(
 		'aria-current',
 		'true'
 	);

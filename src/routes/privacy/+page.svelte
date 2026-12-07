@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '30 November 2026';
+	const UPDATED = '7 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -281,6 +281,36 @@
 	</section>
 
 	<section>
+		<h2>Apple Calendar</h2>
+		<p>
+			Connecting your calendars is optional, and only you can do it for your Apple Account (You
+			&amp; friends › Preferences › Calendars). When you do:
+		</p>
+		<ul>
+			<li>
+				You give home base an <strong>app-specific password</strong>, never your Apple Account
+				password. It’s locked with a key that lives only on home base’s server, so it can’t be read
+				from the database, not even by Brenton. Revoke it at account.apple.com whenever you like and
+				home base stops at once.
+			</li>
+			<li>
+				Every few minutes home base’s server reads <strong>only the calendars you chose</strong>,
+				for the last week and the next 90 days, and keeps a copy of each event (its title, time,
+				place, notes and link, and the event exactly as Apple sent it, so nothing of yours is lost
+				when home base writes changes back later).
+			</li>
+			<li>
+				Events from a calendar you mark <strong>Only me</strong> are seen by you and nobody else in your
+				home. Events from your other chosen calendars are seen by your home, like any plan.
+			</li>
+			<li>
+				Disconnect, or leave the home, and the password, your calendar list and every event that
+				came from them are deleted from home base. Nothing changes in your calendars themselves.
+			</li>
+		</ul>
+	</section>
+
+	<section>
 		<h2>Where it lives</h2>
 		<ul>
 			<li>
@@ -304,6 +334,12 @@
 				<strong>Apple, Google or Mozilla</strong> deliver phone notifications, depending on your phone
 				and browser. Each notification is encrypted before it leaves home base, so the delivery service
 				can’t read it; your phone unlocks it and shows it.
+			</li>
+			<li>
+				<strong>Apple</strong> holds your calendars in iCloud; home base’s server talks to it only
+				for the calendars you connect (<a href="https://www.apple.com/legal/privacy/"
+					>their privacy policy</a
+				>).
 			</li>
 			<li>
 				<strong>Recipe websites:</strong> when you import from a link, home base’s server visits that
