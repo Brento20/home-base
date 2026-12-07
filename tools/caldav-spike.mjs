@@ -324,10 +324,20 @@ async function readCalendar(calendar) {
 		depth: 1,
 		body: `<?xml version="1.0" encoding="utf-8"?><c:calendar-query ${XMLNS}><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${stamp(from)}" end="${stamp(to)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`
 	});
-	const files = responses(query.text)
-		.map(({ props }) => textOf(props, 'calendar-data'))
-		.filter(Boolean);
+	const answered = responses(query.text);
+	const files = answered.map(({ props }) => textOf(props, 'calendar-data')).filter(Boolean);
 	const census = fieldCensus(files);
+	// How the answer was shaped (tags only, never text), and how many events the calendar holds
+	// at all, so an empty read can be told apart from an empty calendar.
+	census.queryResponses = answered.length;
+	census.queryShape = query.text
+		.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '')
+		.replace(/>[^<]+</g, '><')
+		.slice(0, 600);
+	const all = await propfind(calendar.url, 1, '<d:getetag/><d:getcontenttype/>');
+	census.itemsInCalendar = responses(all.text).filter(
+		({ href }) => !same(resolve(href, all.url), calendar.url)
+	).length;
 
 	let changes = null;
 	if (calendar.syncToken) {
@@ -361,7 +371,8 @@ async function getEvent(url) {
 }
 
 async function writeTests(calendars) {
-	const target = calendars.find((c) => c.name === TEST_CALENDAR);
+	const wanted = TEST_CALENDAR.trim().toLowerCase();
+	const target = calendars.find((c) => c.name.trim().toLowerCase() === wanted);
 	if (!target) {
 		step(`Find the "${TEST_CALENDAR}" calendar`, false, {
 			hint: `Make a calendar called "${TEST_CALENDAR}" in the Calendar app (in iCloud), then run again`
@@ -624,6 +635,7 @@ async function main() {
 					events: read.events,
 					repeating: read.repeating,
 					allDay: read.allDay,
+					itemsInCalendar: read.itemsInCalendar,
 					parseCpuMs: read.parseCpuMs
 				}
 			);
