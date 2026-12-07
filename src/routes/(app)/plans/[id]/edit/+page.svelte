@@ -23,14 +23,6 @@
 	{/snippet}
 </PageHeader>
 
-{#if data.plan.calendar}
-	<p class="calendar-note">
-		{data.plan.calendar.homeBase
-			? 'It’s in the home base calendar'
-			: `It’s in ${data.plan.calendar.name}`}, so saving changes it in Calendar too.
-	</p>
-{/if}
-
 <PlanForm
 	values={form?.values ?? data.values}
 	errors={form?.errors}
@@ -38,15 +30,4 @@
 	submitLabel="Save"
 />
 
-<ConfirmDelete
-	action="?/delete"
-	label="Delete plan"
-	confirmLabel={data.plan.calendar ? 'Tap again: it goes from Calendar too' : undefined}
-/>
-
-<style>
-	.calendar-note {
-		margin: 0 0 var(--space-l);
-		color: var(--colour-text-muted);
-	}
-</style>
+<ConfirmDelete action="?/delete" label="Delete plan" />

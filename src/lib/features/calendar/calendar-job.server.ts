@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { caldav, type DavProblem, type EventFile } from './caldav.js';
 import { adminClient, calendarSyncReady, davBase, openPassword } from './calendar-env.server.js';
+import { sameEvent } from './lookalike.js';
 import { planFromEvent } from './plan-fields.js';
 import { pushChange, type OutboxItem, type PushStore } from './push.js';
 import { readFile, syncCalendar, windowFor, type ReadFile, type SyncStore } from './sync.js';
@@ -21,11 +22,11 @@ const DUE_AFTER_MS = 4 * 60_000;
 const MAX_ATTEMPTS = 300;
 
 const SOURCE_PROBLEMS: Record<DavProblem, string> = {
-	'signed-out': 'iCloud stopped accepting the password. Put a new one in to carry on.',
-	unreachable: 'iCloud didn’t answer last time. Trying again shortly.',
-	gone: 'This calendar isn’t in iCloud any more.',
-	conflict: 'iCloud turned the last check down. Trying again shortly.',
-	refused: 'iCloud turned the last check down. Trying again shortly.'
+	'signed-out': 'Paused. Enter a new password.',
+	unreachable: 'Couldn’t reach iCloud. Retrying soon.',
+	gone: 'No longer in iCloud.',
+	conflict: 'Couldn’t sync. Retrying soon.',
+	refused: 'Couldn’t sync. Retrying soon.'
 };
 
 interface Account {
@@ -85,6 +86,105 @@ function planRows(source: SourceRow, files: ReadFile[]) {
 	return rows;
 }
 
+/**
+ * Plans the home made itself that are the same as events coming in (src/lib/features/calendar/
+ * lookalike.ts), by the event's source_uid: plans of its own, or ones home base sent to the home
+ * base calendar (whose copy there is then deleted, so iCloud doesn't have it twice either).
+ */
+async function lookalikes(
+	db: SupabaseClient,
+	source: SourceRow,
+	rows: ReturnType<typeof planRows>
+): Promise<Map<string, string>> {
+	const twins = new Map<string, string>();
+	const singles = rows.filter((row) => row.calendar_occurrence === '' && !row.private_to);
+	if (!singles.length) return twins;
+	const candidates = (check(
+		await db
+			.from('plans')
+			.select(
+				'id, title, location, starts_at, all_day, calendar_id, calendar_href, calendar_occurrence, calendar_sources ( home_base )'
+			)
+			.eq('household_id', source.household_id)
+			.is('private_to', null)
+			.in('starts_at', [...new Set(singles.map((row) => row.starts_at))])
+	) ?? []) as unknown as {
+		id: string;
+		title: string;
+		location: string;
+		starts_at: string;
+		all_day: boolean;
+		calendar_id: string | null;
+		calendar_href: string | null;
+		calendar_occurrence: string | null;
+		calendar_sources: { home_base: boolean } | null;
+	}[];
+	const open = candidates.filter(
+		(plan) =>
+			plan.calendar_id === null ||
+			(plan.calendar_id !== source.id &&
+				plan.calendar_occurrence === '' &&
+				plan.calendar_sources?.home_base)
+	);
+	const taken = new Set<string>();
+	const sentCopies: { id: string; source: string; href: string }[] = [];
+	for (const row of singles) {
+		const twin = open.find(
+			(plan) =>
+				!taken.has(plan.id) &&
+				sameEvent(
+					{
+						title: plan.title,
+						location: plan.location,
+						startsAt: plan.starts_at,
+						allDay: plan.all_day
+					},
+					{ title: row.title, location: row.location, startsAt: row.starts_at, allDay: row.all_day }
+				)
+		);
+		if (!twin) continue;
+		taken.add(twin.id);
+		twins.set(row.source_uid, twin.id);
+		if (twin.calendar_id && twin.calendar_href)
+			sentCopies.push({ id: twin.id, source: twin.calendar_id, href: twin.calendar_href });
+	}
+	if (!twins.size) return twins;
+	// Nothing still waiting to go to the home base calendar for these plans, and the copies
+	// already there are deleted.
+	check(
+		await db
+			.from('calendar_outbox')
+			.delete()
+			.in('plan_id', [...twins.values()])
+			.eq('action', 'put')
+	);
+	if (sentCopies.length) {
+		const files = (check(
+			await db
+				.from('calendar_files')
+				.select('source_id, href, etag')
+				.in(
+					'href',
+					sentCopies.map((copy) => copy.href)
+				)
+		) ?? []) as { source_id: string; href: string; etag: string }[];
+		check(
+			await db.from('calendar_outbox').insert(
+				sentCopies.map((copy) => ({
+					household_id: source.household_id,
+					source_id: copy.source,
+					action: 'delete',
+					href: copy.href,
+					etag:
+						files.find((file) => file.source_id === copy.source && file.href === copy.href)?.etag ||
+						null
+				}))
+			)
+		);
+	}
+	return twins;
+}
+
 /** Saves events read from a calendar and makes their plans match (sync, and a push that lost). */
 async function saveFiles(db: SupabaseClient, source: SourceRow, files: ReadFile[]) {
 	if (!files.length) return;
@@ -120,15 +220,24 @@ async function saveFiles(db: SupabaseClient, source: SourceRow, files: ReadFile[
 			plan as { id: string; calendar_id: string | null }
 		])
 	);
+	const twins = await lookalikes(db, source, rows);
 	const updates = [];
 	const inserts = [];
+	const copies: string[] = [];
 	for (const row of rows) {
 		const found = existing.get(row.source_uid);
-		if (!found) inserts.push(row);
+		const twin = twins.get(row.source_uid);
+		if (twin && (!found || found.calendar_id === source.id)) {
+			// The same thing, added in home base too: the event takes that plan over, and a copy
+			// brought in before goes.
+			if (found && found.id !== twin) copies.push(found.id);
+			updates.push({ id: twin, ...row });
+		} else if (!found) inserts.push(row);
 		else if (found.calendar_id === null || found.calendar_id === source.id)
 			updates.push({ id: found.id, ...row });
 		// Otherwise another calendar in the home already brings this event in.
 	}
+	if (copies.length) check(await db.from('plans').delete().in('id', copies));
 	if (updates.length) check(await db.from('plans').upsert(updates, { onConflict: 'id' }));
 	if (inserts.length)
 		check(
@@ -396,7 +505,7 @@ export async function flushOutbox({
 			// A calendar shared read-only, or something iCloud won't take: say so and let it go.
 			await db
 				.from('calendar_sources')
-				.update({ problem: 'iCloud wouldn’t take a change from home base for this calendar.' })
+				.update({ problem: 'iCloud didn’t accept a change from home base.' })
 				.eq('id', source.id);
 			await finish();
 		} else {

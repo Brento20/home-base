@@ -2,10 +2,12 @@
 	/**
 	 * Plans and dinners as a month: a glass calendar with dots under each day (the accent for plans,
 	 * lilac for dinner) and the chosen day listed underneath. Tap a day to see it; swipe the
-	 * calendar or use the arrows to change month.
+	 * calendar or use the arrows to change month. The day you tapped goes in the address (`day`),
+	 * so coming back from a plan finds you where you were.
 	 */
 	import { fly } from 'svelte/transition';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { formatDayLabel, formatLongDate, formatTimeOfDay } from '#lib/time.js';
@@ -13,6 +15,7 @@
 	import { entriesByDate, monthGrid, monthLabel, monthOf, shiftMonth } from './calendar.js';
 	import EntryCard from './EntryCard.svelte';
 	import PlanRow from './PlanRow.svelte';
+	import { plansPlace } from './plans-place.js';
 
 	interface Props {
 		month: string;
@@ -44,7 +47,11 @@
 	let asked = $state<string | null>(null);
 	const month = $derived(asked ?? loadedMonth);
 	const waiting = $derived(loading || month !== loadedMonth);
-	afterNavigate(() => (asked = null));
+	afterNavigate(({ to }) => {
+		asked = null;
+		const day = to?.url.searchParams.get('day');
+		if (day) picked = day;
+	});
 
 	const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -55,7 +62,16 @@
 	const shownDates = $derived(new Set(weeks.flat().map((day) => day.date)));
 
 	// The day you tapped, or today when it's on screen, or the 1st.
-	let picked = $state<string | null>(null);
+	let picked = $state<string | null>(page.url.searchParams.get('day'));
+
+	/** Shows a day, and keeps it in the address without a trip anywhere (Back still leaves). */
+	function pick(date: string) {
+		picked = date;
+		const url = new URL(page.url.href);
+		url.searchParams.set('day', date);
+		replaceState(url, page.state);
+		plansPlace.set(url);
+	}
 	const selected = $derived.by(() => {
 		if (picked && shownDates.has(picked)) return picked;
 		return monthOf(today) === month ? today : `${month}-01`;
@@ -214,7 +230,7 @@
 								class:selected={day.date === selected}
 								aria-pressed={day.date === selected}
 								aria-label={dayName(day.date)}
-								onclick={() => (picked = day.date)}
+								onclick={() => pick(day.date)}
 							>
 								<span class="number">{Number(day.date.slice(8))}</span>
 								<span class="dots" aria-hidden="true">

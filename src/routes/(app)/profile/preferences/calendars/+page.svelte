@@ -1,10 +1,10 @@
 <script lang="ts">
 	/**
-	 * Preferences › Calendars: home base and Apple Calendar, both ways. Connect an Apple Account
-	 * with an app-specific password (step by step, since it's the fiddly part), choose which
-	 * calendars come in and which of those only you see, and pick the home base calendar, where
-	 * the home's plans go. Events show in Plans with their calendar's colour; a change on either
-	 * side reaches the other within a few minutes.
+	 * Preferences › Calendars: home base and Apple Calendar, both ways. Pick the default calendar
+	 * (where the home's plans go), choose which of your calendars show in Plans and which only you
+	 * see, and connect an Apple Account with an app-specific password. Laid out like iOS Settings:
+	 * switches save as you flip them, labels are short, and a footer explains only what a label
+	 * can't.
 	 */
 	import { enhance } from '$app/forms';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
@@ -18,7 +18,7 @@
 
 	let { data, form }: PageProps = $props();
 
-	/** Which account's "Put in a new password" form is open. */
+	/** Which account's "Enter password" form is open. */
 	let reconnecting = $state<string | null>(null);
 	let adding = $state(false);
 	const showConnect = $derived(adding || data.accounts.length === 0);
@@ -32,34 +32,43 @@
 		}
 	});
 	const choosing = save();
-	const checking = save();
 	const picking = save();
-	const refreshing = save();
+	const syncing = save();
 
-	// Calendars home base can add to, for the home base calendar.
-	const writable = $derived(
-		data.accounts.flatMap((account) =>
-			account.signedOut
-				? []
-				: account.calendars
-						.filter((calendar) => calendar.writable !== false)
-						.map((calendar) => ({ ...calendar, appleId: account.appleId }))
-		)
-	);
-	const someoneElses = $derived(data.homeBase && !data.homeBase.mine ? data.homeBase : null);
+	/** Saves a switch or a choice the moment it changes. */
+	const saveNow = (event: Event) => (event.currentTarget as HTMLInputElement).form?.requestSubmit();
 
-	// Switches as they're being flipped, so "Only me" appears as soon as a calendar is on.
+	// Switches as they're flipped, so "Only me" shows as soon as a calendar is on.
 	let flipped = $state<Record<string, boolean>>({});
 	const isChosen = (calendar: { id: string; chosen: boolean }) =>
 		flipped[calendar.id] ?? calendar.chosen;
 
-	function status(calendar: (typeof data.accounts)[number]['calendars'][number]) {
+	// Calendars home base can add to, for the default calendar.
+	const writable = $derived(
+		data.accounts.flatMap((account) =>
+			account.calendars
+				.filter((calendar) => calendar.writable !== false)
+				.map((calendar) => ({ ...calendar, appleId: account.appleId }))
+		)
+	);
+	const someoneElses = $derived(data.homeBase && !data.homeBase.mine ? data.homeBase : null);
+
+	type Calendar = (typeof data.accounts)[number]['calendars'][number];
+
+	/** A calendar's line under its name: only when there's something to say. */
+	function status(calendar: Calendar) {
 		if (calendar.problem) return calendar.problem;
-		if (calendar.homeBase && calendar.syncedAt)
-			return `The home base calendar · checked ${formatPostTime(new Date(calendar.syncedAt)).toLowerCase()}`;
-		if (!calendar.syncedAt)
-			return 'Bringing its events in. They’ll show in Plans in a few minutes.';
-		return `Up to date · checked ${formatPostTime(new Date(calendar.syncedAt)).toLowerCase()}`;
+		if (calendar.chosen && !calendar.syncedAt) return 'Syncing…';
+		return '';
+	}
+
+	/** When the account's calendars last synced: the oldest of them. */
+	function updated(calendars: Calendar[]) {
+		const times = calendars
+			.filter((calendar) => calendar.chosen && calendar.syncedAt)
+			.map((calendar) => Date.parse(calendar.syncedAt!));
+		if (!times.length) return '';
+		return `Updated ${formatPostTime(new Date(Math.min(...times))).toLowerCase()}`;
 	}
 
 	const APPLE_ACCOUNT = 'https://account.apple.com/account/manage';
@@ -77,43 +86,26 @@
 	{/snippet}
 </PageHeader>
 
-<p class="explain">
-	Bring in events from your Apple calendars, and send the home’s plans to one of them. A change on
-	either side shows on the other within a few minutes.
-</p>
-
 {#if data.sampleMode}
-	<p class="notice">Connecting calendars needs home base’s database, so it’s off on sample data.</p>
+	<p class="footer-note">Calendar sync is off on sample data.</p>
 {:else if !data.ready}
-	<p class="notice">
-		Calendar sync isn’t set up on this server yet: it needs SUPABASE_SECRET_KEY and NOTES_KEY.
-	</p>
+	<p class="footer-note">Calendar sync isn’t set up on this server yet.</p>
 {:else}
 	{#if someoneElses}
-		<section class="home-base" aria-labelledby="home-base-heading">
-			<h2 id="home-base-heading" class="group-title">Where home base plans go</h2>
-			<p class="explain">
-				<span class="dot inline" style:--dot={someoneElses.colour ?? 'var(--colour-fill-strong)'}
-				></span>
-				{someoneElses.owner}’s “{someoneElses.name}” calendar. Plans made in home base go there, and
-				changes go both ways. {someoneElses.owner} can change which calendar it is.
-			</p>
+		<section aria-labelledby="default-heading">
+			<h2 id="default-heading" class="group-title">Default calendar</h2>
+			<ul class="grouped">
+				<li class="grouped-row">
+					<span class="dot" style:--dot={someoneElses.colour ?? 'var(--colour-fill-strong)'}></span>
+					<span class="grouped-label">{someoneElses.name}</span>
+					<span class="grouped-value">{someoneElses.owner}</span>
+				</li>
+			</ul>
+			<p class="footer-note">New plans are added here. {someoneElses.owner} can change it.</p>
 		</section>
 	{:else if data.accounts.length}
-		<section class="home-base" aria-labelledby="home-base-heading">
-			<h2 id="home-base-heading" class="group-title">Where home base plans go</h2>
-			{#if data.homeBase}
-				<p class="explain">
-					Every plan made in home base goes to “{data.homeBase.name}”, and changes go both ways.
-				</p>
-			{:else}
-				<p class="explain">
-					Pick a calendar for the home’s plans: every plan made in home base goes there, and changes
-					go both ways. Best is one just for it: in the Calendar app, add an iCloud calendar called
-					“home base” and share it with everyone in your home. Then tap Look for new calendars below
-					and pick it here.
-				</p>
-			{/if}
+		<section aria-labelledby="default-heading">
+			<h2 id="default-heading" class="group-title">Default calendar</h2>
 			<form method="POST" action="?/homeBase" use:enhance={picking.enhance}>
 				<ul class="grouped">
 					{#each writable as calendar (calendar.id)}
@@ -131,77 +123,73 @@
 									name="calendar"
 									value={calendar.id}
 									checked={calendar.homeBase}
+									onchange={saveNow}
 								/>
 							</label>
 						</li>
 					{/each}
 					<li>
 						<label class="grouped-row pick">
-							<span class="grouped-label"
-								>Nowhere yet<span class="grouped-sub">Plans stay in home base</span></span
-							>
-							<input type="radio" name="calendar" value="" checked={!data.homeBase} />
+							<span class="grouped-label">None</span>
+							<input
+								type="radio"
+								name="calendar"
+								value=""
+								checked={!data.homeBase}
+								onchange={saveNow}
+							/>
 						</label>
 					</li>
 				</ul>
-				{#if form?.homeBase?.message}<p class="field-error" role="alert">
-						{form.homeBase.message}
-					</p>{/if}
-				<div class="actions">
-					<button class="button-primary" disabled={picking.busy}
-						>{picking.busy ? 'Saving…' : 'Save'}</button
-					>
-					{#if form?.homeBaseSaved && !picking.busy}<span class="saved" role="status"
-							>{data.homeBase ? 'Saved. The home’s plans are on their way to it.' : 'Saved.'}</span
-						>{/if}
-				</div>
+				<noscript><button class="button-secondary">Save</button></noscript>
 			</form>
+			{#if form?.homeBase?.message}<p class="field-error" role="alert">
+					{form.homeBase.message}
+				</p>{/if}
+			<p class="footer-note">
+				{#if data.homeBase}
+					New plans are added here.
+				{:else}
+					New plans are added here. Tip: make a “home base” calendar in the Calendar app and share
+					it with your home.
+				{/if}
+			</p>
 		</section>
 	{/if}
 
 	{#each data.accounts as account (account.id)}
-		<section class="account" aria-labelledby="account-{account.id}">
-			<h2 id="account-{account.id}" class="group-title">iCloud · {account.appleId}</h2>
+		{@const footer = updated(account.calendars)}
+		<section aria-labelledby="account-{account.id}">
+			<h2 id="account-{account.id}" class="group-title">{account.appleId}</h2>
 
 			{#if account.signedOut}
-				<div class="signed-out" role="status">
-					<p>
-						<strong>Sync has stopped.</strong> iCloud stopped accepting the password (it was revoked,
-						or your Apple Account password changed). Make a new app-specific password and put it in to
-						carry on; anything missed comes in then.
-					</p>
+				<div class="paused" role="status">
+					<p><strong>Sync paused.</strong> Enter a new app-specific password to resume.</p>
 					{#if reconnecting !== account.id}
 						<button class="button-secondary" onclick={() => (reconnecting = account.id)}
-							>Put in a new password</button
+							>Enter password</button
 						>
+					{:else}
+						<form
+							method="POST"
+							action="?/connect"
+							class="form-stack"
+							use:enhance={connecting.enhance}
+						>
+							<input type="hidden" name="appleId" value={account.appleId} />
+							<PasswordField
+								label="App-specific password"
+								autocomplete="off"
+								error={form?.connect?.appleId === account.appleId
+									? form.connect.message
+									: undefined}
+							/>
+							<button class="button-primary" disabled={connecting.busy}
+								>{connecting.busy ? 'Connecting…' : 'Resume sync'}</button
+							>
+						</form>
 					{/if}
 				</div>
-			{/if}
-
-			{#if reconnecting === account.id}
-				<GlassCard>
-					<form
-						method="POST"
-						action="?/connect"
-						class="form-stack"
-						use:enhance={connecting.enhance}
-					>
-						<input type="hidden" name="appleId" value={account.appleId} />
-						<p class="step">
-							Make one at <a href={APPLE_ACCOUNT} target="_blank" rel="noreferrer"
-								>account.apple.com</a
-							> › Sign-In and Security › App-Specific Passwords.
-						</p>
-						<PasswordField
-							label="New app-specific password"
-							autocomplete="off"
-							error={form?.connect?.appleId === account.appleId ? form.connect.message : undefined}
-						/>
-						<button class="button-primary" disabled={connecting.busy}
-							>{connecting.busy ? 'Checking with iCloud…' : 'Reconnect'}</button
-						>
-					</form>
-				</GlassCard>
 			{/if}
 
 			{#if account.calendars.length}
@@ -209,15 +197,16 @@
 					<input type="hidden" name="account" value={account.id} />
 					<ul class="grouped">
 						{#each account.calendars as calendar (calendar.id)}
+							{@const line = status(calendar)}
 							<li>
 								<input type="hidden" name="calendar" value={calendar.id} />
 								<label class="grouped-row switch-row">
 									<span class="dot" style:--dot={calendar.colour ?? 'var(--colour-fill-strong)'}
 									></span>
 									<span class="grouped-label"
-										>{calendar.name}{#if calendar.chosen}<span
+										>{calendar.name}{#if line}<span
 												class="grouped-sub"
-												class:problem={calendar.problem}>{status(calendar)}</span
+												class:problem={calendar.problem}>{line}</span
 											>{/if}</span
 									>
 									<input
@@ -226,23 +215,23 @@
 										role="switch"
 										name="chosen-{calendar.id}"
 										checked={isChosen(calendar)}
-										onchange={(event) => (flipped[calendar.id] = event.currentTarget.checked)}
+										onchange={(event) => {
+											flipped[calendar.id] = event.currentTarget.checked;
+											saveNow(event);
+										}}
 									/>
 									<span class="switch" aria-hidden="true"></span>
 								</label>
 								{#if isChosen(calendar) && !calendar.homeBase}
 									<label class="grouped-row switch-row only-me">
-										<span class="grouped-label"
-											>Only me<span class="grouped-sub"
-												>Its events show for you and nobody else in the home</span
-											></span
-										>
+										<span class="grouped-label">Only me</span>
 										<input
 											class="hidden-input"
 											type="checkbox"
 											role="switch"
 											name="private-{calendar.id}"
 											checked={calendar.private}
+											onchange={saveNow}
 										/>
 										<span class="switch" aria-hidden="true"></span>
 									</label>
@@ -250,69 +239,50 @@
 							</li>
 						{/each}
 					</ul>
-					<div class="actions">
-						<button class="button-primary" disabled={choosing.busy}
-							>{choosing.busy ? 'Saving…' : 'Save'}</button
-						>
-						{#if form?.chosen === account.id && !choosing.busy}<span class="saved" role="status"
-								>Saved.</span
-							>{/if}
-					</div>
+					<noscript><button class="button-secondary">Save</button></noscript>
 				</form>
-			{:else}
-				<p class="explain">This Apple Account has no calendars with events.</p>
-			{/if}
-
-			{#if !account.signedOut}
-				<div class="quiet-actions">
-					{#if account.calendars.some((calendar) => calendar.chosen)}
-						<form method="POST" action="?/check" use:enhance={checking.enhance}>
-							<button class="button-quiet" disabled={checking.busy}
-								>{checking.busy ? 'Checking…' : 'Check for changes now'}</button
+				<div class="footer-row">
+					<p class="footer-note">
+						Events from calendars set to Only me are hidden from others in your home.{footer
+							? ` ${footer}.`
+							: ''}
+					</p>
+					{#if !account.signedOut}
+						<form method="POST" action="?/sync&account={account.id}" use:enhance={syncing.enhance}>
+							<button class="button-quiet" disabled={syncing.busy}
+								>{syncing.busy ? 'Syncing…' : 'Sync now'}</button
 							>
 						</form>
 					{/if}
-					<form
-						method="POST"
-						action="?/refresh&account={account.id}"
-						use:enhance={refreshing.enhance}
-					>
-						<button class="button-quiet" disabled={refreshing.busy}
-							>{refreshing.busy ? 'Looking…' : 'Look for new calendars'}</button
-						>
-					</form>
 				</div>
-				{#if form?.refresh?.message}<p class="field-error" role="alert">
-						{form.refresh.message}
-					</p>{/if}
+			{:else}
+				<p class="footer-note">No calendars with events.</p>
 			{/if}
 
 			<ConfirmDelete
 				action="?/disconnect&account={account.id}"
-				label="Disconnect {account.appleId}"
-				confirmLabel="Tap again: its events leave home base"
+				label="Disconnect"
+				confirmLabel="Tap again to disconnect"
 			/>
+			{#if form?.sync?.message}<p class="field-error" role="alert">{form.sync.message}</p>{/if}
 		</section>
 	{/each}
 
 	{#if showConnect}
-		<section class="connect" aria-labelledby="connect-heading">
-			<h2 id="connect-heading" class="group-title">
-				{data.accounts.length ? 'Connect another Apple Account' : 'Connect your Apple Account'}
-			</h2>
+		<section aria-labelledby="connect-heading">
+			<h2 id="connect-heading" class="group-title">Connect iCloud</h2>
 			<GlassCard>
 				<ol class="steps">
 					<li>
-						Open <a href={APPLE_ACCOUNT} target="_blank" rel="noreferrer">account.apple.com</a> and sign
-						in.
+						At <a href={APPLE_ACCOUNT} target="_blank" rel="noreferrer">account.apple.com</a>, go to
+						Sign-In and Security › App-Specific Passwords.
 					</li>
-					<li>Go to Sign-In and Security, then App-Specific Passwords.</li>
-					<li>Make one called “home base” and copy it. It looks like abcd-efgh-ijkl-mnop.</li>
-					<li>Put it in here with your Apple Account’s email.</li>
+					<li>Create one named “home base”.</li>
+					<li>Enter it below.</li>
 				</ol>
 				<form method="POST" action="?/connect" class="form-stack" use:enhance={connecting.enhance}>
 					<label class="field">
-						<span class="field-label">Apple Account email</span>
+						<span class="field-label">Apple Account</span>
 						<input
 							class="field-input"
 							name="appleId"
@@ -320,6 +290,7 @@
 							autocomplete="email"
 							autocapitalize="off"
 							spellcheck="false"
+							placeholder="name@icloud.com"
 							required
 							value={form?.connect?.appleId ?? ''}
 							aria-invalid={form?.connect?.field === 'appleId' ? 'true' : undefined}
@@ -340,42 +311,43 @@
 							{form.connect.message}
 						</p>{/if}
 					<button class="button-primary" disabled={connecting.busy}
-						>{connecting.busy ? 'Checking with iCloud…' : 'Connect'}</button
+						>{connecting.busy ? 'Connecting…' : 'Connect'}</button
 					>
 				</form>
 			</GlassCard>
-			<p class="privacy">
-				home base keeps the password locked and uses it only to read the calendars you choose. You
-				can revoke it at account.apple.com whenever you like, and nobody else in your home sees it.
+			<p class="footer-note">
+				Your password is encrypted and only used to sync the calendars you choose.
 			</p>
 		</section>
 	{:else}
 		<button class="button-quiet another" onclick={() => (adding = true)}
-			>Connect another Apple Account</button
+			>Add another Apple Account</button
 		>
 	{/if}
+
+	<p class="file"><a class="button-quiet" href="/plans/import">Import from a calendar file</a></p>
 {/if}
 
 <style>
-	.explain,
-	.notice {
-		margin: 0 0 var(--space-l);
-		color: var(--colour-text-muted);
-	}
-
-	.account,
-	.connect {
+	section {
 		margin-bottom: var(--space-2xl);
 	}
 
-	.signed-out {
+	.footer-note {
+		margin: var(--space-s) var(--space-m) 0;
+		color: var(--colour-text-muted);
+		font-size: var(--text-caption);
+		line-height: 1.4;
+	}
+
+	.paused {
 		margin-bottom: var(--space-m);
 		padding: var(--space-m);
-		border-radius: var(--radius-card, 16px);
+		border-radius: var(--radius-card);
 		background: color-mix(in srgb, var(--colour-danger) 12%, transparent);
 	}
 
-	.signed-out p {
+	.paused p {
 		margin: 0 0 var(--space-s);
 	}
 
@@ -396,41 +368,15 @@
 		color: var(--colour-danger);
 	}
 
-	.actions {
+	.footer-row {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
+		justify-content: space-between;
 		gap: var(--space-m);
-		margin-top: var(--space-m);
 	}
 
-	.saved {
-		color: var(--colour-text-muted);
-		font-size: var(--text-caption);
-	}
-
-	.quiet-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-s) var(--space-l);
-		margin-top: var(--space-s);
-	}
-
-	.home-base {
-		margin-bottom: var(--space-2xl);
-	}
-
-	.dot.inline {
-		display: inline-block;
-		margin-right: 4px;
-		vertical-align: 1px;
-	}
-
-	.pick input {
+	.footer-row form {
 		flex: none;
-		width: 22px;
-		height: 22px;
-		margin: 0 4px 0 0;
-		accent-color: var(--colour-accent);
 	}
 
 	.steps {
@@ -443,19 +389,21 @@
 		margin-top: var(--space-xs);
 	}
 
-	.step {
-		margin: 0;
-		color: var(--colour-text-muted);
-	}
-
-	.privacy {
-		margin: var(--space-m) 0 0;
-		color: var(--colour-text-muted);
-		font-size: var(--text-caption);
+	.pick input {
+		flex: none;
+		width: 22px;
+		height: 22px;
+		margin: 0 4px 0 0;
+		accent-color: var(--colour-accent);
 	}
 
 	.another {
 		display: block;
-		margin: 0 auto;
+		margin: 0 auto var(--space-xl);
+	}
+
+	.file {
+		margin: 0;
+		text-align: center;
 	}
 </style>

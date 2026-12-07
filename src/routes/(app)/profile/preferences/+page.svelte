@@ -35,10 +35,9 @@
 	<ul class="grouped">
 		<li>
 			<a class="grouped-row" href="/profile/preferences/calendars"
-				><span class="grouped-label"
-					>Apple Calendar<span class="grouped-sub">Bring your calendars’ events into Plans</span
-					></span
-				><span class="grouped-chevron"><Icon name="chevron" size={16} /></span></a
+				><span class="grouped-label">Apple Calendar</span><span class="grouped-chevron"
+					><Icon name="chevron" size={16} /></span
+				></a
 			>
 		</li>
 	</ul>

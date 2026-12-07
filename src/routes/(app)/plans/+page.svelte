@@ -6,6 +6,8 @@
 	import { groupPlansByDay } from '#lib/features/plans/describe.js';
 	import PlanCalendar from '#lib/features/plans/PlanCalendar.svelte';
 	import PlanRow from '#lib/features/plans/PlanRow.svelte';
+	import { plansPlace } from '#lib/features/plans/plans-place.js';
+	import { afterNavigate } from '$app/navigation';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import RoundButton from '#lib/ui/RoundButton.svelte';
 	import SegmentedNav from '#lib/ui/SegmentedNav.svelte';
@@ -16,6 +18,11 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// Remembered for the way back from a plan (the month and day are in the address).
+	afterNavigate(({ to }) => {
+		if (to) plansPlace.set(to.url);
+	});
 
 	// Said a little differently each visit (src/lib/copy/voice.ts).
 	const emptyLine = pick(EMPTY.plans);
@@ -139,14 +146,16 @@
 		today={data.today}
 		now={data.now}
 	/>
-	<p class="footer"><a class="button-quiet" href="/plans/import">Import from Apple Calendar</a></p>
+	<p class="footer">
+		<a class="button-quiet" href="/profile/preferences/calendars">Sync with Apple Calendar</a>
+	</p>
 {:else}
 	<Reveal of={list} placeholder={[92, 92, 92, 92]} radius={22} label="Loading plans">
 		{#if groups.length === 0}
 			<div class="empty">
 				<span class="empty-motif"><IconEtching icon="calendar" /></span>
 				<p>{emptyLine}</p>
-				<a class="button-quiet" href="/plans/import">Import from Apple Calendar</a>
+				<a class="button-quiet" href="/profile/preferences/calendars">Sync with Apple Calendar</a>
 			</div>
 		{:else}
 			{#each groups as group (group.day)}
@@ -176,7 +185,7 @@
 				</div>
 			{/if}
 			<p class="footer">
-				<a class="button-quiet" href="/plans/import">Import from Apple Calendar</a>
+				<a class="button-quiet" href="/profile/preferences/calendars">Sync with Apple Calendar</a>
 			</p>
 		{/if}
 	</Reveal>

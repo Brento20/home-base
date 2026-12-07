@@ -64,8 +64,8 @@ describe('describeNotification', () => {
 			'Chris can’t make Long lunch'
 		);
 		expect(say('plan_calendar_stopped', { subject: 'b@icloud.com' })).toEqual({
-			title: 'Calendar sync has stopped',
-			body: 'iCloud stopped accepting the password for b@icloud.com. Put in a new one to carry on.'
+			title: 'Calendar sync paused',
+			body: 'Enter a new password for b@icloud.com.'
 		});
 		expect(
 			describeNotification(facts('plan_invite', { subject: 'Call', startsAt }), 'Europe/London')

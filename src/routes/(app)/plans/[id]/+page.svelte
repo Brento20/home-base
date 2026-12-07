@@ -2,6 +2,8 @@
 	import { describePlanTime, planDay } from '#lib/features/plans/describe.js';
 	import LinkedText from '#lib/features/plans/LinkedText.svelte';
 	import { describeGuests } from '#lib/features/plans/plan-guests.js';
+	import { plansPlace } from '#lib/features/plans/plans-place.js';
+	import { afterNavigate } from '$app/navigation';
 	import IconEtching from '#lib/icons/IconEtching.svelte';
 	import { planIcon } from '#lib/icons/meaning.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
@@ -13,6 +15,15 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	// Back to Plans as you left it: the step back when you came from there, or its last place.
+	let fromPlans = $state(false);
+	afterNavigate(({ from }) => (fromPlans = from?.url.pathname === '/plans'));
+	function back(event: MouseEvent) {
+		if (!fromPlans || event.metaKey || event.ctrlKey || event.shiftKey) return;
+		event.preventDefault();
+		history.back();
+	}
 
 	const plan = $derived(data.plan);
 	const day = $derived(planDay(plan));
@@ -42,8 +53,12 @@
 </svelte:head>
 
 <nav class="top-bar" aria-label="Plan">
-	<a class="button-quiet back" href="/plans"><Icon name="back" size={18} /> Plans</a>
-	{#if !plan.invitedBy && !plan.calendar}<a class="button-edit" href="/plans/{plan.id}/edit">Edit</a
+	<a class="button-quiet back" href={plansPlace.get()} onclick={back}
+		><Icon name="back" size={18} /> Plans</a
+	>
+	{#if !plan.invitedBy && !plan.calendar?.repeats}<a
+			class="button-edit"
+			href="/plans/{plan.id}/edit">Edit</a
 		>{/if}
 </nav>
 
@@ -66,11 +81,9 @@
 			<span class="calendar-dot" style:--dot={plan.calendar.colour ?? 'var(--colour-text-faint)'}
 			></span>
 			<span
-				>From <strong>{plan.calendar.name}</strong>{plan.calendar.onlyYou
-					? ', which only you see'
-					: ''}. {plan.calendar.repeats
-					? 'It repeats, so change it in the Calendar app: home base follows within a few minutes.'
-					: 'Change it here or in the Calendar app, and the other follows within a few minutes.'}</span
+				>{plan.calendar.name}{plan.calendar.onlyYou ? ' · Only you' : ''}{plan.calendar.repeats
+					? ' · Repeats, edit in Calendar'
+					: ''}</span
 			>
 		</p>
 	{/if}
@@ -327,10 +340,6 @@
 		gap: var(--space-s);
 		margin: var(--space-l) 0 0;
 		color: var(--colour-text-muted);
-	}
-
-	.from-calendar strong {
-		color: var(--colour-text);
 	}
 
 	.calendar-dot {

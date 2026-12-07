@@ -139,12 +139,11 @@ export function appPassword(typed: string): string | null {
 }
 
 const CONNECT_PROBLEMS: Record<DavProblem, string> = {
-	'signed-out':
-		'Apple didn’t accept that. Check the email is your Apple Account’s, and use an app-specific password, not your usual one.',
-	unreachable: 'iCloud didn’t answer. Try again in a minute.',
-	gone: 'iCloud couldn’t find your calendars. Try again in a minute.',
-	conflict: 'iCloud turned that down. Try again in a minute.',
-	refused: 'iCloud turned that down. Try again, or make a new app-specific password.'
+	'signed-out': 'Apple didn’t accept that. Check the email and app-specific password.',
+	unreachable: 'Couldn’t reach iCloud. Try again.',
+	gone: 'Couldn’t find your calendars. Try again.',
+	conflict: 'Couldn’t connect. Try again.',
+	refused: 'Couldn’t connect. Try again, or create a new app-specific password.'
 };
 
 /** Remembers an account's calendars as iCloud lists them now: names, colours, which can change. */
@@ -180,16 +179,15 @@ export async function connectAccount(
 	passwordTyped: string
 ): Promise<{ accountId?: string; message?: string; field?: 'appleId' | 'password' }> {
 	const { supabase } = locals;
-	if (!supabase || !calendarSyncReady())
-		return { message: 'Calendar sync isn’t set up on this server yet.' };
+	if (!supabase || !calendarSyncReady()) return { message: 'Calendar sync isn’t set up yet.' };
 	const appleId = appleIdTyped.trim();
 	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(appleId) || appleId.length > 320)
-		return { field: 'appleId', message: 'Put in the email you sign in to Apple with.' };
+		return { field: 'appleId', message: 'Enter the email for your Apple Account.' };
 	const password = appPassword(passwordTyped);
 	if (!password)
 		return {
 			field: 'password',
-			message: 'An app-specific password is four groups of four letters, like abcd-efgh-ijkl-mnop.'
+			message: 'App-specific passwords look like abcd-efgh-ijkl-mnop.'
 		};
 
 	const dav = caldav({ appleId, password }, fetch, davBase());
@@ -354,7 +352,7 @@ export async function setHomeBase(
 		.maybeSingle();
 	if (error) dbError(error);
 	if (current && current.profile_id !== me)
-		return { message: 'Someone else’s calendar is the home base calendar: they can change it.' };
+		return { message: 'Only the calendar’s owner can change this.' };
 	if (current?.id === sourceId) return {};
 
 	let target: { id: string; writable: boolean | null } | null = null;
@@ -410,12 +408,13 @@ export async function disconnectAccount(locals: App.Locals, accountId: string) {
 
 // ---------------------------------------------------------------- now, rather than on the schedule
 
-/** Your changes out and your calendars in, now (the "Check now" button). */
+/** Your changes out and your calendars in, now (Sync now). */
 export async function syncMine(locals: App.Locals) {
 	if (!locals.supabase) return null;
 	const household = await getHouseholdId(locals);
-	const sent = await flushOutbox({ householdId: household, limit: 3 });
-	const synced = await syncDue({ profileId: myId(locals), limit: 2, budget: 6, force: true });
+	// Smaller than a scheduled run: this request has already read the calendar list.
+	const sent = await flushOutbox({ householdId: household, limit: 2 });
+	const synced = await syncDue({ profileId: myId(locals), limit: 2, budget: 4, force: true });
 	return { ...synced, sent: sent.sent };
 }
 

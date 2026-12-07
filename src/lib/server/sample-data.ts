@@ -297,6 +297,18 @@ export const samplePlans: Plan[] = [
 			homeBase: false
 		}
 	},
+	// One brought in from the shared calendar: changed here or in Calendar.
+	{
+		...plan('Haircut', -2, '09:00', '', 'Irfan Hair Design'),
+		id: 'sample-plan-calendar-single',
+		calendar: {
+			name: 'Chris & Brenton',
+			colour: '#1BADF8',
+			onlyYou: false,
+			repeats: false,
+			homeBase: false
+		}
+	},
 	// Sam's home invited this one, and an earlier one everyone went to.
 	{
 		...plan(

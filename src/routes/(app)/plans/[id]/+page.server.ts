@@ -17,10 +17,11 @@ export const _read = (async ({ locals, params }) => {
 		listGuests(locals, params.id),
 		listFriends(locals)
 	]);
-	// Friends whose homes this plan could still invite (your own plans, not events from someone's own calendar).
+	// Friends whose homes this plan could still invite (your own plans; a repeating calendar event
+	// is one day of a series, so not that).
 	const invited = new Set((plan.guestHomes ?? []).map((home) => home.name));
 	const invitable =
-		plan.invitedBy || (plan.calendar && !plan.calendar.homeBase)
+		plan.invitedBy || plan.calendar?.repeats
 			? []
 			: friends.filter((friend) => friend.homeName && !invited.has(friend.homeName));
 	return { plan, guests, invitable, today: todayISO() };

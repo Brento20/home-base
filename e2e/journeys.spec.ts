@@ -657,25 +657,54 @@ test('House-sitter link: pick what to share, open it signed out, stop it', async
 	expect(errors).toEqual([]);
 });
 
-test('Calendars: a repeating event from Apple Calendar says where it came from and is changed there', async ({
+test('Calendars: events from Apple Calendar show their calendar, and only a series is left to Calendar', async ({
 	page
 }) => {
 	const errors = watchErrors(page);
+	// One event: edited and shared like any plan.
+	await open(page, '/plans/sample-plan-calendar-single');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Haircut');
+	await expect(page.locator('.from-calendar')).toHaveText('Chris & Brenton');
+	await expect(page.getByRole('link', { name: 'Edit' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Invite friends' })).toBeVisible();
+
+	// One day of a series: changed in Calendar.
 	await open(page, '/plans/sample-plan-calendar');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pilates');
-	await expect(page.locator('.from-calendar')).toContainText('From Chris & Brenton');
-	await expect(page.locator('.from-calendar')).toContainText('It repeats');
-	// A series is changed in Calendar, so no Edit, and no inviting friends to someone's own event.
+	await expect(page.locator('.from-calendar')).toHaveText(
+		'Chris & Brenton · Repeats, edit in Calendar'
+	);
 	await expect(page.getByRole('link', { name: 'Edit' })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Invite friends' })).toHaveCount(0);
 	await open(page, '/plans/sample-plan-calendar/edit');
 	await expect(page).toHaveURL(/\/plans\/sample-plan-calendar$/);
 
-	// Preferences › Calendars: where calendars are connected (not on sample data).
+	// Preferences › Calendars (off on sample data).
 	await open(page, '/profile/preferences');
-	await page.getByRole('link', { name: /Apple Calendar/ }).click();
+	await page.getByRole('link', { name: 'Apple Calendar' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Calendars');
-	await expect(page.getByText('it’s off on sample data')).toBeVisible();
+	await expect(page.getByText('Calendar sync is off on sample data.')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test('Plans calendar: the day you picked is still picked when you come back from a plan', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/plans?view=calendar');
+	// A day with a plan on it, not today.
+	const day = page.locator('button.day:not(.today):not(.outside)[aria-label*="plan"]').first();
+	const name = (await day.getAttribute('aria-label'))!;
+	await day.click();
+	const picked = page.getByRole('button', { name, exact: true });
+	await expect(picked).toHaveAttribute('aria-pressed', 'true');
+	await expect(page).toHaveURL(/[?&]day=\d{4}-\d{2}-\d{2}/);
+
+	// Into one of its plans, and back with the Plans link.
+	await page.locator('.calendar a[href^="/plans/"]').first().click();
+	await expect(page).toHaveURL(/\/plans\/[^/?]+$/);
+	await page.locator('a.back', { hasText: 'Plans' }).click();
+	await expect(picked).toHaveAttribute('aria-pressed', 'true');
 	expect(errors).toEqual([]);
 });
 

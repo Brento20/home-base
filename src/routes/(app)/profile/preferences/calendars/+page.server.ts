@@ -72,15 +72,12 @@ export const actions: Actions = {
 		return { homeBaseSaved: true };
 	},
 
-	refresh: async ({ url, locals }) => {
+	// Sync now: the account's calendar list afresh (a calendar made since shows up), your changes
+	// out and your calendars in.
+	sync: async ({ url, locals }) => {
 		const message = await refreshCalendars(locals, url.searchParams.get('account') ?? '');
-		if (message) return fail(400, { refresh: { message } });
-		return { refreshed: true };
-	},
-
-	check: async ({ locals }) => {
-		const summary = await syncMine(locals);
-		return { checked: summary };
+		if (message) return fail(400, { sync: { message } });
+		return { synced: await syncMine(locals) };
 	},
 
 	disconnect: async ({ url, locals }) => {

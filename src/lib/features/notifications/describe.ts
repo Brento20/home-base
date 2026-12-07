@@ -142,8 +142,8 @@ export function describeNotification(facts: NotificationFacts, timeZone: string)
 			};
 		case 'plan_calendar_stopped':
 			return {
-				title: 'Calendar sync has stopped',
-				body: `iCloud stopped accepting the password for ${said}. Put in a new one to carry on.`
+				title: 'Calendar sync paused',
+				body: `Enter a new password for ${said}.`
 			};
 		case 'expense':
 			return {
