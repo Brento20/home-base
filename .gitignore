@@ -39,3 +39,6 @@ supabase/.branches/
 
 # The calendar check's report (tools/caldav-spike.mjs)
 caldav-spike-report.json
+
+# Real calendar events kept on this Mac for tools/calendar-roundtrip.ts
+.calendar-samples/

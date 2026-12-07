@@ -8,6 +8,9 @@
 //
 //   node tools/caldav-spike.mjs           (reads only)
 //   node tools/caldav-spike.mjs --write   (and the write tests)
+//   node tools/caldav-spike.mjs --save-samples   (also keeps the events it reads in
+//                                                  .calendar-samples/ on this Mac, git-ignored,
+//                                                  for tools/calendar-roundtrip.ts)
 //
 // It asks for your Apple Account email and the app-specific password (the password doesn't show
 // as you paste it). APPLE_ID and APPLE_APP_PASSWORD in the environment skip the questions.
@@ -17,7 +20,7 @@
 //
 // It writes caldav-spike-report.json: calendar names, counts, field names and timings, never an
 // event's title, notes, place or people, so the report is safe to send back.
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createInterface as createAsker } from 'node:readline/promises';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
@@ -26,6 +29,9 @@ import ICAL from 'ical.js';
 const BASE = process.env.CALDAV_URL ?? 'https://caldav.icloud.com/';
 const TEST_CALENDAR = process.env.TEST_CALENDAR ?? 'home base test';
 const WRITE = process.argv.includes('--write');
+// Keeps each calendar's events from the read window on this Mac, for tools/calendar-roundtrip.ts.
+const SAVE_SAMPLES = process.argv.includes('--save-samples');
+const SAMPLES = '.calendar-samples';
 const PAUSE = WRITE && process.stdin.isTTY && !process.argv.includes('--no-pause');
 const REPORT_FILE = 'caldav-spike-report.json';
 
@@ -336,6 +342,19 @@ async function readCalendar(calendar) {
 	const answered = responses(query.text);
 	const files = answered.map(({ props }) => textOf(props, 'calendar-data')).filter(Boolean);
 	const census = fieldCensus(files);
+	if (SAVE_SAMPLES) {
+		const folder = `${SAMPLES}/${
+			calendar.name
+				.toLowerCase()
+				.replace(/[^a-z0-9]+/g, '-')
+				.replace(/^-|-$/g, '') || 'calendar'
+		}`;
+		rmSync(folder, { recursive: true, force: true });
+		mkdirSync(folder, { recursive: true });
+		files.forEach((file, index) =>
+			writeFileSync(`${folder}/${String(index + 1).padStart(3, '0')}.ics`, file)
+		);
+	}
 	// How the answer was shaped (tags only, never text), and how many events the calendar holds
 	// at all, so an empty read can be told apart from an empty calendar.
 	census.queryResponses = answered.length;

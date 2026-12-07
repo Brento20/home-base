@@ -1,0 +1,516 @@
+import ICAL from 'ical.js';
+
+/**
+ * One calendar event as home base and Apple Calendar both see it (step 2 of the calendar plan).
+ *
+ * - `writeEvent` turns a plan into a calendar file Apple reads exactly: the home's time zone with
+ *   its own VTIMEZONE, all-day dates with the end as the day after, and a plan with no end shown
+ *   as an hour without home base then thinking it has one.
+ * - Given the event's `original` file, it changes only the fields home base owns and only when
+ *   they differ, so alerts, map pins and Apple's own fields survive, and an unchanged plan
+ *   gives back the original byte for byte.
+ * - `readEvent` reads a file back into those fields.
+ *
+ * It never writes ORGANIZER or ATTENDEE (iCloud could email them), and it never registers time
+ * zones with ical.js: that registry is global, and in a Worker one file's zones would leak into
+ * the next. Zoned times are worked out from the zone's name with Intl instead.
+ *
+ * Self-contained (it imports only ical.js), so tools/calendar-roundtrip.ts can run it with plain
+ * Node against real events without them leaving the Mac.
+ */
+
+export interface EventFields {
+	uid: string;
+	title: string;
+	notes: string;
+	location: string;
+	/** An instant (ISO). All-day: midnight at the start of its first day, in the home's zone. */
+	startsAt: string;
+	/** An instant, or null: no end for a timed plan, a single day for an all-day one. */
+	endsAt: string | null;
+	allDay: boolean;
+	/** The event's link. Left as it is when undefined. */
+	url?: string | null;
+}
+
+export interface ReadEvent extends EventFields {
+	url: string | null;
+	/** It repeats: home base shows it, and its series is edited in Calendar for now. */
+	repeats: boolean;
+	cancelled: boolean;
+	sequence: number;
+	/** It carries Apple's map pin. */
+	pinned: boolean;
+}
+
+interface Options {
+	/** The home's time zone (an IANA name, like Australia/Sydney). */
+	timeZone: string;
+	/** The event's file as last read from the calendar, when there is one. */
+	original?: string;
+	now?: Date;
+}
+
+/** Marks a plan with no end: written as an hour, read back as no end while it still is one. */
+const NO_END = 'X-HOME-BASE-NO-END';
+const NO_END_MINUTES = 60;
+const PRODID = '-//home base//home base//EN';
+
+// ---------------------------------------------------------------- time zones, by name
+
+const partsFormatters = new Map<string, Intl.DateTimeFormat>();
+const nameFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Wall-clock parts of an instant in a zone. */
+function wallClock(instant: number, zone: string) {
+	let format = partsFormatters.get(zone);
+	if (!format) {
+		format = new Intl.DateTimeFormat('en-AU', {
+			timeZone: zone,
+			hourCycle: 'h23',
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit'
+		});
+		partsFormatters.set(zone, format);
+	}
+	const parts: Record<string, number> = {};
+	for (const part of format.formatToParts(new Date(instant))) {
+		if (part.type !== 'literal') parts[part.type] = Number(part.value);
+	}
+	return {
+		year: parts.year,
+		month: parts.month,
+		day: parts.day,
+		hour: parts.hour,
+		minute: parts.minute,
+		second: parts.second
+	};
+}
+
+/** The zone's offset from UTC at an instant, in minutes. */
+function offsetAt(instant: number, zone: string) {
+	const local = wallClock(instant, zone);
+	const asUtc = Date.UTC(
+		local.year,
+		local.month - 1,
+		local.day,
+		local.hour,
+		local.minute,
+		local.second
+	);
+	return Math.round((asUtc - Math.floor(instant / 1000) * 1000) / 60_000);
+}
+
+/** The instant a wall-clock time in a zone names (the earlier one, in the hour that repeats). */
+function instantOf(
+	year: number,
+	month: number,
+	day: number,
+	hour: number,
+	minute: number,
+	second: number,
+	zone: string
+) {
+	const wall = Date.UTC(year, month - 1, day, hour, minute, second);
+	let instant = wall - offsetAt(wall, zone) * 60_000;
+	instant = wall - offsetAt(instant, zone) * 60_000;
+	// In the hour the clocks go back, prefer the first of the two.
+	const earlier = instant - 3_600_000;
+	if (wall - offsetAt(earlier, zone) * 60_000 === earlier) return earlier;
+	return instant;
+}
+
+const knownZone = (zone: string) => {
+	try {
+		new Intl.DateTimeFormat('en-AU', { timeZone: zone });
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+/** The zone's short name at an instant (AEDT), or its offset when it has none. */
+function zoneName(instant: number, zone: string) {
+	let format = nameFormatters.get(zone);
+	if (!format) {
+		format = new Intl.DateTimeFormat('en-AU', { timeZone: zone, timeZoneName: 'short' });
+		nameFormatters.set(zone, format);
+	}
+	return format.formatToParts(new Date(instant)).find((part) => part.type === 'timeZoneName')
+		?.value;
+}
+
+const utcOffset = (minutes: number) => ICAL.UtcOffset.fromSeconds(minutes * 60);
+
+const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+
+/**
+ * A VTIMEZONE for a zone across some years: every clock change as its own observance, worked
+ * out from Intl, so it's right for any zone without a time zone database of our own.
+ */
+export function vtimezone(zone: string, fromYear: number, toYear: number) {
+	const key = `${zone} ${fromYear} ${toYear}`;
+	const known = zoneCache.get(key);
+	if (known) return new ICAL.Component(known.toJSON());
+	const component = new ICAL.Component('vtimezone');
+	component.addPropertyWithValue('tzid', zone);
+	const start = Date.UTC(fromYear, 0, 1);
+	const end = Date.UTC(toYear + 1, 0, 1);
+
+	const observance = (at: number, from: number, to: number, kind: 'standard' | 'daylight') => {
+		const part = new ICAL.Component(kind);
+		// An observance starts at the wall-clock time before the change.
+		const local = wallClock(at - 1, zone);
+		const clock = new Date(
+			Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) + 60_000
+		);
+		part.addPropertyWithValue(
+			'dtstart',
+			ICAL.Time.fromData({
+				year: clock.getUTCFullYear(),
+				month: clock.getUTCMonth() + 1,
+				day: clock.getUTCDate(),
+				hour: clock.getUTCHours(),
+				minute: clock.getUTCMinutes(),
+				second: 0,
+				isDate: false
+			})
+		);
+		part.addPropertyWithValue('tzoffsetfrom', utcOffset(from));
+		part.addPropertyWithValue('tzoffsetto', utcOffset(to));
+		const name = zoneName(at, zone);
+		if (name && !/^(GMT|UTC)/.test(name)) part.addPropertyWithValue('tzname', name);
+		component.addSubcomponent(part);
+	};
+
+	// Where the range starts, then every change, found day by day and then to the minute.
+	const first = offsetAt(start, zone);
+	const firstPart = new ICAL.Component('standard');
+	firstPart.addPropertyWithValue(
+		'dtstart',
+		ICAL.Time.fromData({
+			year: fromYear,
+			month: 1,
+			day: 1,
+			hour: 0,
+			minute: 0,
+			second: 0,
+			isDate: false
+		})
+	);
+	firstPart.addPropertyWithValue('tzoffsetfrom', utcOffset(first));
+	firstPart.addPropertyWithValue('tzoffsetto', utcOffset(first));
+	const firstName = zoneName(start, zone);
+	if (firstName && !/^(GMT|UTC)/.test(firstName))
+		firstPart.addPropertyWithValue('tzname', firstName);
+	component.addSubcomponent(firstPart);
+
+	// A week at a time (no zone changes its clocks twice in a week), then to the minute: about
+	// 160 looks for three years, a few milliseconds of a Worker's budget.
+	const WEEK = 7 * 86_400_000;
+	let previous = first;
+	for (let at = start; at < end; at += WEEK) {
+		const next = offsetAt(Math.min(at + WEEK, end), zone);
+		if (next === previous) continue;
+		let low = at;
+		let high = Math.min(at + WEEK, end);
+		while (high - low > 60_000) {
+			const middle = low + Math.floor((high - low) / 120_000) * 60_000;
+			if (offsetAt(middle, zone) === previous) low = middle;
+			else high = middle;
+		}
+		observance(high, previous, next, next > previous ? 'daylight' : 'standard');
+		previous = next;
+	}
+	zoneCache.set(key, component);
+	return new ICAL.Component(component.toJSON());
+}
+
+const zoneCache = new Map<string, ICAL.Component>();
+
+// ---------------------------------------------------------------- reading
+
+/** A property's time as an instant, whatever its kind: UTC, zoned by name, or floating. */
+function instantFrom(property: ICAL.Property | null, homeZone: string): number | null {
+	if (!property) return null;
+	const time = property.getFirstValue() as ICAL.Time | null;
+	if (!time) return null;
+	if (time.isDate) return instantOf(time.year, time.month, time.day, 0, 0, 0, homeZone);
+	if (time.zone?.tzid === 'UTC' || time.zone === ICAL.Timezone.utcTimezone) {
+		return Date.UTC(time.year, time.month - 1, time.day, time.hour, time.minute, time.second);
+	}
+	const tzid = property.getParameter('tzid');
+	const zone = typeof tzid === 'string' && knownZone(tzid) ? tzid : homeZone;
+	return instantOf(time.year, time.month, time.day, time.hour, time.minute, time.second, zone);
+}
+
+/** The local date (YYYY-MM-DD) of an all-day property. */
+function dateOf(property: ICAL.Property) {
+	const time = property.getFirstValue() as ICAL.Time;
+	return `${time.year}-${pad(time.month)}-${pad(time.day)}`;
+}
+
+const addDaysISO = (date: string, days: number) => {
+	const [y, m, d] = date.split('-').map(Number);
+	const next = new Date(Date.UTC(y, m - 1, d + days));
+	return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
+};
+
+const midnight = (date: string, zone: string) => {
+	const [y, m, d] = date.split('-').map(Number);
+	return instantOf(y, m, d, 0, 0, 0, zone);
+};
+
+const text = (event: ICAL.Component, name: string) => {
+	const value = event.getFirstPropertyValue(name);
+	return value == null ? '' : String(value);
+};
+
+/** The event a file is about: the series itself, not one of its changed occurrences. */
+function masterOf(root: ICAL.Component) {
+	const events = root.getAllSubcomponents('vevent');
+	return events.find((event) => !event.hasProperty('recurrence-id')) ?? events[0] ?? null;
+}
+
+function readMaster(event: ICAL.Component, homeZone: string): ReadEvent | null {
+	const startProperty = event.getFirstProperty('dtstart');
+	const startsAtMs = instantFrom(startProperty, homeZone);
+	if (!startProperty || startsAtMs == null) return null;
+	const allDay = (startProperty.getFirstValue() as ICAL.Time).isDate;
+
+	let endsAt: string | null = null;
+	const endProperty = event.getFirstProperty('dtend');
+	const duration = event.getFirstPropertyValue('duration') as ICAL.Duration | null;
+	if (allDay) {
+		const startDate = dateOf(startProperty);
+		let endDate: string | null = null;
+		if (endProperty && (endProperty.getFirstValue() as ICAL.Time).isDate)
+			endDate = dateOf(endProperty);
+		else if (duration)
+			endDate = addDaysISO(startDate, Math.max(1, Math.round(duration.toSeconds() / 86_400)));
+		// One day ends at the next midnight: no end of its own.
+		if (endDate && endDate > addDaysISO(startDate, 1))
+			endsAt = new Date(midnight(endDate, homeZone)).toISOString();
+	} else {
+		let endMs = instantFrom(endProperty, homeZone);
+		if (endMs == null && duration) endMs = startsAtMs + duration.toSeconds() * 1000;
+		const noEnd =
+			String(event.getFirstPropertyValue(NO_END.toLowerCase()) ?? '').toUpperCase() === 'TRUE' &&
+			endMs === startsAtMs + NO_END_MINUTES * 60_000;
+		if (endMs != null && endMs > startsAtMs && !noEnd) endsAt = new Date(endMs).toISOString();
+	}
+
+	return {
+		uid: text(event, 'uid'),
+		title: text(event, 'summary'),
+		notes: text(event, 'description'),
+		location: text(event, 'location'),
+		url: event.hasProperty('url') ? text(event, 'url') : null,
+		startsAt: new Date(startsAtMs).toISOString(),
+		endsAt,
+		allDay,
+		repeats: event.hasProperty('rrule') || event.hasProperty('rdate'),
+		cancelled: text(event, 'status').toUpperCase() === 'CANCELLED',
+		sequence: Number(event.getFirstPropertyValue('sequence') ?? 0) || 0,
+		pinned: event.hasProperty('x-apple-structured-location')
+	};
+}
+
+/** Reads a calendar file's event into home base's fields. Null if it has no usable event. */
+export function readEvent(file: string, { timeZone }: { timeZone: string }): ReadEvent | null {
+	let root: ICAL.Component;
+	try {
+		root = new ICAL.Component(ICAL.parse(file));
+	} catch {
+		return null;
+	}
+	const event = root.name === 'vevent' ? root : masterOf(root);
+	return event ? readMaster(event, timeZone) : null;
+}
+
+// ---------------------------------------------------------------- writing
+
+const utcTime = (instant: number) => ICAL.Time.fromJSDate(new Date(instant), true);
+
+/** Sets a property to a single value, adding it if it's missing. */
+function setValue(event: ICAL.Component, name: string, value: string | ICAL.Time | number) {
+	const property = event.getFirstProperty(name);
+	if (property) property.setValue(value);
+	else event.addPropertyWithValue(name, value);
+}
+
+/** Writes start and end in the home's zone (all-day as dates), replacing whatever was there. */
+function setTimes(event: ICAL.Component, fields: EventFields, zone: string) {
+	event.removeAllProperties('dtstart');
+	event.removeAllProperties('dtend');
+	event.removeAllProperties('duration');
+	event.removeAllProperties(NO_END.toLowerCase());
+	const start = Date.parse(fields.startsAt);
+
+	if (fields.allDay) {
+		const local = wallClock(start, zone);
+		const startDate = `${local.year}-${pad(local.month)}-${pad(local.day)}`;
+		let endDate = addDaysISO(startDate, 1);
+		if (fields.endsAt) {
+			const end = wallClock(Date.parse(fields.endsAt), zone);
+			const lastMidnight = `${end.year}-${pad(end.month)}-${pad(end.day)}`;
+			if (lastMidnight > endDate) endDate = lastMidnight;
+		}
+		const asDate = (date: string) => {
+			const [year, month, day] = date.split('-').map(Number);
+			return ICAL.Time.fromData({ year, month, day, isDate: true });
+		};
+		event.addPropertyWithValue('dtstart', asDate(startDate));
+		event.addPropertyWithValue('dtend', asDate(endDate));
+		return;
+	}
+
+	const zoned = (name: string, instant: number) => {
+		const local = wallClock(instant, zone);
+		const property = new ICAL.Property(name, event);
+		property.setParameter('tzid', zone);
+		property.setValue(
+			ICAL.Time.fromData({
+				year: local.year,
+				month: local.month,
+				day: local.day,
+				hour: local.hour,
+				minute: local.minute,
+				second: local.second,
+				isDate: false
+			})
+		);
+		event.addProperty(property);
+	};
+	const end = fields.endsAt ? Date.parse(fields.endsAt) : null;
+	zoned('dtstart', start);
+	if (end != null && end > start) {
+		zoned('dtend', end);
+	} else {
+		zoned('dtend', start + NO_END_MINUTES * 60_000);
+		event.addPropertyWithValue(NO_END.toLowerCase(), 'TRUE');
+	}
+}
+
+/** Makes sure the file carries a VTIMEZONE for the zone, covering the event's years. */
+function ensureZone(root: ICAL.Component, zone: string, instants: number[]) {
+	const present = root
+		.getAllSubcomponents('vtimezone')
+		.some((component) => component.getFirstPropertyValue('tzid') === zone);
+	if (present) return;
+	const years = instants.map((instant) => wallClock(instant, zone).year);
+	const component = vtimezone(zone, Math.min(...years), Math.max(...years) + 1);
+	// Time zones go before the events, as Apple writes them.
+	const firstEvent = root.getFirstSubcomponent('vevent');
+	if (firstEvent) {
+		root.removeSubcomponent(firstEvent);
+		root.addSubcomponent(component);
+		root.addSubcomponent(firstEvent);
+		for (const other of root.getAllSubcomponents('vevent')) {
+			if (other !== firstEvent) {
+				root.removeSubcomponent(other);
+				root.addSubcomponent(other);
+			}
+		}
+	} else {
+		root.addSubcomponent(component);
+	}
+}
+
+const sameInstant = (a: string | null, b: string | null) =>
+	a === b || (a != null && b != null && Date.parse(a) === Date.parse(b));
+
+/**
+ * The calendar file for a plan. With `original`, only what differs is changed and everything
+ * else is kept; when nothing differs, the original comes back as it was.
+ */
+export function writeEvent(
+	fields: EventFields,
+	{ timeZone, original, now = new Date() }: Options
+): string {
+	if (original) {
+		const root = new ICAL.Component(ICAL.parse(original));
+		const event = root.name === 'vevent' ? root : masterOf(root);
+		const current = event ? readMaster(event, timeZone) : null;
+		if (event && current) return merge(root, event, current, fields, timeZone, now) ?? original;
+	}
+
+	const root = new ICAL.Component('vcalendar');
+	root.addPropertyWithValue('version', '2.0');
+	root.addPropertyWithValue('prodid', PRODID);
+	root.addPropertyWithValue('calscale', 'GREGORIAN');
+	const event = new ICAL.Component('vevent');
+	const stamp = utcTime(now.getTime());
+	event.addPropertyWithValue('uid', fields.uid);
+	event.addPropertyWithValue('dtstamp', stamp);
+	event.addPropertyWithValue('created', stamp);
+	event.addPropertyWithValue('last-modified', stamp);
+	event.addPropertyWithValue('sequence', 0);
+	event.addPropertyWithValue('summary', fields.title);
+	setTimes(event, fields, timeZone);
+	if (fields.location) event.addPropertyWithValue('location', fields.location);
+	if (fields.notes) event.addPropertyWithValue('description', fields.notes);
+	if (fields.url) event.addPropertyWithValue('url', fields.url);
+	event.addPropertyWithValue('transp', fields.allDay ? 'TRANSPARENT' : 'OPAQUE');
+	if (!fields.allDay) ensureZone(root, timeZone, [Date.parse(fields.startsAt)]);
+	root.addSubcomponent(event);
+	return root.toString() + '\r\n';
+}
+
+/** Applies what differs; null when nothing does. */
+function merge(
+	root: ICAL.Component,
+	event: ICAL.Component,
+	current: ReadEvent,
+	fields: EventFields,
+	zone: string,
+	now: Date
+): string | null {
+	let changed = false;
+	let rescheduled = false;
+
+	if (fields.title !== current.title) {
+		setValue(event, 'summary', fields.title);
+		changed = true;
+	}
+	if (fields.notes !== current.notes) {
+		if (fields.notes) setValue(event, 'description', fields.notes);
+		else event.removeAllProperties('description');
+		changed = true;
+	}
+	if (fields.location !== current.location) {
+		if (fields.location) setValue(event, 'location', fields.location);
+		else event.removeAllProperties('location');
+		// The map pin was for the old place.
+		event.removeAllProperties('x-apple-structured-location');
+		changed = true;
+	}
+	if (fields.url !== undefined && (fields.url ?? null) !== current.url) {
+		if (fields.url) setValue(event, 'url', fields.url);
+		else event.removeAllProperties('url');
+		changed = true;
+	}
+	if (
+		fields.allDay !== current.allDay ||
+		!sameInstant(fields.startsAt, current.startsAt) ||
+		!sameInstant(fields.endsAt, current.endsAt)
+	) {
+		setTimes(event, fields, zone);
+		if (!fields.allDay) {
+			ensureZone(root, zone, [Date.parse(fields.startsAt)]);
+		}
+		rescheduled = true;
+		changed = true;
+	}
+	if (!changed) return null;
+
+	const stamp = utcTime(now.getTime());
+	setValue(event, 'last-modified', stamp);
+	setValue(event, 'dtstamp', stamp);
+	if (rescheduled) setValue(event, 'sequence', current.sequence + 1);
+	return root.toString() + '\r\n';
+}
