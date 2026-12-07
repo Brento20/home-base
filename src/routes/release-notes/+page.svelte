@@ -104,10 +104,18 @@
 			<li>
 				<strong>Apple Calendar,</strong> in You &amp; friends › Preferences › Calendars: connect
 				your Apple Account with an app-specific password and choose which calendars come in. Their
-				events show in Plans with the calendar’s colour and keep up within a few minutes. Mark a
-				calendar
-				<strong>Only me</strong> and nobody else in the home sees its events. For now you change them
-				in the Calendar app; changing them from home base comes next.
+				events show in Plans with the calendar’s colour. Mark a calendar <strong>Only me</strong> and
+				nobody else in the home sees its events.
+			</li>
+			<li>
+				<strong>Both ways:</strong> pick a home base calendar and every plan made in home base goes there,
+				so it’s in everyone’s Calendar app. Change or delete an event in home base or in Calendar and
+				the other follows within a few minutes. If both change at once, the newer change wins. Repeating
+				events are still changed in Calendar.
+			</li>
+			<li>
+				If iCloud stops accepting the password, home base tells you in What’s new, and anything
+				changed meanwhile goes across once you put in a new one.
 			</li>
 		</ul>
 		<p>

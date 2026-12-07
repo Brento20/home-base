@@ -265,7 +265,8 @@ describe('reading what Apple wrote', () => {
 			repeats: false,
 			cancelled: false,
 			sequence: 2,
-			pinned: true
+			pinned: true,
+			lastModified: '2026-11-20T01:02:03.000Z'
 		});
 	});
 

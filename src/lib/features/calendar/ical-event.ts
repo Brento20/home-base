@@ -41,6 +41,8 @@ export interface ReadEvent extends EventFields {
 	sequence: number;
 	/** It carries Apple's map pin. */
 	pinned: boolean;
+	/** When it was last changed (LAST-MODIFIED, else DTSTAMP), as an instant, or null. */
+	lastModified: string | null;
 }
 
 interface Options {
@@ -276,6 +278,15 @@ function masterOf(root: ICAL.Component) {
 	return events.find((event) => !event.hasProperty('recurrence-id')) ?? events[0] ?? null;
 }
 
+/** When an event was last changed, from its own LAST-MODIFIED (or DTSTAMP), in UTC as written. */
+function modifiedAt(event: ICAL.Component) {
+	for (const name of ['last-modified', 'dtstamp']) {
+		const instant = instantFrom(event.getFirstProperty(name), 'UTC');
+		if (instant !== null) return new Date(instant).toISOString();
+	}
+	return null;
+}
+
 function readMaster(event: ICAL.Component, homeZone: string): ReadEvent | null {
 	const startProperty = event.getFirstProperty('dtstart');
 	const startsAtMs = instantFrom(startProperty, homeZone);
@@ -317,7 +328,8 @@ function readMaster(event: ICAL.Component, homeZone: string): ReadEvent | null {
 		repeats: event.hasProperty('rrule') || event.hasProperty('rdate'),
 		cancelled: text(event, 'status').toUpperCase() === 'CANCELLED',
 		sequence: Number(event.getFirstPropertyValue('sequence') ?? 0) || 0,
-		pinned: event.hasProperty('x-apple-structured-location')
+		pinned: event.hasProperty('x-apple-structured-location'),
+		lastModified: modifiedAt(event)
 	};
 }
 

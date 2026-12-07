@@ -3,6 +3,8 @@ import { PLANS_PAGE } from './coming.js';
 
 export { PLANS_PAGE, pickComingUp, plansYoureIn } from './coming.js';
 import { dbError } from '#lib/server/db.js';
+import { background } from '#lib/server/background.js';
+import { sendPlanChanges } from '#lib/features/calendar/calendar.server.js';
 import { getHouseholdId, myId } from '#lib/features/household/household.server.js';
 import {
 	sampleFeedPosts,
@@ -54,7 +56,8 @@ interface PlanRow {
 	post_id: string | null;
 	calendar_id?: string | null;
 	private_to?: string | null;
-	calendar_sources?: { name: string; colour: string | null } | null;
+	calendar_occurrence?: string | null;
+	calendar_sources?: { name: string; colour: string | null; home_base: boolean } | null;
 	plan_invites: {
 		household_id: string;
 		guest_home: string;
@@ -65,9 +68,19 @@ interface PlanRow {
 }
 
 const COLUMNS = `id, household_id, title, notes, location, starts_at, ends_at, all_day, post_id,
-	calendar_id, private_to, calendar_sources ( name, colour ),
+	calendar_id, calendar_occurrence, private_to, calendar_sources ( name, colour, home_base ),
 	plan_invites ( household_id, guest_home, host_home, invited_by_name ),
 	plan_responses ( profile_id, response )`;
+
+/**
+ * A saved change goes to the plan's calendar (the one it came from, or the home base calendar),
+ * behind the response: the database queued it, and this sends it. The sync job sends anything
+ * that couldn't go now.
+ */
+function sendToCalendar(locals: App.Locals) {
+	const sending = sendPlanChanges(locals);
+	if (sending) background('calendar push', sending);
+}
 
 /** Who you are and which home, to tell your plans from ones you're invited to. */
 async function viewer(locals: App.Locals) {
@@ -86,11 +99,13 @@ function toPlan(row: PlanRow, { home, me }: { home: string; me: string }): Plan 
 		postId: row.post_id
 	};
 	if (row.calendar_id) {
-		// From someone's calendar (src/lib/features/calendar): changed there, not here.
+		// In someone's calendar (src/lib/features/calendar): a change here goes there too.
 		plan.calendar = {
 			name: row.calendar_sources?.name || 'Calendar',
 			colour: row.calendar_sources?.colour ?? null,
-			onlyYou: Boolean(row.private_to)
+			onlyYou: Boolean(row.private_to),
+			repeats: Boolean(row.calendar_occurrence),
+			homeBase: Boolean(row.calendar_sources?.home_base)
 		};
 	}
 	const invites = row.plan_invites ?? [];
@@ -326,6 +341,7 @@ export async function createPlan(
 		.select('id')
 		.single();
 	if (insertError) dbError(insertError);
+	sendToCalendar(locals);
 	return data.id;
 }
 
@@ -350,6 +366,7 @@ export async function updatePlan(locals: App.Locals, id: string, input: PlanInpu
 		.select('id');
 	if (updateError) dbError(updateError);
 	if (!data?.length) error(404, 'That plan doesn’t exist any more.');
+	sendToCalendar(locals);
 }
 
 export async function deletePlan(locals: App.Locals, id: string) {
@@ -363,6 +380,7 @@ export async function deletePlan(locals: App.Locals, id: string) {
 
 	const { error: deleteError } = await supabase.from('plans').delete().eq('id', id);
 	if (deleteError) dbError(deleteError);
+	sendToCalendar(locals);
 }
 
 /** Saves imported plans, skipping any already copied from the same calendar event. */
@@ -394,5 +412,6 @@ export async function importPlans(locals: App.Locals, plans: ImportedPlan[]) {
 		.select('id');
 	if (insertError) dbError(insertError);
 	const added = data?.length ?? 0;
+	if (added) sendToCalendar(locals);
 	return { added, alreadyHere: plans.length - added };
 }

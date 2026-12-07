@@ -1,7 +1,8 @@
 /**
  * Talking to iCloud's calendar server (CalDAV), the few requests calendar sync needs: find an
  * account's calendars, ask which events a calendar has in a window (just their addresses and
- * versions), and fetch the ones that changed. Proven against a real account by
+ * versions), fetch the ones that changed, and write or delete one, refused if it changed since
+ * home base last read it. Proven against a real account by
  * tools/caldav-spike.mjs, which this follows.
  *
  * The answers are XML, read here with a few patterns rather than a parser: they're small, the
@@ -18,8 +19,10 @@ export type DavProblem =
 	| 'signed-out'
 	/** iCloud didn't answer, or answered with an error of its own. Try again later. */
 	| 'unreachable'
-	/** The calendar isn't there any more. */
+	/** The calendar isn't there any more, or the event isn't. */
 	| 'gone'
+	/** The event changed in iCloud since home base last read it (412). */
+	| 'conflict'
 	/** Anything else iCloud turned down. */
 	| 'refused';
 
@@ -40,6 +43,8 @@ export interface RemoteCalendar {
 	ctag: string | null;
 	/** It holds events (not only reminders). */
 	events: boolean;
+	/** This account can change its events. */
+	writable: boolean;
 }
 
 export interface EventVersion {
@@ -133,6 +138,16 @@ const plainEtag = (etag: string | null) => (etag ?? '').replace(/^W\//, '').repl
 
 // ---------------------------------------------------------------- talking
 
+/** What an HTTP status means for sync. A 403 on a write is a calendar shared read-only. */
+function problemFor(status: number) {
+	if (status === 401) return new DavError('signed-out', status);
+	if (status === 403) return new DavError('refused', status);
+	if (status === 404 || status === 410) return new DavError('gone', status);
+	if (status === 412) return new DavError('conflict', status);
+	if (status >= 500 || status === 429) return new DavError('unreachable', status);
+	return new DavError('refused', status);
+}
+
 function basic(appleId: string, password: string) {
 	const bytes = new TextEncoder().encode(`${appleId}:${password}`);
 	let binary = '';
@@ -169,13 +184,33 @@ export function caldav(
 		}
 		const text = await response.text().catch(() => '');
 		if (response.status === 207) return { text, url: response.url || url };
-		if (response.status === 401 || response.status === 403)
-			throw new DavError('signed-out', response.status);
-		if (response.status === 404 || response.status === 410)
-			throw new DavError('gone', response.status);
-		if (response.status >= 500 || response.status === 429)
-			throw new DavError('unreachable', response.status);
-		throw new DavError('refused', response.status);
+		throw problemFor(response.status);
+	}
+
+	/** Writes or deletes one event: its new version (when iCloud says), or a DavError. */
+	async function change(
+		method: 'PUT' | 'DELETE',
+		href: string,
+		headers: Record<string, string>,
+		body?: string
+	) {
+		let response: Response;
+		try {
+			response = await fetchFn(href, {
+				method,
+				headers: { Authorization: authorization, ...headers },
+				body,
+				signal: AbortSignal.timeout(TIMEOUT_MS)
+			});
+		} catch {
+			throw new DavError('unreachable', 0);
+		}
+		await response.text().catch(() => '');
+		if (response.ok)
+			return {
+				etag: response.headers.get('etag') ? plainEtag(response.headers.get('etag')) : null
+			};
+		throw problemFor(response.status);
 	}
 
 	const propfind = (url: string, depth: 0 | 1, props: string) =>
@@ -204,18 +239,20 @@ export function caldav(
 			const list = await propfind(
 				home,
 				1,
-				'<d:displayname/><d:resourcetype/><cs:getctag/><c:supported-calendar-component-set/><a:calendar-color/>'
+				'<d:displayname/><d:resourcetype/><d:current-user-privilege-set/><cs:getctag/><c:supported-calendar-component-set/><a:calendar-color/>'
 			);
 			return responses(list.text)
 				.filter(({ props }) => first(first(props, 'resourcetype') ?? '', 'calendar') != null)
 				.map(({ href, props }) => {
 					const components = first(props, 'supported-calendar-component-set') ?? '';
+					const privileges = first(props, 'current-user-privilege-set') ?? '';
 					return {
 						url: new URL(href, list.url).toString(),
 						name: (textOf(props, 'displayname') ?? '').slice(0, 200),
 						colour: colourOf(textOf(props, 'calendar-color')),
 						ctag: textOf(props, 'getctag'),
-						events: !components || /VEVENT/i.test(components)
+						events: !components || /VEVENT/i.test(components),
+						writable: /<(?:[\w-]+:)?(all|write|write-content)\b/.test(privileges)
 					};
 				});
 		},
@@ -266,6 +303,27 @@ export function caldav(
 				});
 			}
 			return files;
+		},
+
+		/**
+		 * Writes an event: over the version `etag` names (refused with 'conflict' if it changed
+		 * since), or as a new event when `etag` is null (refused if one is already there).
+		 */
+		put(href: string, data: string, etag: string | null) {
+			return change(
+				'PUT',
+				href,
+				{
+					'Content-Type': 'text/calendar; charset=utf-8',
+					...(etag ? { 'If-Match': `"${etag}"` } : { 'If-None-Match': '*' })
+				},
+				data
+			);
+		},
+
+		/** Deletes an event, refused with 'conflict' if it changed since `etag`. */
+		remove(href: string, etag: string | null) {
+			return change('DELETE', href, etag ? { 'If-Match': `"${etag}"` } : {});
 		}
 	};
 }

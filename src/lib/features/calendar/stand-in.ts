@@ -1,6 +1,7 @@
 /**
  * A stand-in iCloud calendar server for tests: answers the requests caldav.ts sends, the way
- * iCloud does (absolute addresses on another host, calendar data in CDATA, quoted etags).
+ * iCloud does (absolute addresses on another host, calendar data in CDATA, quoted etags, and
+ * writes refused with 412 when the version they name is out of date).
  * Not used by the app.
  */
 
@@ -22,6 +23,8 @@ export interface StandInCalendar {
 	events: StandInEvent[];
 	/** Reminders only. */
 	tasks?: boolean;
+	/** Shared with this account read-only. */
+	readOnly?: boolean;
 }
 
 export interface StandIn {
@@ -32,6 +35,8 @@ export interface StandIn {
 	password: string;
 	/** Answer everything with this status instead (a 503, say). */
 	down?: number;
+	/** How many events have been written. */
+	writes?: number;
 }
 
 const PRINCIPAL = '/1234/principal/';
@@ -61,8 +66,8 @@ export function standIn(calendars: StandInCalendar[], password = 'abcd-efgh-ijkl
 		const method = init?.method ?? 'GET';
 		const body = String(init?.body ?? '');
 		server.seen.push(`${method} ${url.pathname}`);
-		const answer = (status: number, text = '') =>
-			Object.assign(new Response(text, { status }), {}) as Response;
+		const answer = (status: number, text = '', headers: Record<string, string> = {}) =>
+			new Response(status === 204 ? null : text, { status, headers });
 		if (server.down) return answer(server.down);
 		const auth = new Headers(init?.headers).get('authorization') ?? '';
 		const [, password] = atob(auth.replace(/^Basic /, '')).split(':');
@@ -94,12 +99,35 @@ export function standIn(calendars: StandInCalendar[], password = 'abcd-efgh-ijkl
 							.map((calendar) =>
 								ok(
 									`${HOME}${calendar.id}/`,
-									`<displayname>${calendar.name.replace(/&/g, '&amp;')}</displayname><resourcetype><collection/><calendar xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype><getctag xmlns="http://calendarserver.org/ns/">${calendar.ctag}</getctag><supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"><comp name="${calendar.tasks ? 'VTODO' : 'VEVENT'}"/></supported-calendar-component-set>${calendar.colour ? `<calendar-color xmlns="http://apple.com/ns/ical/">${calendar.colour}</calendar-color>` : ''}`
+									`<displayname>${calendar.name.replace(/&/g, '&amp;')}</displayname><resourcetype><collection/><calendar xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype><current-user-privilege-set><privilege><read/></privilege>${calendar.readOnly ? '' : '<privilege><write/></privilege>'}</current-user-privilege-set><getctag xmlns="http://calendarserver.org/ns/">${calendar.ctag}</getctag><supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"><comp name="${calendar.tasks ? 'VTODO' : 'VEVENT'}"/></supported-calendar-component-set>${calendar.colour ? `<calendar-color xmlns="http://apple.com/ns/ical/">${calendar.colour}</calendar-color>` : ''}`
 								)
 							)
 							.join('')
 				)
 			);
+
+		if (method === 'PUT' || method === 'DELETE') {
+			const [, folder, name] = /^\/1234\/calendars\/([^/]+)\/([^/]+)$/.exec(url.pathname) ?? [];
+			const target = server.calendars.find((each) => each.id === folder);
+			if (!target) return answer(404);
+			if (target.readOnly) return answer(403);
+			const headers = new Headers(init?.headers);
+			const ifMatch = headers.get('if-match')?.replace(/"/g, '');
+			const existing = target.events.find((event) => event.name === name);
+			if (headers.get('if-none-match') === '*' && existing) return answer(412);
+			if (ifMatch && existing?.etag !== ifMatch) return answer(existing ? 412 : 404);
+			if (method === 'DELETE') {
+				if (!existing) return answer(404);
+				target.events = target.events.filter((event) => event !== existing);
+				target.ctag = `${target.ctag}+`;
+				return answer(204);
+			}
+			const etag = `${name}-${(server.writes = (server.writes ?? 0) + 1)}`;
+			const written = { name, etag, data: body, from: 0, until: 8.64e15 };
+			target.events = [...target.events.filter((event) => event !== existing), written];
+			target.ctag = `${target.ctag}+`;
+			return answer(existing ? 204 : 201, '', { etag: `"${etag}"` });
+		}
 
 		const calendar = server.calendars.find((each) => url.pathname === `${HOME}${each.id}/`);
 		if (!calendar) return answer(404);

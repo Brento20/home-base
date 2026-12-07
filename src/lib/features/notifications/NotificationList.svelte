@@ -33,6 +33,7 @@
 		feed_reaction: 'heart',
 		plan_invite: 'calendar',
 		plan_response: 'calendar',
+		plan_calendar_stopped: 'calendar',
 		expense: 'wallet',
 		settlement: 'wallet',
 		task_assigned: 'checklist'

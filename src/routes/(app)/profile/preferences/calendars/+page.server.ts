@@ -5,6 +5,9 @@ import {
 	connectAccount,
 	disconnectAccount,
 	listMyCalendars,
+	refreshCalendars,
+	sendPlanChanges,
+	setHomeBase,
 	syncDue,
 	syncMine
 } from '#lib/features/calendar/calendar.server.js';
@@ -13,12 +16,12 @@ import { background } from '#lib/server/background.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * Preferences › Calendars: connect an Apple Account, choose which calendars come in, and which of
- * those only you see. Personal and rarely opened, so it loads from the server each time rather
+ * Preferences › Calendars: connect an Apple Account, choose which calendars come in and which of
+ * those only you see, and pick the home base calendar, where the home's plans go. Personal and rarely opened, so it loads from the server each time rather
  * than from the phone's copy of the app's data.
  */
 export const load: PageServerLoad = async ({ locals }) => ({
-	accounts: await listMyCalendars(locals),
+	...(await listMyCalendars(locals)),
 	ready: !locals.sampleMode && calendarSyncReady(),
 	sampleMode: locals.sampleMode
 });
@@ -57,6 +60,22 @@ export const actions: Actions = {
 				syncDue({ profileId: myId(locals), limit: 1, budget: 4, force: true })
 			);
 		return { chosen: accountId };
+	},
+
+	homeBase: async ({ request, locals }) => {
+		const chosen = text(await request.formData(), 'calendar');
+		const { message } = await setHomeBase(locals, chosen || null);
+		if (message) return fail(400, { homeBase: { message } });
+		// The home's plans start going there now, a few at a time; the job carries on with the rest.
+		const sending = sendPlanChanges(locals);
+		if (sending) background('calendar push', sending);
+		return { homeBaseSaved: true };
+	},
+
+	refresh: async ({ url, locals }) => {
+		const message = await refreshCalendars(locals, url.searchParams.get('account') ?? '');
+		if (message) return fail(400, { refresh: { message } });
+		return { refreshed: true };
 	},
 
 	check: async ({ locals }) => {

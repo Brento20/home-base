@@ -61,14 +61,16 @@
 		</div>
 	</header>
 
-	{#if plan.calendar}
+	{#if plan.calendar && !(plan.calendar.homeBase && !plan.calendar.repeats)}
 		<p class="from-calendar">
 			<span class="calendar-dot" style:--dot={plan.calendar.colour ?? 'var(--colour-text-faint)'}
 			></span>
 			<span
 				>From <strong>{plan.calendar.name}</strong>{plan.calendar.onlyYou
 					? ', which only you see'
-					: ''}. Change it in the Calendar app and home base follows within a few minutes.</span
+					: ''}. {plan.calendar.repeats
+					? 'It repeats, so change it in the Calendar app: home base follows within a few minutes.'
+					: 'Change it here or in the Calendar app, and the other follows within a few minutes.'}</span
 			>
 		</p>
 	{/if}

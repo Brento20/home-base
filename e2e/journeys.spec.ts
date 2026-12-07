@@ -657,14 +657,15 @@ test('House-sitter link: pick what to share, open it signed out, stop it', async
 	expect(errors).toEqual([]);
 });
 
-test('Calendars: an event from Apple Calendar says where it came from and is changed there', async ({
+test('Calendars: a repeating event from Apple Calendar says where it came from and is changed there', async ({
 	page
 }) => {
 	const errors = watchErrors(page);
 	await open(page, '/plans/sample-plan-calendar');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pilates');
 	await expect(page.locator('.from-calendar')).toContainText('From Chris & Brenton');
-	// Changed in Calendar, so no Edit and no inviting friends here.
+	await expect(page.locator('.from-calendar')).toContainText('It repeats');
+	// A series is changed in Calendar, so no Edit, and no inviting friends to someone's own event.
 	await expect(page.getByRole('link', { name: 'Edit' })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Invite friends' })).toHaveCount(0);
 	await open(page, '/plans/sample-plan-calendar/edit');

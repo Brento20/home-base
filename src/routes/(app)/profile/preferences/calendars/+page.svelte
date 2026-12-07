@@ -1,9 +1,10 @@
 <script lang="ts">
 	/**
-	 * Preferences › Calendars: bring events in from Apple Calendar. Connect an Apple Account with
-	 * an app-specific password (step by step, since it's the fiddly part), then choose which
-	 * calendars come in and which of those only you see. Events show in Plans with their
-	 * calendar's name and colour, and are changed in Calendar; home base keeps up within minutes.
+	 * Preferences › Calendars: home base and Apple Calendar, both ways. Connect an Apple Account
+	 * with an app-specific password (step by step, since it's the fiddly part), choose which
+	 * calendars come in and which of those only you see, and pick the home base calendar, where
+	 * the home's plans go. Events show in Plans with their calendar's colour; a change on either
+	 * side reaches the other within a few minutes.
 	 */
 	import { enhance } from '$app/forms';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
@@ -32,6 +33,20 @@
 	});
 	const choosing = save();
 	const checking = save();
+	const picking = save();
+	const refreshing = save();
+
+	// Calendars home base can add to, for the home base calendar.
+	const writable = $derived(
+		data.accounts.flatMap((account) =>
+			account.signedOut
+				? []
+				: account.calendars
+						.filter((calendar) => calendar.writable !== false)
+						.map((calendar) => ({ ...calendar, appleId: account.appleId }))
+		)
+	);
+	const someoneElses = $derived(data.homeBase && !data.homeBase.mine ? data.homeBase : null);
 
 	// Switches as they're being flipped, so "Only me" appears as soon as a calendar is on.
 	let flipped = $state<Record<string, boolean>>({});
@@ -40,6 +55,8 @@
 
 	function status(calendar: (typeof data.accounts)[number]['calendars'][number]) {
 		if (calendar.problem) return calendar.problem;
+		if (calendar.homeBase && calendar.syncedAt)
+			return `The home base calendar · checked ${formatPostTime(new Date(calendar.syncedAt)).toLowerCase()}`;
 		if (!calendar.syncedAt)
 			return 'Bringing its events in. They’ll show in Plans in a few minutes.';
 		return `Up to date · checked ${formatPostTime(new Date(calendar.syncedAt)).toLowerCase()}`;
@@ -61,8 +78,8 @@
 </PageHeader>
 
 <p class="explain">
-	Bring in events from your Apple calendars. They show in Plans with their calendar’s colour, and
-	you change them in the Calendar app: home base keeps up within a few minutes.
+	Bring in events from your Apple calendars, and send the home’s plans to one of them. A change on
+	either side shows on the other within a few minutes.
 </p>
 
 {#if data.sampleMode}
@@ -72,6 +89,76 @@
 		Calendar sync isn’t set up on this server yet: it needs SUPABASE_SECRET_KEY and NOTES_KEY.
 	</p>
 {:else}
+	{#if someoneElses}
+		<section class="home-base" aria-labelledby="home-base-heading">
+			<h2 id="home-base-heading" class="group-title">Where home base plans go</h2>
+			<p class="explain">
+				<span class="dot inline" style:--dot={someoneElses.colour ?? 'var(--colour-fill-strong)'}
+				></span>
+				{someoneElses.owner}’s “{someoneElses.name}” calendar. Plans made in home base go there, and
+				changes go both ways. {someoneElses.owner} can change which calendar it is.
+			</p>
+		</section>
+	{:else if data.accounts.length}
+		<section class="home-base" aria-labelledby="home-base-heading">
+			<h2 id="home-base-heading" class="group-title">Where home base plans go</h2>
+			{#if data.homeBase}
+				<p class="explain">
+					Every plan made in home base goes to “{data.homeBase.name}”, and changes go both ways.
+				</p>
+			{:else}
+				<p class="explain">
+					Pick a calendar for the home’s plans: every plan made in home base goes there, and changes
+					go both ways. Best is one just for it: in the Calendar app, add an iCloud calendar called
+					“home base” and share it with everyone in your home. Then tap Look for new calendars below
+					and pick it here.
+				</p>
+			{/if}
+			<form method="POST" action="?/homeBase" use:enhance={picking.enhance}>
+				<ul class="grouped">
+					{#each writable as calendar (calendar.id)}
+						<li>
+							<label class="grouped-row pick">
+								<span class="dot" style:--dot={calendar.colour ?? 'var(--colour-fill-strong)'}
+								></span>
+								<span class="grouped-label"
+									>{calendar.name}{#if data.accounts.length > 1}<span class="grouped-sub"
+											>{calendar.appleId}</span
+										>{/if}</span
+								>
+								<input
+									type="radio"
+									name="calendar"
+									value={calendar.id}
+									checked={calendar.homeBase}
+								/>
+							</label>
+						</li>
+					{/each}
+					<li>
+						<label class="grouped-row pick">
+							<span class="grouped-label"
+								>Nowhere yet<span class="grouped-sub">Plans stay in home base</span></span
+							>
+							<input type="radio" name="calendar" value="" checked={!data.homeBase} />
+						</label>
+					</li>
+				</ul>
+				{#if form?.homeBase?.message}<p class="field-error" role="alert">
+						{form.homeBase.message}
+					</p>{/if}
+				<div class="actions">
+					<button class="button-primary" disabled={picking.busy}
+						>{picking.busy ? 'Saving…' : 'Save'}</button
+					>
+					{#if form?.homeBaseSaved && !picking.busy}<span class="saved" role="status"
+							>{data.homeBase ? 'Saved. The home’s plans are on their way to it.' : 'Saved.'}</span
+						>{/if}
+				</div>
+			</form>
+		</section>
+	{/if}
+
 	{#each data.accounts as account (account.id)}
 		<section class="account" aria-labelledby="account-{account.id}">
 			<h2 id="account-{account.id}" class="group-title">iCloud · {account.appleId}</h2>
@@ -143,7 +230,7 @@
 									/>
 									<span class="switch" aria-hidden="true"></span>
 								</label>
-								{#if isChosen(calendar)}
+								{#if isChosen(calendar) && !calendar.homeBase}
 									<label class="grouped-row switch-row only-me">
 										<span class="grouped-label"
 											>Only me<span class="grouped-sub"
@@ -176,12 +263,28 @@
 				<p class="explain">This Apple Account has no calendars with events.</p>
 			{/if}
 
-			{#if !account.signedOut && account.calendars.some((calendar) => calendar.chosen)}
-				<form method="POST" action="?/check" class="check" use:enhance={checking.enhance}>
-					<button class="button-quiet" disabled={checking.busy}
-						>{checking.busy ? 'Checking…' : 'Check for changes now'}</button
+			{#if !account.signedOut}
+				<div class="quiet-actions">
+					{#if account.calendars.some((calendar) => calendar.chosen)}
+						<form method="POST" action="?/check" use:enhance={checking.enhance}>
+							<button class="button-quiet" disabled={checking.busy}
+								>{checking.busy ? 'Checking…' : 'Check for changes now'}</button
+							>
+						</form>
+					{/if}
+					<form
+						method="POST"
+						action="?/refresh&account={account.id}"
+						use:enhance={refreshing.enhance}
 					>
-				</form>
+						<button class="button-quiet" disabled={refreshing.busy}
+							>{refreshing.busy ? 'Looking…' : 'Look for new calendars'}</button
+						>
+					</form>
+				</div>
+				{#if form?.refresh?.message}<p class="field-error" role="alert">
+						{form.refresh.message}
+					</p>{/if}
 			{/if}
 
 			<ConfirmDelete
@@ -305,8 +408,29 @@
 		font-size: var(--text-caption);
 	}
 
-	.check {
+	.quiet-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-s) var(--space-l);
 		margin-top: var(--space-s);
+	}
+
+	.home-base {
+		margin-bottom: var(--space-2xl);
+	}
+
+	.dot.inline {
+		display: inline-block;
+		margin-right: 4px;
+		vertical-align: 1px;
+	}
+
+	.pick input {
+		flex: none;
+		width: 22px;
+		height: 22px;
+		margin: 0 4px 0 0;
+		accent-color: var(--colour-accent);
 	}
 
 	.steps {

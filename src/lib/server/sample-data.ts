@@ -283,12 +283,19 @@ export const samplePlans: Plan[] = [
 	plan('Saturday markets', 4, '09:00', '', 'Carriageworks'),
 	plan('Chris’s birthday', 9, null),
 	plan('Dinner booking', 11, '19:30', 'Table for 4', 'Firedoor'),
-	// Brought in from Apple Calendar (src/lib/features/calendar): changed there, not here.
+	// One day of a repeating event brought in from Apple Calendar (src/lib/features/calendar):
+	// a series is changed in Calendar, not here.
 	// Yesterday, so it leaves Today and the upcoming list as they were.
 	{
 		...plan('Pilates', -1, '07:00', '', 'Studio on Crown'),
 		id: 'sample-plan-calendar',
-		calendar: { name: 'Chris & Brenton', colour: '#1BADF8', onlyYou: false }
+		calendar: {
+			name: 'Chris & Brenton',
+			colour: '#1BADF8',
+			onlyYou: false,
+			repeats: true,
+			homeBase: false
+		}
 	},
 	// Sam's home invited this one, and an earlier one everyone went to.
 	{

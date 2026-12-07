@@ -154,10 +154,17 @@ export interface Plan {
 	/** Your answer, on a plan with guests: going, not going, or none yet. */
 	myResponse?: PlanResponse | null;
 	/**
-	 * Set on an event brought in from someone's calendar: which one. It's changed in Calendar,
-	 * not in home base. `onlyYou`: from a calendar only you see.
+	 * Set on a plan that's in someone's calendar: which one. A change here goes there too, except
+	 * to a repeating event (`repeats`), which is changed in Calendar. `onlyYou`: a calendar only
+	 * you see. `homeBase`: the home base calendar, where the home's own plans go.
 	 */
-	calendar?: { name: string; colour: string | null; onlyYou: boolean } | null;
+	calendar?: {
+		name: string;
+		colour: string | null;
+		onlyYou: boolean;
+		repeats: boolean;
+		homeBase: boolean;
+	} | null;
 }
 
 export type PlanResponse = 'going' | 'not_going';

@@ -51,7 +51,8 @@ describe('caldav', () => {
 				name: 'Chris & Brenton',
 				colour: '#1BADF8',
 				ctag: 'ctag-1',
-				events: true
+				events: true,
+				writable: true
 			},
 			expect.objectContaining({ name: 'Reminders', events: false })
 		]);

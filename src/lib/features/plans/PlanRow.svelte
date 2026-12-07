@@ -32,7 +32,7 @@
 		when={describePlanTime(plan)}
 		title={plan.title}
 		detail={detail || undefined}
-		source={plan.calendar}
+		source={plan.calendar && !plan.calendar.homeBase ? plan.calendar : null}
 		{past}
 	/>
 </li>

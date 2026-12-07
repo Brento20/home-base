@@ -297,7 +297,13 @@
 				Every few minutes home base’s server reads <strong>only the calendars you chose</strong>,
 				for the last week and the next 90 days, and keeps a copy of each event (its title, time,
 				place, notes and link, and the event exactly as Apple sent it, so nothing of yours is lost
-				when home base writes changes back later).
+				when home base writes a change back).
+			</li>
+			<li>
+				It also <strong>writes to them</strong>: when someone in your home changes or deletes an
+				event from one of your shared calendars in home base, or adds a plan while one of your
+				calendars is the home base calendar, home base makes that change in iCloud with your
+				password. It never adds invitees, so iCloud never emails anyone.
 			</li>
 			<li>
 				Events from a calendar you mark <strong>Only me</strong> are seen by you and nobody else in your
@@ -305,7 +311,8 @@
 			</li>
 			<li>
 				Disconnect, or leave the home, and the password, your calendar list and every event that
-				came from them are deleted from home base. Nothing changes in your calendars themselves.
+				came from them are deleted from home base (the home’s own plans stay). Nothing is deleted
+				from your calendars themselves.
 			</li>
 		</ul>
 	</section>

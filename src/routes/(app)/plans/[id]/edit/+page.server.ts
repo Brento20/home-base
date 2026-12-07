@@ -10,8 +10,8 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const _read = (async ({ locals, params }) => {
 	const plan = await getPlan(locals, params.id);
-	// Another home's plan, or an event from a calendar (changed in Calendar): not here.
-	if (plan.invitedBy || plan.calendar) redirect(303, `/plans/${plan.id}`);
+	// Another home's plan, or a repeating calendar event (changed in Calendar): not here.
+	if (plan.invitedBy || plan.calendar?.repeats) redirect(303, `/plans/${plan.id}`);
 	return { plan, values: planToFormValues(plan) };
 }) satisfies PageServerLoad;
 
