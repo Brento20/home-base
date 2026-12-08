@@ -309,6 +309,12 @@ export const samplePlans: Plan[] = [
 			homeBase: false
 		}
 	},
+	// From a calendar marked Only me: seen by its owner alone, never shared.
+	{
+		...plan('Work offsite', -3, '10:00', '', ''),
+		id: 'sample-plan-calendar-private',
+		calendar: { name: 'Work', colour: '#CC73E1', onlyYou: true, repeats: false, homeBase: false }
+	},
 	// Sam's home invited this one, and an earlier one everyone went to.
 	{
 		...plan(

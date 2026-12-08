@@ -668,6 +668,12 @@ test('Calendars: events from Apple Calendar show their calendar, and only a seri
 	await expect(page.getByRole('link', { name: 'Edit' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Invite friends' })).toBeVisible();
 
+	// An Only me event: editable, never shared with friends' homes.
+	await open(page, '/plans/sample-plan-calendar-private');
+	await expect(page.locator('.from-calendar')).toHaveText('Work · Only you');
+	await expect(page.getByRole('link', { name: 'Edit' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Invite friends' })).toHaveCount(0);
+
 	// One day of a series: changed in Calendar.
 	await open(page, '/plans/sample-plan-calendar');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pilates');

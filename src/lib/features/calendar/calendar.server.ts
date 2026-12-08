@@ -323,6 +323,9 @@ export async function chooseCalendars(
 					.update({ private_to: wantsPrivate ? me : null })
 					.eq('calendar_id', source.id)
 			);
+			// Only me events are never shared: friends' homes invited before come off.
+			if (wantsPrivate)
+				jobs.push(adminClient().rpc('forget_invites_to_calendar', { source: source.id }));
 		}
 		jobs.push(supabase.from('calendar_sources').update(update).eq('id', source.id));
 	}

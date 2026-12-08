@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '7 December 2026';
+	const UPDATED = '8 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -239,6 +239,11 @@
 			each person’s answer. Only the home that made the plan can change it.
 		</p>
 		<p>
+			Events from Apple Calendar follow their own rules, set out under
+			<a href="#apple-calendar">Apple Calendar</a>: events from a calendar marked Only me are seen
+			by the person who brought it in and no one else.
+		</p>
+		<p>
 			A house-sitter link shows whoever has it a single page with only what the person who made it
 			picked: a message, chosen notes (secret ones too, if picked) and the chores. Never money, and
 			not note photos. It stops working at midnight after its last day (in your home’s time zone),
@@ -280,39 +285,102 @@
 		</p>
 	</section>
 
-	<section>
+	<section id="apple-calendar">
 		<h2>Apple Calendar</h2>
 		<p>
-			Connecting your calendars is optional, and only you can do it for your Apple Account (You
-			&amp; friends › Preferences › Calendars). When you do:
+			Connecting your calendars is optional, and only you can connect your Apple Account (You &amp;
+			friends › Preferences › Calendars). Here is exactly what that involves.
 		</p>
+		<h3>What home base keeps</h3>
 		<ul>
 			<li>
-				You give home base an <strong>app-specific password</strong>, never your Apple Account
-				password. It’s locked with a key that lives only on home base’s server, so it can’t be read
-				from the database, not even by Brenton. Revoke it at account.apple.com whenever you like and
-				home base stops at once.
+				<strong>Your Apple Account email</strong> and an <strong>app-specific password</strong>,
+				never your Apple Account password. The password is locked (AES-256-GCM) with a key kept on
+				home base’s server, apart from the database, so it can’t be read from the database alone,
+				not even by Brenton. It’s never sent to anyone’s phone, yours included, after you type it.
 			</li>
 			<li>
-				Every few minutes home base’s server reads <strong>only the calendars you chose</strong>,
-				for the last week and the next 90 days, and keeps a copy of each event (its title, time,
-				place, notes and link, and the event exactly as Apple sent it, so nothing of yours is lost
-				when home base writes a change back).
+				<strong>The list of your calendars</strong>: each one’s name, colour, whether it comes into
+				Plans, whether it’s Only me, and whether home base can write to it.
 			</li>
 			<li>
-				It also <strong>writes to them</strong>: when someone in your home changes or deletes an
-				event from one of your shared calendars in home base, or adds a plan while one of your
-				calendars is the home base calendar, home base makes that change in iCloud with your
-				password. It never adds invitees, so iCloud never emails anyone.
+				<strong>A copy of each event</strong> from the calendars you chose, for the last week and the
+				next 90 days: its title, time, place, notes and link as a plan, plus the event exactly as Apple
+				sent it (alerts and map pins included), so nothing is lost when a change is written back. Older
+				events that came in stay as history.
 			</li>
 			<li>
-				Events from a calendar you mark <strong>Only me</strong> are seen by you and nobody else in your
-				home. Events from your other chosen calendars are seen by your home, like any plan.
+				<strong>Changes waiting to go to iCloud</strong>, if iCloud didn’t answer straight away.
+				They’re sent and removed within minutes.
+			</li>
+		</ul>
+		<h3>Who can see it</h3>
+		<ul>
+			<li>
+				<strong>Your email, password and calendar connection:</strong> only you.
 			</li>
 			<li>
-				Disconnect, or leave the home, and the password, your calendar list and every event that
-				came from them are deleted from home base (the home’s own plans stay). Nothing is deleted
-				from your calendars themselves.
+				<strong>Events from calendars you bring in:</strong> everyone in your home, like any plan. Others
+				in your home also see those calendars’ names and colours. They can change or delete those events,
+				and home base makes the change in iCloud using your connection.
+			</li>
+			<li>
+				<strong>Events from calendars you mark Only me:</strong> you, and nobody else, in your home or
+				out of it. They can’t be shared with friends’ homes. When one changes, the other phones in your
+				home are told only that plans changed, never which or what, so they can refresh.
+			</li>
+			<li>
+				<strong>Friends’ homes:</strong> see an event only if someone invites their home to it, like any
+				plan, and never an Only me one.
+			</li>
+			<li>
+				<strong>The saved copies of events and the waiting changes:</strong> no one through the app. Only
+				home base’s server reads them, to keep the calendars in step.
+			</li>
+		</ul>
+		<h3>What home base does with it</h3>
+		<ul>
+			<li>
+				Every five minutes, and after a plan is saved, home base’s server signs in to iCloud with
+				your app-specific password, over an encrypted connection, and reads <strong
+					>only the calendars you chose</strong
+				>. It writes to them only to make a change someone in your home made in home base, or to add
+				the home’s plans to the default calendar if you pick one of yours.
+			</li>
+			<li>
+				It never adds invitees to an event, so iCloud never emails anyone. It never reads your other
+				calendars, contacts or anything else in iCloud.
+			</li>
+			<li>
+				This runs with nobody signed in, so the server uses a master key for the database. That key
+				is kept as a secret on Cloudflare, never in the app or on any phone, and the code that uses
+				it touches only calendars, their events and plans, one home at a time.
+			</li>
+			<li>
+				Its records note only counts (how many events were read or sent), never what an event says.
+			</li>
+		</ul>
+		<h3>Worth knowing</h3>
+		<ul>
+			<li>
+				If you share an iCloud calendar with someone outside your home, they see changes made in
+				home base too, as they would changes made on your phone.
+			</li>
+			<li>
+				If you change your Apple Account password or revoke the app-specific password, sync pauses
+				and home base tells you. Nothing is read or written until you enter a new one.
+			</li>
+		</ul>
+		<h3>Stopping</h3>
+		<ul>
+			<li>
+				Turn a calendar off and its events leave home base. Disconnect, or leave the home, and your
+				password, calendar list and every event that came from them are deleted from home base. The
+				home’s own plans stay, and nothing is ever deleted from your calendars themselves.
+			</li>
+			<li>
+				Revoke the app-specific password at account.apple.com any time and home base can’t reach
+				your calendars at all.
 			</li>
 		</ul>
 	</section>
@@ -371,8 +439,12 @@
 				allowed to see them. Receipts open in a sealed-off view that can’t run anything.
 			</li>
 			<li>
-				Secret notes are encrypted (AES-256-GCM) with a key kept apart from the database. Losing
-				that key would make them unreadable, even to Brenton.
+				Secret notes and Apple app-specific passwords are encrypted (AES-256-GCM) with a key kept
+				apart from the database. Losing that key would make them unreadable, even to Brenton.
+			</li>
+			<li>
+				Calendar sync’s master database key lives only as a secret on Cloudflare. The address that
+				starts a sync answers nothing without it.
 			</li>
 			<li>
 				The app only runs its own code: a content security policy blocks scripts from anywhere else.
@@ -438,6 +510,10 @@
 				between you.
 			</li>
 			<li>A scanned receipt that was never saved with an expense is removed after a day.</li>
+			<li>
+				Calendar connections, and the events that came through them, stay until you turn a calendar
+				off, disconnect or leave the home. Changes waiting to go to iCloud are removed once sent.
+			</li>
 			<li>
 				Invite links last a week and friend links two weeks, unless stopped sooner. House-sitter
 				links end at midnight after their last day.
