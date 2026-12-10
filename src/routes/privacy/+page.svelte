@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '8 December 2026';
+	const UPDATED = '10 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -108,6 +108,10 @@
 		<ul>
 			<li>The home’s name, time zone and currency, who lives there, and who the owners are.</li>
 			<li>
+				The suburb for the weather, if an owner picks one: its name and where it is to about a
+				kilometre, never a street or address.
+			</li>
+			<li>
 				Tasks and jobs: what needs doing, who’s on it, when it’s due, how it repeats, notes, and who
 				ticked it off when.
 			</li>
@@ -193,7 +197,10 @@
 	<section>
 		<h2>What it doesn’t collect</h2>
 		<ul>
-			<li>No location. The home’s time zone is set by its owner, never read from your phone.</li>
+			<li>
+				No location. The home’s time zone and weather suburb are set by its owner, never read from
+				your phone.
+			</li>
 			<li>No contacts, no microphone, no browsing history.</li>
 			<li>
 				Your camera and photos only when you pick a photo. Photos are shrunk on your phone before
@@ -417,6 +424,13 @@
 				>).
 			</li>
 			<li>
+				<strong>Open-Meteo</strong> gives the weather on Today. home base’s server asks it for the
+				suburb’s rounded position (or the city in the home’s time zone) and nothing else: no names,
+				no accounts, and Open-Meteo sees a visit from Cloudflare, not from your phone (<a
+					href="https://open-meteo.com/en/terms">their terms</a
+				>).
+			</li>
+			<li>
 				<strong>Recipe websites:</strong> when you import from a link, home base’s server visits that
 				page (and its photo). The site sees a visit from Cloudflare, not from your phone.
 			</li>
@@ -486,9 +500,9 @@
 				sign out or get a new version.
 			</li>
 			<li>
-				<strong>Small settings:</strong> a copy of your theme, today’s AI line about your day, when you
-				tapped Not now on a settle-up nudge, your answer to the snow globe’s motion question, and whether
-				the launch screen has played this session.
+				<strong>Small settings:</strong> a copy of your theme, today’s AI line about your day, the latest
+				weather reading, when you tapped Not now on a settle-up nudge, your answer to the snow globe’s
+				motion question, and whether the launch screen has played this session.
 			</li>
 			<li>
 				<strong>The connection log:</strong> slow requests on this phone and where their time went. It

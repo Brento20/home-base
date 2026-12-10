@@ -7,7 +7,9 @@
 	import ListsGlance from '#lib/features/today/ListsGlance.svelte';
 	import SettleNudge from '#lib/features/today/SettleNudge.svelte';
 	import AddBar from '#lib/features/today/AddBar.svelte';
+	import TodayWeather from '#lib/features/today/TodayWeather.svelte';
 	import WeekSummary from '#lib/features/today/WeekSummary.svelte';
+	import { dayLine, type Weather } from '#lib/features/weather/weather.js';
 	import { displayPrefs } from '#lib/display.svelte.js';
 	import { formatTodayHeading } from '#lib/time.js';
 	import { kept } from '#lib/ui/kept.svelte.js';
@@ -36,6 +38,10 @@
 	// Your display preferences: the summary line, how many cards, cards or a list.
 	const display = $derived(displayPrefs(data.display));
 
+	// The temperature beside the month, and its line when tapped (TodayWeather.svelte).
+	let weather = $state<Weather | null>(null);
+	let weatherOpen = $state(false);
+
 	const heading = $derived(formatTodayHeading(new Date(`${data.today}T12:00:00Z`)));
 	const tonight = $derived(
 		today?.comingUp.find(
@@ -52,10 +58,24 @@
 	<div class="heading">
 		<h1 class="page-title today-date">
 			{heading.primary}
-			<span class="month">{heading.secondary}</span>
+			<span class="month"
+				>{heading.secondary}<TodayWeather
+					home={data.household.id}
+					controls="today-weather"
+					bind:weather
+					bind:open={weatherOpen}
+				/></span
+			>
 		</h1>
 		<ScoreAvatars people={data.household.members} scores={today?.scores ?? null} />
 	</div>
+	<!-- The day's forecast, under the date, once the temperature is tapped. Open-Meteo is credited
+	     wherever the forecast is read in full (src/lib/features/weather/weather.ts). -->
+	<p id="today-weather" class="weather-line" hidden={!(weatherOpen && weather)}>
+		{#if weather}{dayLine(weather)}
+			<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a
+			>{/if}
+	</p>
 	<!-- Its own row under the date and scores, wider than the space beside them: two lines.
 	     Gone entirely, gap and all, for anyone who's hidden it (display preferences). -->
 	{#if !display.hideDailySummary}
@@ -156,6 +176,21 @@
 		display: block;
 		font-weight: 500;
 		color: var(--colour-text-muted);
+	}
+
+	/* Quiet, like the month above it: a caption, not a card. */
+	.weather-line {
+		margin: 0;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	/* The credit Open-Meteo asks for: there, but the faintest thing on the line. */
+	.weather-line a {
+		font-size: var(--text-caption);
+		color: var(--colour-text-faint);
+		text-decoration: none;
+		white-space: nowrap;
 	}
 
 	/* The day's line, still on its way: a soft bar where it will be. */

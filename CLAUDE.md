@@ -89,6 +89,13 @@ Household app for friends who live together. SvelteKit 3 + Supabase, installed o
 - Only me events are never shared (migration `20261211000000_only_me_not_shared.sql`): `invite_to_plan` refuses them, `is_invited_to_plan` ignores invites to them, `can_see_plan` (answers, guest list) hides them from the rest of the home, and making a calendar Only me calls `forget_invites_to_calendar` (job only). The privacy page's Apple Calendar section spells out what's kept, who sees it and the master key; keep it in step with any change here.
 - Not yet (step 5): repeating events edited in home base, map pins for new places, the dinners calendar, a default alert, a quiet note on a plan whose edit lost.
 
+## Weather
+
+- Open-Meteo (free for non-commercial use, no key, CC BY 4.0: credit it, linked, wherever the forecast is read in full). Only home base's server talks to it, with a place rounded to two decimals (`roughly`, about a kilometre) and the home's time zone; answers are kept 10 minutes on the Worker and in Cloudflare's cache (`cf.cacheTtl`, so call it with the global `fetch`, not SvelteKit's). Never ask a phone for its location.
+- Where: `households.weather_place/latitude/longitude` (migration `20261212000000_home_weather.sql`, owners pick it in Home settings › Weather), else the city in the home's time zone (`cityInZone`, looked up once a day).
+- Today: `TodayWeather.svelte` beside the month asks `/weather` after the page is drawn (never part of the Today screen's data, so it can't slow it), keeps a copy in localStorage (`hb-weather:<home>`, fresh 10 minutes, shown up to 3 hours), fades in only on first arrival, and tapping shows `dayLine` under the date. Sample mode uses `sampleForecast`/`SAMPLE_MATCHES`, never the network.
+- Kept deliberately subtle: no icons, no cards, the month's own size and colour. Anything louder is a design decision, not a tweak.
+
 ## Code
 
 - SvelteKit 3: config in `vite.config.ts`, imports as `#lib/….js`, env vars declared in `src/env.ts` and read from `$app/env/private`.

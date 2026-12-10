@@ -10,6 +10,13 @@ import {
 import { inviteLink } from '#lib/features/homes/invites.js';
 import { createInvite, listInvites, revokeInvite } from '#lib/features/homes/invites.server.js';
 import { CURRENCIES, timeZones } from '#lib/home.js';
+import { placeFromForm } from '#lib/features/weather/weather.js';
+import {
+	readHomeWeather,
+	SAMPLE_MATCHES,
+	searchPlaces,
+	setHomeWeather
+} from '#lib/features/weather/weather.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _read = (async ({ locals }) => {
@@ -18,10 +25,13 @@ export const _read = (async ({ locals }) => {
 	return {
 		isOwner,
 		invites: isOwner ? await listInvites(locals, household.id) : [],
+		weather: await readHomeWeather(locals),
 		timeZones: timeZones(),
 		currencies: CURRENCIES.map((currency) => ({ ...currency }))
 	};
 }) satisfies PageServerLoad;
+
+const OWNERS_ONLY = 'Only the home’s owner can change this.';
 
 export const actions: Actions = {
 	rename: async ({ request, locals }) => {
@@ -50,6 +60,51 @@ export const actions: Actions = {
 		const { message } = await setHomePlace(locals, household.id, place);
 		if (message) return fail(400, { place: { message } });
 		return { place: { message: null, saved: true } };
+	},
+
+	/** Suburbs matching what was typed, to pick from (the weather on Today is for that one). */
+	findPlace: async ({ request, locals }) => {
+		const { household, me } = await getHousehold(locals);
+		if (!household.ownerIds.includes(me.id))
+			return fail(403, { findPlace: { suburb: '', matches: [], message: OWNERS_ONLY } });
+		const suburb = String((await request.formData()).get('suburb') ?? '')
+			.trim()
+			.slice(0, 80);
+		if (suburb.length < 2)
+			return fail(400, { findPlace: { suburb, matches: [], message: 'Type a suburb or town.' } });
+		try {
+			const matches = locals.supabase
+				? await searchPlaces(fetch, suburb, locals.home.timeZone)
+				: SAMPLE_MATCHES.filter((match) =>
+						match.name.toLowerCase().startsWith(suburb.toLowerCase())
+					);
+			return {
+				findPlace: {
+					suburb,
+					matches,
+					message: matches.length ? null : `Nothing called “${suburb}”. Try a nearby town.`
+				}
+			};
+		} catch (problem) {
+			console.error('[weather] search', problem instanceof Error ? problem.message : problem);
+			return fail(503, {
+				findPlace: { suburb, matches: [], message: 'Couldn’t search just now. Try again soon.' }
+			});
+		}
+	},
+
+	/** The suburb picked from the list, or `reset` to follow the time zone's city again. */
+	weatherPlace: async ({ request, locals }) => {
+		const { household, me } = await getHousehold(locals);
+		if (!household.ownerIds.includes(me.id))
+			return fail(403, { weatherPlace: { message: OWNERS_ONLY } });
+		const form = await request.formData();
+		const place = form.has('reset') ? null : placeFromForm(form);
+		if (!place && !form.has('reset'))
+			return fail(400, { weatherPlace: { message: 'Pick a place from the list.' } });
+		const { message } = await setHomeWeather(locals, household.id, place);
+		if (message) return fail(400, { weatherPlace: { message } });
+		return { weatherPlace: { message: null, saved: true } };
 	},
 
 	/** A new invite link. Its token is shown once, here; the database keeps only a hash. */

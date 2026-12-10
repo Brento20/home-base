@@ -10,6 +10,7 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import ShareLink from '#lib/ui/ShareLink.svelte';
 	import { placesLeft } from '#lib/features/homes/invites.js';
+	import { forgetWeather } from '#lib/features/today/TodayWeather.svelte';
 	import { formatDayLabel, todayISO } from '#lib/time.js';
 	import type { PageProps } from './$types';
 
@@ -41,6 +42,23 @@
 	const zoneName = (zone: string) => zone.split('/').pop()!.replaceAll('_', ' ');
 	const currencyName = (code: string) =>
 		data.currencies.find((currency) => currency.code === code)?.name ?? code;
+
+	// The weather's place: a picked suburb, else the time zone's city.
+	const finding = save({ refresh: 'none' });
+	const picking = save({
+		answered: (result) => {
+			// Today asks again, rather than showing the last place's temperature for a while.
+			if (result.type === 'success') forgetWeather(data.household.id);
+		}
+	});
+	const weatherFor = $derived(data.weather.picked?.name ?? data.weather.zoneCity);
+	const weatherHint = $derived(
+		data.weather.picked
+			? `Today shows the temperature in ${data.weather.picked.name}.`
+			: data.weather.zoneCity
+				? `Today shows the temperature in ${data.weather.zoneCity}. Find your suburb for a closer reading.`
+				: 'Find your suburb to see the temperature on Today.'
+	);
 
 	const alone = $derived(data.household.members.length === 1);
 
@@ -77,44 +95,105 @@
 <section aria-labelledby="place-heading">
 	<h2 id="place-heading" class="section-label caption-label">Where home is</h2>
 	{#if data.isOwner}
-		<GlassCard>
-			<form method="POST" action="?/place" class="form-stack" use:enhance={placing.enhance}>
-				<label class="field">
-					<span class="field-label">Time zone</span>
-					<select class="field-input" name="timeZone" value={data.home.timeZone}>
-						{#each zoneGroups as [region, zones] (region)}
-							<optgroup label={region.replaceAll('_', ' ')}>
-								{#each zones as zone (zone.value)}
-									<option value={zone.value}>{zone.label}</option>
-								{/each}
-							</optgroup>
+		<div class="stack">
+			<GlassCard>
+				<form method="POST" action="?/place" class="form-stack" use:enhance={placing.enhance}>
+					<label class="field">
+						<span class="field-label">Time zone</span>
+						<select class="field-input" name="timeZone" value={data.home.timeZone}>
+							{#each zoneGroups as [region, zones] (region)}
+								<optgroup label={region.replaceAll('_', ' ')}>
+									{#each zones as zone (zone.value)}
+										<option value={zone.value}>{zone.label}</option>
+									{/each}
+								</optgroup>
+							{/each}
+						</select>
+						<span class="field-hint"
+							>Sets what “today” means for due dates, points and the colours.</span
+						>
+					</label>
+					<label class="field">
+						<span class="field-label">Money</span>
+						<select class="field-input" name="currency" value={data.home.currency}>
+							{#each data.currencies as currency (currency.code)}
+								<option value={currency.code}>{currency.name} ({currency.code})</option>
+							{/each}
+						</select>
+						<span class="field-hint"
+							>Amounts already saved keep their numbers; only the sign changes.</span
+						>
+					</label>
+					{#if form?.place?.message}<p class="field-error" role="alert">
+							{form.place.message}
+						</p>{/if}
+					<button class="button-secondary" disabled={placing.busy}>
+						{placing.busy ? 'Saving…' : 'Save'}
+					</button>
+				</form>
+			</GlassCard>
+
+			<!-- The weather beside Today's date: the time zone's city until a suburb is picked. -->
+			<GlassCard>
+				<form method="POST" action="?/findPlace" class="form-stack" use:enhance={finding.enhance}>
+					<label class="field">
+						<span class="field-label">Weather</span>
+						<input
+							class="field-input"
+							name="suburb"
+							type="search"
+							enterkeyhint="search"
+							autocomplete="address-level2"
+							placeholder="Suburb or town"
+							value={form?.findPlace?.suburb ?? ''}
+							aria-invalid={form?.findPlace?.message ? 'true' : undefined}
+						/>
+						{#if form?.findPlace?.message}<span class="field-error">{form.findPlace.message}</span>
+						{:else}<span class="field-hint">{weatherHint}</span>{/if}
+					</label>
+					<button class="button-secondary" disabled={finding.busy}>
+						{finding.busy ? 'Finding…' : 'Find'}
+					</button>
+				</form>
+
+				{#if form?.findPlace?.matches?.length}
+					<ul class="grouped matches" aria-label="Places">
+						{#each form.findPlace.matches as match (`${match.latitude},${match.longitude}`)}
+							<li>
+								<form method="POST" action="?/weatherPlace" use:enhance={picking.enhance}>
+									<input type="hidden" name="name" value={match.name} />
+									<input type="hidden" name="latitude" value={match.latitude} />
+									<input type="hidden" name="longitude" value={match.longitude} />
+									<button class="grouped-row" disabled={picking.busy}>
+										<span class="grouped-label">
+											{match.name}
+											<span class="grouped-sub">{match.region}</span>
+										</span>
+									</button>
+								</form>
+							</li>
 						{/each}
-					</select>
-					<span class="field-hint"
-						>Sets what “today” means for due dates, points and the colours.</span
-					>
-				</label>
-				<label class="field">
-					<span class="field-label">Money</span>
-					<select class="field-input" name="currency" value={data.home.currency}>
-						{#each data.currencies as currency (currency.code)}
-							<option value={currency.code}>{currency.name} ({currency.code})</option>
-						{/each}
-					</select>
-					<span class="field-hint"
-						>Amounts already saved keep their numbers; only the sign changes.</span
-					>
-				</label>
-				{#if form?.place?.message}<p class="field-error" role="alert">{form.place.message}</p>{/if}
-				<button class="button-secondary" disabled={placing.busy}>
-					{placing.busy ? 'Saving…' : 'Save'}
-				</button>
-			</form>
-		</GlassCard>
+					</ul>
+				{/if}
+
+				{#if form?.weatherPlace?.message}<p class="field-error" role="alert">
+						{form.weatherPlace.message}
+					</p>{/if}
+
+				{#if data.weather.picked && data.weather.zoneCity && !form?.findPlace?.matches?.length}
+					<form method="POST" action="?/weatherPlace" use:enhance={picking.enhance}>
+						<input type="hidden" name="reset" value="1" />
+						<button class="button-quiet" disabled={picking.busy}>
+							Use {data.weather.zoneCity} instead
+						</button>
+					</form>
+				{/if}
+			</GlassCard>
+		</div>
 	{:else}
 		<p class="explain">
 			{zoneName(data.home.timeZone)} time, in {currencyName(data.home.currency)}s ({data.home
-				.currency}). An owner can change this.
+				.currency}). {weatherFor ? `Weather for ${weatherFor}. ` : ''}An owner can change this.
 		</p>
 	{/if}
 </section>
@@ -258,6 +337,14 @@
 		max-width: 36ch;
 		margin-bottom: var(--space-m);
 		color: var(--colour-text-muted);
+	}
+
+	.matches {
+		margin-top: var(--space-l);
+	}
+
+	.matches form {
+		display: contents;
 	}
 
 	.stack {

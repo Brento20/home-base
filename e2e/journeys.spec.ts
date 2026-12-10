@@ -336,6 +336,43 @@ test('Home settings: a home can change its time zone and currency', async ({ pag
 	expect(errors).toEqual([]);
 });
 
+test('Weather: the temperature beside the date, its line, and picking a suburb', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/');
+	// Sample mode: Sydney (the home's time zone), 24°, no call to Open-Meteo.
+	const temperature = page.locator('.today-date .month button');
+	await expect(temperature).toHaveText('· 24°');
+	await expect(temperature).toHaveAccessibleName('24° in Sydney');
+	const line = page.locator('#today-weather');
+	await expect(line).toBeHidden();
+	await temperature.click();
+	await expect(line).toContainText('Showers. High 27°, low 18°. 60% chance of rain.');
+	await expect(line.getByRole('link', { name: 'Open-Meteo' })).toBeVisible();
+	await temperature.click();
+	await expect(line).toBeHidden();
+
+	// A suburb, picked from what the search found: the one near Sydney, not Wellington's.
+	await open(page, '/home/settings');
+	await expect(page.getByText('Today shows the temperature in Sydney.')).toBeVisible();
+	await page.locator('input[name="suburb"]').fill('Newt');
+	await page.getByRole('button', { name: 'Find', exact: true }).click();
+	const places = page.getByRole('list', { name: 'Places' });
+	await expect(places.getByRole('button')).toHaveCount(2);
+	await places.getByRole('button', { name: /New South Wales/ }).click();
+	await expect(page.getByText('Today shows the temperature in Newtown.')).toBeVisible();
+
+	await open(page, '/');
+	await expect(page.locator('.today-date .month button')).toHaveAccessibleName('24° in Newtown');
+
+	// Put it back: sample data is shared by every journey.
+	await open(page, '/home/settings');
+	await page.getByRole('button', { name: 'Use Sydney instead' }).click();
+	await expect(page.getByText('Today shows the temperature in Sydney.')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('Invite links: make one, open it, revoke it', async ({ page, context }) => {
 	const errors = watchErrors(page);
 	await open(page, '/home/settings');
