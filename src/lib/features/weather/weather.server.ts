@@ -59,9 +59,10 @@ export async function forecastFor(
 	url.searchParams.set('latitude', String(roughly(place.latitude)));
 	url.searchParams.set('longitude', String(roughly(place.longitude)));
 	url.searchParams.set('current', 'temperature_2m');
+	url.searchParams.set('hourly', 'weather_code,precipitation_probability');
 	url.searchParams.set(
 		'daily',
-		'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+		'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max'
 	);
 	url.searchParams.set('timezone', timeZone);
 	url.searchParams.set('forecast_days', '1');
@@ -111,7 +112,8 @@ export const sampleForecast = (place: string): Weather => ({
 	sky: 'Showers',
 	high: 27,
 	low: 18,
-	rainChance: 60
+	rainChance: 60,
+	headsUp: { kind: 'rain', text: 'Rain from 5pm' }
 });
 
 // ---- The home's suburb, kept on its row in households. ----

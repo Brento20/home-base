@@ -20,6 +20,13 @@ export interface PlaceMatch extends WeatherPlace {
 	region: string;
 }
 
+/** The one thing worth knowing today, if there is one: the line under the date. */
+export interface HeadsUp {
+	kind: 'storm' | 'snow' | 'rain' | 'heat' | 'wind';
+	/** "Rain from 5pm", "Storms now", "Hot one, 37°". */
+	text: string;
+}
+
 export interface Weather {
 	/** Where it's for: "Marrickville". */
 	place: string;
@@ -31,6 +38,91 @@ export interface Weather {
 	low: number;
 	/** The day's highest chance of rain, 0 to 100, or null when there's no figure. */
 	rainChance: number | null;
+	/** Rain on its way, a storm, a hot or gusty day: null on an ordinary one (most days). */
+	headsUp: HeadsUp | null;
+}
+
+/** A hot day (Australia's Bureau calls 35° and up hot) and a day you'd bring the washing in. */
+export const HOT_FROM = 35;
+export const GUSTY_FROM_KMH = 60;
+
+/** Odds an hour is wet: at least this likely, or rain in the forecast at a lower bar. */
+const WET_CHANCE = 60;
+const WET_WITH_RAIN_CODE = 40;
+
+const isRainCode = (code: number | null) =>
+	code !== null && ((code >= 51 && code <= 67) || (code >= 80 && code <= 82));
+const isSnowCode = (code: number | null) =>
+	code !== null && ((code >= 71 && code <= 77) || code === 85 || code === 86);
+const isStormCode = (code: number | null) => code !== null && code >= 95;
+
+/** "5pm", "midday", "9am": how people say an hour. */
+export function hourName(hour: number): string {
+	if (hour === 0) return 'midnight';
+	if (hour === 12) return 'midday';
+	return hour < 12 ? `${hour}am` : `${hour - 12}pm`;
+}
+
+interface Hour {
+	hour: number;
+	code: number | null;
+	chance: number | null;
+}
+
+/**
+ * The line under the date, from the rest of today's hours (from this hour on): a storm, snow or
+ * rain first, as they change plans; then a hot day; then a gusty one. Nothing on an ordinary day.
+ */
+export function headsUpFrom(
+	hours: Hour[],
+	day: { high: number; gusts: number | null }
+): HeadsUp | null {
+	const timed = (kind: HeadsUp['kind'], word: string, is: (hour: Hour) => boolean) => {
+		const start = hours.findIndex(is);
+		if (start < 0) return null;
+		if (start > 0) return { kind, text: `${word} from ${hourName(hours[start].hour)}` };
+		const stops = hours.findIndex((hour, index) => index > 0 && !is(hour));
+		if (stops < 0) return { kind, text: hours.length > 1 ? `${word} all day` : `${word} now` };
+		return { kind, text: `${word} until ${hourName(hours[stops].hour)}` };
+	};
+	const chance = (hour: Hour) => hour.chance ?? 100;
+	return (
+		timed('storm', 'Storms', (hour) => isStormCode(hour.code) && chance(hour) >= 30) ??
+		timed('snow', 'Snow', (hour) => isSnowCode(hour.code) && chance(hour) >= WET_WITH_RAIN_CODE) ??
+		timed(
+			'rain',
+			'Rain',
+			(hour) =>
+				(hour.chance ?? 0) >= WET_CHANCE ||
+				(isRainCode(hour.code) && chance(hour) >= WET_WITH_RAIN_CODE)
+		) ??
+		(day.high >= HOT_FROM ? { kind: 'heat', text: `Hot one, ${day.high}°` } : null) ??
+		(day.gusts !== null && day.gusts >= GUSTY_FROM_KMH
+			? { kind: 'wind', text: `Gusty, up to ${Math.round(day.gusts)} km/h` }
+			: null)
+	);
+}
+
+/** The forecast's hours from the current one to the end of the day, in the home's time. */
+function hoursLeft(
+	nowTime: unknown,
+	hourly: Record<string, unknown[] | undefined> | undefined
+): Hour[] {
+	const times = hourly?.time;
+	if (typeof nowTime !== 'string' || !Array.isArray(times)) return [];
+	const thisHour = nowTime.slice(0, 13); // "2026-12-10T14"
+	const today = nowTime.slice(0, 10);
+	const hours: Hour[] = [];
+	times.forEach((time, index) => {
+		if (typeof time !== 'string' || time.slice(0, 10) !== today || time.slice(0, 13) < thisHour)
+			return;
+		hours.push({
+			hour: Number(time.slice(11, 13)),
+			code: number(hourly?.weather_code?.[index]),
+			chance: number(hourly?.precipitation_probability?.[index])
+		});
+	});
+	return hours;
 }
 
 /** Two decimal places of a degree: about a kilometre, which is all a forecast needs. */
@@ -69,9 +161,10 @@ const number = (value: unknown) =>
 /** Open-Meteo's forecast answer, read; null when it isn't one (an error, a changed shape). */
 export function readForecast(place: string, body: unknown): Weather | null {
 	if (!body || typeof body !== 'object') return null;
-	const { current, daily } = body as {
+	const { current, daily, hourly } = body as {
 		current?: Record<string, unknown>;
 		daily?: Record<string, unknown[] | undefined>;
+		hourly?: Record<string, unknown[] | undefined>;
 	};
 	const now = number(current?.temperature_2m);
 	const high = number(daily?.temperature_2m_max?.[0]);
@@ -79,15 +172,20 @@ export function readForecast(place: string, body: unknown): Weather | null {
 	if (now === null || high === null || low === null) return null;
 	const code = number(daily?.weather_code?.[0]);
 	const rain = number(daily?.precipitation_probability_max?.[0]);
+	// Now can be past the forecast's high or low (a cool change, a warm night): the day's range
+	// stretches to take it in, so the numbers never contradict each other.
+	const dayHigh = Math.max(whole(high), whole(now));
 	return {
 		place,
 		now: whole(now),
 		sky: code === null ? null : skyFor(code),
-		// Now can be past the forecast's high or low (a cool change, a warm night): the day's range
-		// stretches to take it in, so the numbers never contradict each other.
-		high: Math.max(whole(high), whole(now)),
+		high: dayHigh,
 		low: Math.min(whole(low), whole(now)),
-		rainChance: rain === null ? null : Math.min(100, Math.max(0, Math.round(rain)))
+		rainChance: rain === null ? null : Math.min(100, Math.max(0, Math.round(rain))),
+		headsUp: headsUpFrom(hoursLeft(current?.time, hourly), {
+			high: dayHigh,
+			gusts: number(daily?.wind_gusts_10m_max?.[0])
+		})
 	};
 }
 

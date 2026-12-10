@@ -9,7 +9,8 @@
 	import AddBar from '#lib/features/today/AddBar.svelte';
 	import TodayWeather from '#lib/features/today/TodayWeather.svelte';
 	import WeekSummary from '#lib/features/today/WeekSummary.svelte';
-	import { dayLine, type Weather } from '#lib/features/weather/weather.js';
+	import { dayLine, type HeadsUp, type Weather } from '#lib/features/weather/weather.js';
+	import Icon from '#lib/ui/Icon.svelte';
 	import { displayPrefs } from '#lib/display.svelte.js';
 	import { formatTodayHeading } from '#lib/time.js';
 	import { kept } from '#lib/ui/kept.svelte.js';
@@ -41,6 +42,13 @@
 	// The temperature beside the month, and its line when tapped (TodayWeather.svelte).
 	let weather = $state<Weather | null>(null);
 	let weatherOpen = $state(false);
+	const HEADS_UP_ICON = {
+		storm: 'storm',
+		snow: 'snowflake',
+		rain: 'umbrella',
+		heat: 'sun',
+		wind: 'wind'
+	} as const satisfies Record<HeadsUp['kind'], string>;
 
 	const heading = $derived(formatTodayHeading(new Date(`${data.today}T12:00:00Z`)));
 	const tonight = $derived(
@@ -69,6 +77,12 @@
 		</h1>
 		<ScoreAvatars people={data.household.members} scores={today?.scores ?? null} />
 	</div>
+	<!-- Only when it matters (rain on its way, a storm, a hot or gusty day): one quiet line. -->
+	{#if weather?.headsUp}
+		<p class="heads-up">
+			<Icon name={HEADS_UP_ICON[weather.headsUp.kind]} size={15} />{weather.headsUp.text}
+		</p>
+	{/if}
 	<!-- The day's forecast, under the date, once the temperature is tapped. Open-Meteo is credited
 	     wherever the forecast is read in full (src/lib/features/weather/weather.ts). -->
 	<p id="today-weather" class="weather-line" hidden={!(weatherOpen && weather)}>
@@ -176,6 +190,29 @@
 		display: block;
 		font-weight: 500;
 		color: var(--colour-text-muted);
+	}
+
+	/* The month's colour, a step smaller than body text, with its icon: there when it counts. */
+	.heads-up {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+		animation: heads-up-in 900ms ease-out both;
+	}
+
+	@keyframes heads-up-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.heads-up {
+			animation: none;
+		}
 	}
 
 	/* Quiet, like the month above it: a caption, not a card. */

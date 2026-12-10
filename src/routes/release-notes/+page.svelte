@@ -106,6 +106,10 @@
 				the day’s sky, high and low, and the chance of rain when there’s a real one. It’s for the city
 				in your home’s time zone until an owner picks your suburb in Home settings.
 			</li>
+			<li>
+				When the day calls for it, one line under the date says so: <em>Rain from 5pm</em>,
+				<em>Storms now</em>, <em>Hot one, 37°</em>. On an ordinary day there’s nothing there.
+			</li>
 		</ul>
 	</section>
 

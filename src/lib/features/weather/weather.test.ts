@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	cityInZone,
 	dayLine,
+	headsUpFrom,
+	hourName,
 	placeFromForm,
 	readForecast,
 	readMatches,
@@ -29,7 +31,23 @@ describe('reading a forecast', () => {
 			sky: 'Showers',
 			high: 27,
 			low: 18,
-			rainChance: 60
+			rainChance: 60,
+			headsUp: null
+		});
+	});
+
+	it('looks only at the rest of today for the line under the date', () => {
+		const withHours = forecast({
+			hourly: {
+				time: ['2026-12-10T13:00', '2026-12-10T14:00', '2026-12-10T16:00', '2026-12-11T09:00'],
+				weather_code: [61, 3, 80, 95],
+				precipitation_probability: [90, 10, 70, 90]
+			}
+		});
+		// 1pm's rain is gone (it's 2:30), tomorrow's storm isn't today's: rain at 4.
+		expect(readForecast('Sydney', withHours)!.headsUp).toEqual({
+			kind: 'rain',
+			text: 'Rain from 4pm'
 		});
 	});
 
@@ -67,7 +85,15 @@ describe('the sky in words', () => {
 });
 
 describe('the line under the date', () => {
-	const weather = { place: 'Sydney', now: 24, sky: 'Showers', high: 27, low: 18, rainChance: 60 };
+	const weather = {
+		place: 'Sydney',
+		now: 24,
+		sky: 'Showers',
+		high: 27,
+		low: 18,
+		rainChance: 60,
+		headsUp: null
+	};
 
 	it('says the sky, the range and a real chance of rain', () => {
 		expect(dayLine(weather)).toBe('Showers. High 27°, low 18°. 60% chance of rain.');
@@ -75,6 +101,54 @@ describe('the line under the date', () => {
 
 	it('leaves out a small chance of rain and a missing sky', () => {
 		expect(dayLine({ ...weather, sky: null, rainChance: 10 })).toBe('High 27°, low 18°.');
+	});
+});
+
+describe('only when it matters', () => {
+	const hour = (hour: number, code: number | null, chance: number | null) => ({
+		hour,
+		code,
+		chance
+	});
+	const mild = { high: 26, gusts: 30 };
+
+	it('says nothing on an ordinary day', () => {
+		expect(headsUpFrom([hour(14, 3, 10), hour(15, 2, 5)], mild)).toBeNull();
+	});
+
+	it('says when rain starts, and when it stops if it’s raining now', () => {
+		expect(headsUpFrom([hour(14, 3, 10), hour(17, 61, 70)], mild)?.text).toBe('Rain from 5pm');
+		expect(headsUpFrom([hour(9, 63, 90), hour(10, 61, 80), hour(11, 3, 20)], mild)?.text).toBe(
+			'Rain until 11am'
+		);
+		expect(headsUpFrom([hour(9, 63, 90), hour(10, 61, 80)], mild)?.text).toBe('Rain all day');
+		expect(headsUpFrom([hour(23, 63, 90)], mild)?.text).toBe('Rain now');
+	});
+
+	it('counts a likely hour as wet even without a rain code, and a rain code at lower odds', () => {
+		expect(headsUpFrom([hour(12, 3, 65)], mild)?.text).toBe('Rain now');
+		expect(headsUpFrom([hour(12, 8, 10), hour(13, 80, 45)], mild)?.text).toBe('Rain from 1pm');
+		expect(headsUpFrom([hour(12, 80, 20)], mild)).toBeNull();
+	});
+
+	it('puts a storm ahead of rain, and rain ahead of heat', () => {
+		const hours = [hour(12, 61, 80), hour(15, 95, 60), hour(16, 61, 80)];
+		expect(headsUpFrom(hours, { high: 38, gusts: 80 })).toEqual({
+			kind: 'storm',
+			text: 'Storms from 3pm'
+		});
+		expect(headsUpFrom([hour(12, 61, 80)], { high: 38, gusts: 80 })?.kind).toBe('rain');
+	});
+
+	it('calls a hot day and a gusty one', () => {
+		expect(headsUpFrom([hour(12, 0, 0)], { high: 37, gusts: 20 })?.text).toBe('Hot one, 37°');
+		expect(headsUpFrom([hour(12, 0, 0)], { high: 22, gusts: 71.6 })?.text).toBe(
+			'Gusty, up to 72 km/h'
+		);
+	});
+
+	it('names hours the way people say them', () => {
+		expect([0, 9, 12, 13, 23].map(hourName)).toEqual(['midnight', '9am', 'midday', '1pm', '11pm']);
 	});
 });
 

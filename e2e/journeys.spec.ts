@@ -345,6 +345,8 @@ test('Weather: the temperature beside the date, its line, and picking a suburb',
 	const temperature = page.locator('.today-date .month button');
 	await expect(temperature).toHaveText('· 24°');
 	await expect(temperature).toHaveAccessibleName('24° in Sydney');
+	// Only when it matters: the sample day has rain coming, so one line says when.
+	await expect(page.locator('.heads-up')).toHaveText('Rain from 5pm');
 	const line = page.locator('#today-weather');
 	await expect(line).toBeHidden();
 	await temperature.click();

@@ -3,8 +3,8 @@
 
 	/** A copy younger than this is shown and left alone; older, it's shown while a fresh one comes. */
 	const FRESH_MS = 10 * 60_000;
-	/** Older than this, a copy isn't shown at all: yesterday's 31° would be wrong, not quiet. */
-	const SHOWABLE_MS = 3 * 60 * 60_000;
+	/** Older than this, a copy isn't shown at all: "Rain from 5pm" at 7pm would be wrong, not quiet. */
+	const SHOWABLE_MS = 60 * 60_000;
 
 	const keyFor = (home: string) => `hb-weather:${home}`;
 
