@@ -4,6 +4,7 @@ import { listBlocked, listFriends } from '#lib/features/friends/friends.server.j
 import { getMyPublicProfile } from '#lib/features/friends/public-profile.server.js';
 import { getFriendCode, listRequests } from '#lib/features/friends/requests.server.js';
 import { getHousehold } from '#lib/features/household/household.server.js';
+import { exportNote, withoutKeptOut } from '#lib/features/account/export.js';
 import { listNotes } from '#lib/features/notes/notes.server.js';
 import { todayISO } from '#lib/time.js';
 import type { RequestHandler } from './$types';
@@ -11,10 +12,10 @@ import type { RequestHandler } from './$types';
 /**
  * Everything you can see in home base, as one JSON file: your profile, your friends and anyone
  * you've blocked, and your home's tasks, lists, plans, money (and your work marks), recipes, feed,
- * postcards, house-sitter links and notes (secret notes opened, photos listed), plus your
- * notifications and the phones they go to. Row-level security
- * decides what each table gives back, so this is exactly what the app itself can show you.
- * Photos are listed by their storage path; the pictures themselves stay where they are.
+ * postcards, house-sitter links and notes (photos listed), plus your notifications and the phones
+ * they go to. Row-level security decides what each table gives back; then anything that works as a
+ * key stays out (secret notes' bodies, push keys, sitter token hashes, iCloud addresses: see
+ * features/account/export.ts). Photos are listed by their storage path; the pictures stay put.
  */
 
 const TABLES = [
@@ -84,7 +85,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		);
 		results.forEach(({ data, error: readError }, index) => {
 			if (readError) console.error('[export]', TABLES[index], readError);
-			tables[TABLES[index]] = data ?? [];
+			tables[TABLES[index]] = withoutKeptOut(TABLES[index], data ?? []);
 		});
 	}
 
@@ -101,12 +102,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 			direction: incoming ? 'received' : 'sent',
 			createdAt
 		})),
-		notes: notes.map(({ title, body, isSecret, updatedAt, locked }) => ({
-			title,
-			body: locked ? null : body,
-			secret: isSecret,
-			updatedAt
-		})),
+		notes: notes.map(exportNote),
 		...tables
 	};
 

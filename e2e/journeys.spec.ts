@@ -409,6 +409,9 @@ test('Help & privacy: privacy page, release notes, data download, leaving', asyn
 	);
 	expect(file.home.name).toBeTruthy();
 	expect(file.notes.length).toBeGreaterThan(0);
+	// Nothing in the file works as a key: secret notes carry their title only.
+	for (const note of file.notes) if (note.secret) expect(note.body).toBeNull();
+	for (const phone of file.push_subscriptions ?? []) expect(phone).not.toHaveProperty('auth');
 
 	// The sample home can't be left; the two-tap button explains rather than leaving.
 	await open(page, '/home/settings');

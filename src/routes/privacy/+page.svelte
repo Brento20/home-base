@@ -538,7 +538,9 @@
 			</li>
 			<li>
 				<strong>Download it:</strong> Home › Help &amp; privacy › Download my data gives you everything
-				you can see, as a file (photos are listed by name rather than included).
+				you can see, as a file (photos are listed by name rather than included). Secret notes come with
+				their title only, and nothing that works as a key is in it: no phone push keys, house-sitter link
+				codes or calendar addresses.
 			</li>
 			<li>
 				<strong>Notifications:</strong> turn them off, pick which kinds, or set quiet hours, for each
