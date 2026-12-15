@@ -226,7 +226,9 @@ const profile: TrainingProfile = {
 	minutes: 60,
 	kit: 'gym',
 	experience: 'returning',
-	avoid: ''
+	avoid: '',
+	heightCm: null,
+	useBody: true
 };
 
 describe('the profile', () => {
@@ -272,6 +274,7 @@ describe('planning', () => {
 			{
 				title: 'Full body',
 				why: 'Because.',
+				summary: 'Legs first.',
 				weeks: 12,
 				sessions: [
 					{
@@ -399,6 +402,7 @@ describe('a block, end to end (sample mode)', () => {
 		ai.answer = {
 			title: 'Upper / lower',
 			why: 'Twice a week each.',
+			summary: 'Chest and back carry it.',
 			weeks: 4,
 			sessions: [1, 3, 5].map((weekday) => ({
 				weekday,
@@ -435,5 +439,58 @@ describe('a block, end to end (sample mode)', () => {
 		const bench = draft!.plan.sessions[0].workout.exercises[0];
 		// The sample history's last bench: its top set, 70 × 8, reached the top of 6–8: a step up.
 		expect(bench.sets.find((entry) => entry.type !== 'warmup')?.weightKg).toBe(72.5);
+	});
+});
+
+describe('body measurements', async () => {
+	const { bodyFacts, bodyFromForm, latest, readBody } = await import('./body.js');
+	const { muscleLoad } = await import('./program.js');
+	const { planPrompt } = await import('./planner.js');
+
+	it('keeps only real numbers from Hevy, and checks the form', () => {
+		expect(readBody({ date: '2026-12-01', weight_kg: 82, fat_percent: null, neck_cm: 40 })).toEqual(
+			{
+				date: '2026-12-01',
+				values: { weight_kg: 82 }
+			}
+		);
+		expect(readBody({ date: 'yesterday', weight_kg: 82 })).toBeNull();
+		const form = new FormData();
+		form.set('weight_kg', '82,45');
+		form.set('waist', '');
+		expect(bodyFromForm(form)).toEqual({ weight_kg: 82.5 });
+		form.set('waist', '900');
+		expect(bodyFromForm(form)).toBeNull();
+		expect(bodyFromForm(new FormData())).toBeNull();
+	});
+
+	it('gives the latest of each, how it moved, and plain facts for Claude', () => {
+		const entries = [
+			{ date: '2026-10-20', values: { weight_kg: 84 } },
+			{ date: '2026-12-10', values: { weight_kg: 82.6, waist: 86 } }
+		];
+		const now = latest(entries, '2026-12-15');
+		expect(now.weight_kg).toEqual({ value: 82.6, date: '2026-12-10', change: -1.4 });
+		expect(now.waist?.change).toBeNull();
+		expect(bodyFacts(entries, 180, '2026-12-15')).toEqual([
+			'Height 180 cm',
+			'Weight 82.6 kg (down 1.4 kg in about 6 weeks)',
+			'Waist 86 cm'
+		]);
+	});
+
+	it('tells Claude the facts, and never to comment on them', () => {
+		const prompt = planPrompt(profile, [], ['Weight 82.6 kg'], { change: 'More arms', before: '' });
+		expect(prompt).toContain('Weight 82.6 kg');
+		expect(prompt).toMatch(/Never comment on their body/);
+		expect(prompt).toContain('More arms');
+		expect(planPrompt(profile, [])).not.toMatch(/Weight/);
+	});
+
+	it('counts the sets each muscle gets, other muscles half', () => {
+		const load = muscleLoad([{ workout: planned }], catalog);
+		const bench = catalog.get(BENCH)!;
+		expect(load[bench.muscle]).toBeGreaterThan(0);
+		for (const other of bench.others) expect(load[other]).toBeLessThan(load[bench.muscle]);
 	});
 });

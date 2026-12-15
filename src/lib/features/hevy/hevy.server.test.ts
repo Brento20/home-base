@@ -207,3 +207,29 @@ describe('building a workout (sample mode)', () => {
 		expect(ai.asked).toHaveLength(1);
 	});
 });
+
+describe('body measurements in Hevy', () => {
+	it('adds today’s entry, or merges into it when one is there', async () => {
+		const stored = new Map<string, Record<string, unknown>>();
+		const server = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+			const path = new URL(String(url)).pathname;
+			const body = init?.body ? JSON.parse(String(init.body)) : null;
+			if (path === '/v1/body_measurements' && init?.method === 'POST') {
+				if (stored.has(body.date)) return new Response('exists', { status: 409 });
+				stored.set(body.date, body);
+				return Response.json(body);
+			}
+			const date = path.split('/').at(-1)!;
+			if (init?.method === 'PUT') {
+				stored.set(date, { date, ...body });
+				return Response.json({});
+			}
+			return stored.has(date) ? Response.json(stored.get(date)) : new Response('', { status: 404 });
+		}) as unknown as typeof fetch;
+		const { hevy } = await import('./hevy.server.js');
+		const client = hevy(KEY, server, 'https://hevy.test');
+		await client.saveBody('2026-12-15', { weight_kg: 82.4 });
+		await client.saveBody('2026-12-15', { waist: 86 });
+		expect(stored.get('2026-12-15')).toEqual({ date: '2026-12-15', weight_kg: 82.4, waist: 86 });
+	});
+});

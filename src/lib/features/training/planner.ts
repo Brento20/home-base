@@ -24,6 +24,7 @@ import {
 export interface PlanAnswer {
 	title: string;
 	why: string;
+	summary: string;
 	weeks: number;
 	sessions: {
 		weekday: number;
@@ -63,10 +64,11 @@ const exerciseSchema = {
 export const PLAN_SCHEMA = {
 	type: 'object',
 	additionalProperties: false,
-	required: ['title', 'why', 'weeks', 'sessions'],
+	required: ['title', 'why', 'summary', 'weeks', 'sessions'],
 	properties: {
 		title: { type: 'string' },
 		why: { type: 'string' },
+		summary: { type: 'string' },
 		weeks: { type: 'integer' },
 		sessions: {
 			type: 'array',
@@ -95,10 +97,15 @@ const REPS: Record<TrainingProfile['goal'], string> = {
 		'Mostly 8–15 reps at a comfortable effort, rest 60–90 s, full-body movement every session.'
 };
 
-export function planPrompt(profile: TrainingProfile, recentMuscles: string[]) {
+export function planPrompt(
+	profile: TrainingProfile,
+	recentMuscles: string[],
+	body: string[] = [],
+	again: { change?: string; before?: string } = {}
+) {
 	const days = profile.weekdays.map((day) => `${DAY_NAME[day]} (${day})`).join(', ');
 	const newish = profile.experience === 'new' || profile.experience === 'returning';
-	return `You are a careful strength coach planning a training block for one person, using only exercises from their own Hevy exercise list. Australian English, plain words.
+	return `You are a careful strength coach planning a training block for one person, using only exercises from their own Hevy exercise list. Australian English, plain words. You sound like a mate who's good at the gym: warm, straight-talking, a little cheeky, never preachy.
 
 The person
 - Goal: ${GOALS[profile.goal].label}. ${REPS[profile.goal]}
@@ -107,6 +114,14 @@ The person
 - About ${profile.minutes} minutes a session, counting rest and warm-ups.
 ${profile.avoid ? `- Avoid or go easy on: ${profile.avoid}. Leave out exercises that load it.\n` : ''}${
 		recentMuscles.length ? `- Lately they've trained: ${recentMuscles.join(', ')}.\n` : ''
+	}${
+		body.length
+			? `- Their body measurements (for composition only): ${body.join('; ')}. Use them to judge emphasis, such as a little more conditioning or a gentler start, and to read the goal sensibly. Never comment on their body, weight or shape, and never mention diet.\n`
+			: ''
+	}${
+		again.change || again.before
+			? `- This is a second go.${again.before ? ` The last plan was:\n${again.before}\n` : ''}${again.change ? `  They asked: "${again.change}". Make that change, keep the rest of what worked.\n` : '  Make it a fresh take, with a different mix of exercises where it makes sense.\n'}`
+			: ''
 	}
 How to build it
 - Split: ${splitFor(profile.weekdays.length)}. Train each main muscle about twice a week.
@@ -124,7 +139,8 @@ How to build it
 - Keep exercises the same across the block so progress shows, and prefer ones that progress well with load (barbell, dumbbell, machine, cable) over novelty.
 - weeks: ${newish ? '4' : '5 or 6'}.
 - Session title: short, like "Upper A", "Lower B", "Push", "Full body A". focus: the muscles in a few words, like "Chest, back, shoulders".
-- title: the block's name, like "Upper / lower · Block 1". why: one sentence (under 20 words) on why it's built this way, for them.`;
+- title: the block's name, like "Upper / lower · Block 1". why: one sentence (under 20 words) on why it's built this way, for them.
+- summary: two short sentences (under 35 words together) speaking to them: which muscles get the most work and how that serves their goal${profile.avoid ? ', and how it works around what they asked to go easy on' : ''}. Warm and specific, no hype, no emoji.`;
 }
 
 export const planContent = (exercises: CatalogExercise[]) =>
@@ -194,6 +210,11 @@ export function draftPlan(
 	return {
 		title: answer.title.trim().slice(0, 80) || 'Training block',
 		weeks: Math.max(3, Math.min(8, Math.round(answer.weeks) || 4)),
-		plan: { why: answer.why.trim().slice(0, 200), sessions, progress: {} }
+		plan: {
+			why: answer.why.trim().slice(0, 200),
+			summary: answer.summary?.trim().slice(0, 300) || undefined,
+			sessions,
+			progress: {}
+		}
 	};
 }

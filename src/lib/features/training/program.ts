@@ -51,6 +51,10 @@ export interface TrainingProfile {
 	kit: Kit;
 	experience: Experience;
 	avoid: string;
+	/** For body composition, with their measurements (only if they gave it). */
+	heightCm: number | null;
+	/** Whether Claude may see their body measurements when planning. */
+	useBody: boolean;
 }
 
 export interface Session {
@@ -78,6 +82,10 @@ export interface LiftProgress {
 export interface Plan {
 	/** Why it's built this way, in a line. */
 	why: string;
+	/** What the block works, for them, in a sentence or two (under the body map). */
+	summary?: string;
+	/** Claude planned it (else the standard split): the summary says "Written by AI". */
+	byAi?: boolean;
 	sessions: Session[];
 	progress: Record<string, LiftProgress>;
 }
@@ -99,6 +107,8 @@ export interface CheckIn {
 	text: string;
 	at: string;
 	suggest: 'deload' | 'next-block' | null;
+	/** Written by Claude (labelled so), rather than the plain line. */
+	byAi?: boolean;
 }
 
 export function cleanProfile(form: FormData): TrainingProfile | null {
@@ -117,7 +127,10 @@ export function cleanProfile(form: FormData): TrainingProfile | null {
 	if (!(goal in GOALS) || !(kit in KITS) || !(experience in EXPERIENCE)) return null;
 	if (!(MINUTES as readonly number[]).includes(minutes)) return null;
 	if (weekdays.length < 1 || weekdays.length > 6) return null;
+	const height = Number(form.get('heightCm'));
 	return {
+		heightCm: Number.isInteger(height) && height >= 100 && height <= 250 ? height : null,
+		useBody: !form.has('useBody') || form.getAll('useBody').includes('on'),
 		goal: goal as Goal,
 		kit: kit as Kit,
 		experience: experience as Experience,
@@ -202,4 +215,24 @@ export interface TrainingToday {
 	next: { title: string; day: string; inDays: number } | null;
 	doneToday: boolean;
 	lighter: boolean;
+}
+
+/**
+ * How much each muscle is worked in a week, by Hevy's muscle names: working sets, with an
+ * exercise's other muscles counting half. For the body map.
+ */
+export function muscleLoad(
+	sessions: Pick<Session, 'workout'>[],
+	catalog: ReadonlyMap<string, CatalogExercise>
+): Record<string, number> {
+	const load: Record<string, number> = {};
+	for (const session of sessions)
+		for (const exercise of session.workout.exercises) {
+			const known = catalog.get(exercise.templateId);
+			if (!known) continue;
+			const sets = exercise.sets.filter((set) => set.type !== 'warmup').length;
+			load[known.muscle] = (load[known.muscle] ?? 0) + sets;
+			for (const other of known.others) load[other] = (load[other] ?? 0) + sets / 2;
+		}
+	return load;
 }

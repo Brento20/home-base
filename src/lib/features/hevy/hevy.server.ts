@@ -173,6 +173,46 @@ export function hevy(key: string, fetchFn: Fetch = fetch, base = HEVY_URL) {
 			return { pages: Number(body.page_count) || 1, events: body.events ?? [] };
 		},
 
+		/** Body measurements, newest first (Hevy keeps one a day), as Hevy sends them. */
+		async bodyPage(page: number) {
+			const body = (await call(`/v1/body_measurements?page=${page}&pageSize=10`)) as {
+				page_count?: number;
+				body_measurements?: unknown[];
+			};
+			return { pages: Number(body.page_count) || 1, entries: body.body_measurements ?? [] };
+		},
+
+		/**
+		 * A day's measurements: a new entry, or (Hevy keeps one a day) that day's entry replaced
+		 * with these values merged over what it had.
+		 */
+		async saveBody(date: string, values: Record<string, number | null>) {
+			try {
+				await call('/v1/body_measurements', { method: 'POST', body: { date, ...values } });
+			} catch (problem) {
+				if (!(
+					problem instanceof HevyError &&
+					problem.problem === 'refused' &&
+					/\(409\b/.test(problem.message)
+				))
+					throw problem;
+				// That day's entry is there already: merge into it (PUT replaces every field).
+				const raw = (await call(`/v1/body_measurements/${date}`)) as Record<string, unknown>;
+				const existing = (raw.body_measurement ?? raw.data ?? raw) as Record<string, unknown>;
+				const merged: Record<string, unknown> = {};
+				for (const [key, value] of Object.entries(existing))
+					if (key !== 'date' && key !== 'picture_url' && typeof value === 'number')
+						merged[key] = value;
+				await call(`/v1/body_measurements/${date}`, {
+					method: 'PUT',
+					body: {
+						...merged,
+						...Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null))
+					}
+				});
+			}
+		},
+
 		/** A routine folder (a block lives in one); its id. Hevy puts new folders first. */
 		async createFolder(title: string): Promise<number> {
 			const body = (await call('/v1/routine_folders', {

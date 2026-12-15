@@ -114,6 +114,14 @@
 				Your past workouts, with each lift’s sets and best, and today’s session in a tap. Short on
 				time or something sore? Change today’s session without touching the plan.
 			</li>
+			<li>
+				Each plan shows a body lit up where the work goes, with a short take on the week. Not
+				feeling it? Plan it again and say what to change.
+			</li>
+			<li>
+				<strong>Body.</strong> Log your weight, body fat and measurements (they’re kept in Hevy), see
+				how they’ve moved, and let Claude take them into account when it plans. Only you see them.
+			</li>
 			<li>The Training tile on Today shows what’s on. Post update lives with the feed.</li>
 		</ul>
 	</section>

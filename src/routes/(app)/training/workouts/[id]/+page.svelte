@@ -3,6 +3,7 @@
 	 * A logged workout: a line of facts, then each exercise with its sets as small chips and, for
 	 * a planned session, what happens next time (up, hold or ease) in a word and a number.
 	 */
+	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
 	import { formatVolume } from '#lib/features/training/logged.js';
 	import { formatPostTime } from '#lib/time.js';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -22,17 +23,26 @@
 	<title>{data.workout.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={data.workout.title}>
+<PageHeader title="Workout">
 	{#snippet lead()}
 		<a class="button-quiet" href="/training"><Icon name="back" size={18} /> Training</a>
 	{/snippet}
 </PageHeader>
 
-<ul class="facts">
-	<li>{formatPostTime(new Date(data.workout.startedAt))}</li>
-	{#if data.workout.minutes}<li>{data.workout.minutes} min</li>{/if}
-	{#if data.workout.volume}<li>{formatVolume(data.workout.volume)}</li>{/if}
-</ul>
+<div class="hero">
+	<TrainingHero
+		eyebrow={formatPostTime(new Date(data.workout.startedAt))}
+		title={data.workout.title}
+		glow={Boolean(data.review?.bests)}
+	>
+		{[
+			data.workout.minutes ? `${data.workout.minutes} min` : '',
+			data.workout.volume ? formatVolume(data.workout.volume) : ''
+		]
+			.filter(Boolean)
+			.join(' · ')}
+	</TrainingHero>
+</div>
 
 {#if data.review && (data.review.up || data.review.bests || data.review.eased)}
 	<ul class="summary">
@@ -67,12 +77,15 @@
 </ol>
 
 <style>
-	.facts,
+	.hero {
+		margin-bottom: var(--space-l);
+	}
+
 	.summary {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px 14px;
-		margin: calc(-1 * var(--space-m)) 0 var(--space-m);
+		margin: 0 0 var(--space-m);
 		padding: 0;
 		list-style: none;
 		color: var(--colour-text-muted);

@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { HEVY_PROBLEMS, HevyError, myExercises } from '#lib/features/hevy/hevy.server.js';
 import { minutesFor } from '#lib/features/hevy/workout.js';
 import { targetLine } from '#lib/features/training/progress.js';
-import { weeklySets } from '#lib/features/training/program.js';
+import { muscleLoad, weeklySets } from '#lib/features/training/program.js';
 import {
 	discardDraft,
 	myBlocks,
@@ -25,6 +25,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		replacing: Boolean(draft && active),
 		title: block.title,
 		why: block.plan.why,
+		summary: block.plan.summary ?? null,
+		byAi: Boolean(block.plan.byAi),
+		load: muscleLoad(block.plan.sessions, catalog),
 		weeks: block.weeks,
 		sets: weeklySets(block.plan, catalog),
 		sessions: block.plan.sessions.map((session) => ({
@@ -33,6 +36,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			weekday: session.weekday,
 			focus: session.focus,
 			minutes: minutesFor(session.workout),
+			load: muscleLoad([session], catalog),
 			exercises: session.workout.exercises.map((exercise) => ({
 				title: exercise.title,
 				sets: exercise.sets.filter((set) => set.type !== 'warmup').length,
@@ -54,13 +58,27 @@ export const actions: Actions = {
 		redirect(303, '/training');
 	},
 
-	again: async ({ locals }) => {
-		await planBlock(locals);
-		return { again: true };
+	/** A fresh plan from the same answers, changed the way they asked (if they did). */
+	again: async ({ request, locals }) => {
+		const change = String((await request.formData()).get('change') ?? '')
+			.trim()
+			.slice(0, 200);
+		try {
+			const { byAi } = await planBlock(locals, { change });
+			return { again: true, byAi };
+		} catch (problem) {
+			console.error('[training] plan again', problem instanceof Error ? problem.message : problem);
+			return fail(500, { message: 'Couldn’t plan it again just now. Give it another go.' });
+		}
 	},
 
 	discard: async ({ locals }) => {
-		await discardDraft(locals);
+		try {
+			await discardDraft(locals);
+		} catch (problem) {
+			console.error('[training] discard', problem instanceof Error ? problem.message : problem);
+			return fail(500, { message: 'Couldn’t bin that plan just now. Try again.' });
+		}
 		redirect(303, '/training');
 	}
 };

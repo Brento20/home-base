@@ -449,23 +449,51 @@ test('Training: set up, plan, start in Hevy, see the week and past workouts', as
 	await page.getByRole('button', { name: 'Connect', exact: true }).click();
 	await expect(page.getByText('Connected', { exact: true })).toBeVisible();
 
-	// Six questions, one at a time.
+	// A question a screen, then body measurements if you like.
 	await open(page, '/training');
 	await page.getByRole('link', { name: 'Start' }).click();
-	await expect(page.getByText('What are you training for?')).toBeVisible();
+	await expect(
+		page.getByText(/What are we training for\?|What’s the goal\?|What are you after\?/)
+	).toBeVisible();
 	await page.getByText('Get stronger').click();
 	await page.getByRole('button', { name: 'Next' }).click();
-	await expect(page.getByText('Which days can you train?')).toBeVisible();
+	await expect(
+		page.getByText(/Which days suit\?|When can you get there\?|Which days are gym days\?/)
+	).toBeVisible();
 	await expect(page.getByText('3 days a week')).toBeVisible();
 	for (let step = 0; step < 4; step++) await page.getByRole('button', { name: 'Next' }).click();
-	await expect(page.getByText('Anything to go easy on?')).toBeVisible();
+	await expect(
+		page.getByText(/Anything to go easy on\?|Anything we should work around\?/)
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Next' }).click();
+	await expect(
+		page.getByText(/Track your body too\?|Want to track the rest of you\?/)
+	).toBeVisible();
+	await page.getByRole('textbox', { name: 'Height cm' }).fill('180');
+	await page.getByRole('textbox', { name: 'Weight kg' }).fill('82.4');
 	await page.getByRole('button', { name: 'Build my plan' }).click();
 
-	// The plan (the standard split here: sample mode has no AI), then start it in Hevy.
+	// The plan (the standard split here: sample mode has no AI, and it says so), with the body
+	// lit where the work goes.
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your plan');
+	await expect(page.getByText('here’s a solid standard split')).toBeVisible();
+	await expect(page.getByRole('img', { name: /^Works the / })).toBeVisible();
 	await expect(page.locator('.session')).toHaveCount(3);
 	await page.locator('.session .head').first().click();
 	await expect(page.locator('.session .exercises li').first()).toContainText('Squat (Barbell)');
+
+	// Plan it again, saying what to change; bin it takes two taps.
+	await page.getByRole('button', { name: 'Plan it again' }).click();
+	await page.getByLabel('What should change?').fill('Shorter sessions');
+	await page.getByRole('button', { name: 'Plan again', exact: true }).click();
+	await expect(page.locator('.session')).toHaveCount(3);
+	await page.getByRole('button', { name: 'Bin this plan' }).click();
+	await expect(page.getByRole('button', { name: 'Tap again to bin it' })).toBeVisible();
+	await page.getByRole('button', { name: 'Tap again to bin it' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Training');
+	await page.getByRole('link', { name: 'Build plan' }).click();
+	await page.getByRole('button', { name: 'Build my plan' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your plan');
 	await page.getByRole('button', { name: 'Start · send to Hevy' }).click();
 
 	// Training: the week as seven days, the main lifts with targets from history, past workouts.
@@ -479,6 +507,13 @@ test('Training: set up, plan, start in Hevy, see the week and past workouts', as
 	// A session: targets, and last time's sets.
 	await open(page, '/training/session/A');
 	await expect(page.locator('.lifts li').first()).toContainText('Last time');
+
+	// Body: the weight from setup, and a measurement logged for today.
+	await open(page, '/training/body');
+	await expect(page.locator('.figure')).toContainText('82.4');
+	await page.getByRole('textbox', { name: 'Waist cm' }).fill('86');
+	await page.getByRole('button', { name: 'Save to Hevy' }).click();
+	await expect(page.getByText('In Hevy. Nice one.')).toBeVisible();
 
 	// Put it back: sample data is shared by every journey.
 	await open(page, '/training/plan');

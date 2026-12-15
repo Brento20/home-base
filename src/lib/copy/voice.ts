@@ -307,3 +307,55 @@ export const AI_OOPS = [
 	'Hmm, that one stumped me. Mind popping it in by hand? 👉👈',
 	'My brain’s gone blank! Fill it in below and I’ll owe you one 👉👈'
 ] as const;
+
+// Training --------------------------------------------------------------------------------------
+
+/**
+ * Training's words: a mate who's good at the gym, not a coach yelling. Encouraging without the
+ * hype, never a comment on anyone's body, and quiet on rest days (rest is part of it).
+ */
+export const TRAINING = {
+	/** Setup asks one thing a screen. */
+	questions: {
+		goal: ['What are we training for?', 'What’s the goal?', 'What are you after?'],
+		days: ['Which days suit?', 'When can you get there?', 'Which days are gym days?'],
+		time: ['How long have you got?', 'How long a session?'],
+		gear: ['Where are you training?', 'What have you got to work with?'],
+		experience: ['How long have you been lifting?', 'Where are you at?'],
+		avoid: ['Anything to go easy on?', 'Anything we should work around?'],
+		body: ['Track your body too?', 'Want to track the rest of you?']
+	},
+	avoid: [
+		'Dodgy left knee',
+		'Lower back, from moving the couch',
+		'Shoulder, after that Bondi swim',
+		'Wrists hate push-ups',
+		'Nothing, I’m Wolverine'
+	],
+	/** "Plan it again": what should change. */
+	change: [
+		'More arms, obviously',
+		'Shorter sessions',
+		'Swap squats for leg press',
+		'Less leg day, please',
+		'Something Rocky would do'
+	],
+	/** While Claude plans a block (it takes a little while). */
+	building: [
+		'Chalking up…',
+		'Reading your Hevy exercises…',
+		'Balancing the week so legs don’t get skipped…',
+		'Picking the big lifts…',
+		'Setting weights from your last sessions…',
+		'Racking the plates…'
+	],
+	rest: [
+		'Rest day. The muscles do their growing now.',
+		'Rest day. Couch, stretch, repeat.',
+		'Day off. Recovery counts too.'
+	],
+	done: ['Done and dusted.', 'Nice work. Feet up.', 'Ticked off. Rocky would approve.'],
+	noPlan: ['No plan yet. Let’s fix that.', 'No plan on the go.'],
+	/** When the plan came from the standard split because Claude couldn't be reached. */
+	standard: 'Claude couldn’t plan this one, so here’s a solid standard split. Try again any time.'
+} as const;

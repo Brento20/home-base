@@ -41,6 +41,7 @@ import {
 } from './program.js';
 import { assess, lighter, type Review } from './progress.js';
 import { templatePlan } from './template.js';
+import { bodyFacts, readBody, type BodyEntry } from './body.js';
 
 /**
  * Training, server side: the profile, blocks (draft → active → done), the copy of logged workouts
@@ -122,14 +123,25 @@ export async function getProfile(locals: App.Locals): Promise<TrainingProfile | 
 	if (!locals.supabase) return sampleTraining.profile;
 	const { data, error: problem } = await locals.supabase
 		.from('training_profiles')
-		.select('goal, weekdays, minutes, kit, experience, avoid')
+		.select('*')
 		.eq('profile_id', myId(locals))
 		.maybeSingle();
 	if (problem) {
 		console.error('[training] profile', problem.code);
 		return null;
 	}
-	return (data as TrainingProfile | null) ?? null;
+	if (!data) return null;
+	return {
+		goal: data.goal,
+		weekdays: data.weekdays,
+		minutes: data.minutes,
+		kit: data.kit,
+		experience: data.experience,
+		avoid: data.avoid,
+		// Before the body migration's pushed, these aren't there yet.
+		heightCm: (data.height_cm as number | null | undefined) ?? null,
+		useBody: (data.use_body as boolean | undefined) ?? true
+	};
 }
 
 export async function saveProfile(locals: App.Locals, profile: TrainingProfile) {
@@ -137,9 +149,10 @@ export async function saveProfile(locals: App.Locals, profile: TrainingProfile) 
 		sampleTraining.profile = profile;
 		return;
 	}
+	const { heightCm, useBody, ...rest } = profile;
 	const { error: problem } = await locals.supabase
 		.from('training_profiles')
-		.upsert({ profile_id: myId(locals), ...profile });
+		.upsert({ profile_id: myId(locals), ...rest, height_cm: heightCm, use_body: useBody });
 	if (problem) dbError(problem);
 }
 
@@ -311,7 +324,10 @@ function recentMuscles(workouts: LoggedWorkout[], catalog: ReadonlyMap<string, C
  * Plans a block for the person's profile: Claude when it can, else the standard split (so there's
  * always a plan). Saved as the draft for them to look over before it goes to Hevy.
  */
-export async function planBlock(locals: App.Locals, { useAi = true }: { useAi?: boolean } = {}) {
+export async function planBlock(
+	locals: App.Locals,
+	{ useAi = true, change = '' }: { useAi?: boolean; change?: string } = {}
+) {
 	const profile = await getProfile(locals);
 	if (!profile) error(400, 'Set up your training first.');
 	const catalog = await myExercises(locals);
@@ -323,8 +339,21 @@ export async function planBlock(locals: App.Locals, { useAi = true }: { useAi?: 
 	let draft: { title: string; weeks: number; plan: Plan } | null = null;
 	let byAi = false;
 	if (useAi && aiConfigured) {
+		const body = profile.useBody
+			? bodyFacts(await myBody(locals).catch(() => []), profile.heightCm, todayISO())
+			: [];
+		// Planning again: what they asked to change, and what the last plan was, to change from.
+		const { draft: previous } = await myBlocks(locals);
+		const before = previous
+			? previous.plan.sessions
+					.map(
+						(session) =>
+							`${session.title}: ${session.workout.exercises.map((exercise) => exercise.title).join(', ')}`
+					)
+					.join('\n')
+			: '';
 		const answer = await askForJson<PlanAnswer>({
-			system: planPrompt(profile, recentMuscles(workouts, byId)),
+			system: planPrompt(profile, recentMuscles(workouts, byId), body, { change, before }),
 			content: planContent(planOptions(catalog, profile)),
 			schema: PLAN_SCHEMA as unknown as Record<string, unknown>,
 			model: 'sharp',
@@ -341,6 +370,7 @@ export async function planBlock(locals: App.Locals, { useAi = true }: { useAi?: 
 			byAi = Boolean(draft);
 		}
 	}
+	if (draft) draft.plan.byAi = true;
 	draft ??= templatePlan(profile, catalog);
 	if (!draft) error(400, 'Couldn’t find enough of your Hevy exercises for a plan.');
 	if (!byAi) {
@@ -690,16 +720,18 @@ export async function checkIn(locals: App.Locals, { force = false } = {}): Promi
 	}`;
 	const plain =
 		suggest === 'next-block'
-			? 'This block’s done. Time to plan the next one.'
+			? 'That’s the block done. Time to plan the next one.'
 			: suggest === 'deload'
-				? `${stalled} lifts have stalled. A lighter week would help.`
+				? `${stalled} lifts have hit a wall. A lighter week will sort them out.`
 				: done >= active.plan.sessions.length
 					? 'Every session done this week. Keep it rolling.'
-					: `${done} of ${active.plan.sessions.length} sessions this week.`;
+					: done === 0
+						? 'Quiet week so far. One session gets you going again.'
+						: `${done} of ${active.plan.sessions.length} sessions this week. Solid.`;
 	const answer = aiConfigured
 		? await askForJson<{ line: string }>({
 				system:
-					'You are a friendly, plain-spoken strength coach. Write ONE short sentence (under 16 words) for a phone screen, from the facts given. No emoji, no exclamation marks, no jargon. Australian English.',
+					'You are a mate who’s good at the gym, from Sydney: warm, a bit cheeky, never preachy, never hype. Write ONE short sentence (under 16 words) for a phone screen, from the facts given. A missed session is no big deal; never guilt them. Never comment on their body, weight or shape, and never mention diet. No emoji, no exclamation marks, no jargon. Australian English.',
 				content: facts,
 				schema: {
 					type: 'object',
@@ -714,7 +746,8 @@ export async function checkIn(locals: App.Locals, { force = false } = {}): Promi
 	const note: CheckIn = {
 		text: (answer?.line?.trim() || plain).slice(0, 160),
 		at: new Date().toISOString(),
-		suggest
+		suggest,
+		byAi: Boolean(answer?.line?.trim())
 	};
 	await updateBlock(locals, active.id, { note });
 	return note;
@@ -820,4 +853,44 @@ ${ask.sore ? `- They said: "${ask.sore}". Swap out anything that loads it for a 
 		kept.exercises.push(exercise);
 	}
 	return kept;
+}
+
+// ---- Body measurements (kept in Hevy). ----
+
+const sampleBody: BodyEntry[] = [
+	{ date: addDays(todayISO(), -35), values: { weight_kg: 84.1, waist: 89 } },
+	{ date: addDays(todayISO(), -14), values: { weight_kg: 83.2, fat_percent: 19.5, waist: 88 } },
+	{ date: addDays(todayISO(), -2), values: { weight_kg: 82.6, waist: 87.5 } }
+];
+
+/** The person's body measurements from Hevy, newest first (the last 30 entries at most). */
+export async function myBody(locals: App.Locals, fetchFn: Fetch = fetch): Promise<BodyEntry[]> {
+	if (!locals.supabase) return sampleBody;
+	const client = await myHevyClient(locals, fetchFn);
+	if (!client) return [];
+	const entries: BodyEntry[] = [];
+	for (let page = 1; page <= 3; page++) {
+		const { pages, entries: raw } = await client.bodyPage(page);
+		entries.push(...raw.map(readBody).filter((entry): entry is BodyEntry => Boolean(entry)));
+		if (page >= pages) break;
+	}
+	return entries;
+}
+
+/** Today's measurements, into Hevy (merged with anything already logged today). */
+export async function logBody(
+	locals: App.Locals,
+	values: BodyEntry['values'],
+	fetchFn: Fetch = fetch
+) {
+	const date = todayISO();
+	if (!locals.supabase) {
+		const today = sampleBody.find((entry) => entry.date === date);
+		if (today) Object.assign(today.values, values);
+		else sampleBody.push({ date, values: { ...values } });
+		return;
+	}
+	const client = await myHevyClient(locals, fetchFn);
+	if (!client) throw new HevyError('signed-out');
+	await client.saveBody(date, values);
 }

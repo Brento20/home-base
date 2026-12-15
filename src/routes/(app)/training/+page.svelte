@@ -1,13 +1,18 @@
 <script lang="ts">
 	/**
 	 * Training. One thing big (today's session, or the step that's next), everything else a line:
-	 * the week as seven dots, the check-in, the main lifts, recent workouts. Details are a tap away.
+	 * the week as seven dots on a glass strip, the check-in, your body, the main lifts, recent
+	 * workouts. Details are a tap away.
 	 */
 	import { enhance } from '$app/forms';
+	import { pick } from '#lib/copy/pick.js';
+	import { TRAINING } from '#lib/copy/voice.js';
+	import BodyCard from '#lib/features/training/BodyCard.svelte';
+	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
 	import { DAY_LETTER, DAY_NAME } from '#lib/features/training/program.js';
 	import { formatVolume } from '#lib/features/training/logged.js';
 	import { formatPostTime } from '#lib/time.js';
-	import GlassCard from '#lib/ui/GlassCard.svelte';
+	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
@@ -30,6 +35,9 @@
 		return null;
 	});
 	const when = (iso: string) => formatPostTime(new Date(iso));
+	const restLine = pick(TRAINING.rest);
+	const doneLine = pick(TRAINING.done);
+	const noPlanLine = pick(TRAINING.noPlan);
 </script>
 
 <svelte:head>
@@ -45,106 +53,115 @@
 <div class="training">
 	<!-- The one thing that matters now. -->
 	{#if !data.connected}
-		<GlassCard glow>
-			<p class="eyebrow">Step 1 of 2</p>
-			<h2 class="hero">Connect Hevy</h2>
-			<p class="sub">Your exercises and workouts come from Hevy.</p>
-			<a class="button-primary wide" href="/profile/preferences/hevy">Connect</a>
-		</GlassCard>
+		<TrainingHero eyebrow="Step 1 of 2" title="Connect Hevy" glow>
+			Your exercises and workouts live in Hevy. Bring them over.
+			{#snippet action()}<a class="button-primary" href="/profile/preferences/hevy">Connect</a
+				>{/snippet}
+		</TrainingHero>
 	{:else if !data.profile}
-		<GlassCard glow>
-			<p class="eyebrow">Step 2 of 2</p>
-			<h2 class="hero">Set up your training</h2>
-			<p class="sub">Six quick questions, then a plan built for you.</p>
-			<a class="button-primary wide" href="/training/setup">Start</a>
-		</GlassCard>
+		<TrainingHero eyebrow="Step 2 of 2" title="Let’s get you a plan" glow>
+			A few quick taps, then Claude builds a block around you.
+			{#snippet action()}<a class="button-primary" href="/training/setup">Start</a>{/snippet}
+		</TrainingHero>
 	{:else if !data.active}
-		<GlassCard glow>
-			{#if data.draft}
-				<p class="eyebrow">Ready to look over</p>
-				<h2 class="hero">Your plan</h2>
-				<p class="sub">Check it, then send it to Hevy.</p>
-				<a class="button-primary wide" href="/training/plan">Review plan</a>
-			{:else}
-				<p class="eyebrow">No plan yet</p>
-				<h2 class="hero">Build your plan</h2>
-				<p class="sub">From your goal, days and gear.</p>
-				<a class="button-primary wide" href="/training/setup?step=last">Build plan</a>
-			{/if}
-		</GlassCard>
+		{#if data.draft}
+			<TrainingHero eyebrow="Ready to look over" title="Your plan’s in" href="/training/plan" glow>
+				Have a squiz, then send it to Hevy.
+			</TrainingHero>
+		{:else}
+			<TrainingHero eyebrow="Training" title={noPlanLine} glow>
+				{#snippet action()}<a class="button-primary" href="/training/setup?step=last">Build plan</a
+					>{/snippet}
+			</TrainingHero>
+		{/if}
 	{:else if today && !doneToday}
-		<a class="hero-link" href="/training/session/{today.key}">
-			<GlassCard glow>
-				<p class="eyebrow">Today{data.active.lighterUntil ? ' · lighter week' : ''}</p>
-				<h2 class="hero">{today.title}</h2>
-				<p class="sub">{today.exercises} exercises</p>
-				<span class="go">See session <Icon name="chevron" size={16} trim /></span>
-			</GlassCard>
-		</a>
+		<TrainingHero
+			eyebrow="Today{data.active.lighterUntil ? ' · lighter week' : ''}"
+			title={today.title}
+			href="/training/session/{today.key}"
+			glow
+		>
+			{today.exercises} exercises · tap for the session
+		</TrainingHero>
 	{:else}
-		<GlassCard>
-			<p class="eyebrow">{doneToday ? 'Done today' : 'Rest day'}</p>
-			<h2 class="hero">
-				{#if doneToday}<Icon name="check" size={26} /> Nice work{:else}Recover{/if}
-			</h2>
-			{#if next}
-				<a class="sub next" href="/training/session/{next.session.key}"
-					>{next.when}: {next.session.title} <Icon name="chevron" size={14} trim /></a
-				>
-			{/if}
-		</GlassCard>
+		<TrainingHero
+			eyebrow={doneToday ? 'Done today' : 'Rest day'}
+			title={doneToday ? doneLine : restLine}
+			href={next ? `/training/session/${next.session.key}` : undefined}
+			motif={doneToday ? 'check' : 'moon'}
+		>
+			{#if next}{next.when}: {next.session.title}{/if}
+		</TrainingHero>
 	{/if}
 
 	{#if data.active}
-		<!-- The week, as seven dots: the session letter on training days, ticked when done. -->
-		<ol class="week" aria-label="This week">
-			{#each data.week as day (day.date)}
-				<li
-					class:training={day.session}
-					class:done={day.done}
-					class:today={day.today}
-					aria-label="{DAY_NAME[day.day]}{day.session ? `, session ${day.session}` : ''}{day.done
-						? ', done'
-						: ''}"
-				>
-					<span class="letter">{DAY_LETTER[day.day]}</span>
-					<span class="dot">
-						{#if day.done}<Icon name="check" size={14} />{:else if day.session}{day.session}{/if}
-					</span>
-				</li>
-			{/each}
-		</ol>
+		<!-- The week, as seven dots on a strip of glass: the session letter on training days, ticked when done. -->
+		<div class="week-strip">
+			<GlassSurface radius={26} />
+			<ol class="week" aria-label="This week">
+				{#each data.week as day (day.date)}
+					<li
+						class:training={day.session}
+						class:done={day.done}
+						class:today={day.today}
+						aria-label="{DAY_NAME[day.day]}{day.session ? `, session ${day.session}` : ''}{day.done
+							? ', done'
+							: ''}"
+					>
+						<span class="letter">{DAY_LETTER[day.day]}</span>
+						<span class="dot">
+							{#if day.done}<Icon name="check" size={14} />{:else if day.session}{day.session}{/if}
+						</span>
+					</li>
+				{/each}
+			</ol>
+		</div>
 
 		{#if data.note}
-			<div class="note">
-				<p>{data.note.text}</p>
-				{#if data.note.suggest === 'deload'}
-					<form method="POST" action="?/lighter" use:enhance={acting.enhance}>
-						<button class="button-secondary small" disabled={acting.busy}>Lighter week</button>
-					</form>
-				{:else if data.note.suggest === 'next-block'}
-					<a class="button-secondary small" href="/training/setup?step=last">Next block</a>
-				{/if}
+			<div class="check-in">
+				<GlassSurface radius={22} />
+				<div class="check-in-body">
+					<p class="caption-label">Check-in</p>
+					<p class="check-in-text">{data.note.text}</p>
+					{#if data.note.byAi}<span class="by-ai"
+							><Icon name="sparkles" size={12} /> Written by AI</span
+						>{/if}
+					{#if data.note.suggest === 'deload'}
+						<form method="POST" action="?/lighter" use:enhance={acting.enhance}>
+							<button class="button-secondary small" disabled={acting.busy}
+								>{acting.busy ? 'Easing off…' : 'Take a lighter week'}</button
+							>
+						</form>
+					{:else if data.note.suggest === 'next-block'}
+						<a class="button-secondary small" href="/training/setup?step=last"
+							>Plan the next block</a
+						>
+					{/if}
+				</div>
 			</div>
 		{/if}
 		{#if form?.message}<p class="field-error" role="alert">{form.message}</p>{/if}
+	{/if}
 
-		{#if data.lifts.length}
-			<section aria-labelledby="lifts-heading">
-				<h2 id="lifts-heading" class="group-title">Main lifts</h2>
-				<ul class="grouped">
-					{#each data.lifts as lift (lift.title)}
-						<li class="grouped-row lift">
-							<span class="grouped-label">{lift.title}</span>
-							<span class="numbers">
-								<span class="target">{lift.target}</span>
-								{#if lift.best}<span class="best">Best {lift.best}</span>{/if}
-							</span>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
+	{#if data.body}
+		<BodyCard weight={data.body.weight} trend={data.body.trend} />
+	{/if}
+
+	{#if data.active && data.lifts.length}
+		<section aria-labelledby="lifts-heading">
+			<h2 id="lifts-heading" class="group-title">Main lifts</h2>
+			<ul class="grouped">
+				{#each data.lifts as lift (lift.title)}
+					<li class="grouped-row lift">
+						<span class="grouped-label">{lift.title}</span>
+						<span class="numbers">
+							<span class="target">{lift.target}</span>
+							{#if lift.best}<span class="best">Best {lift.best}</span>{/if}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 
 	{#if data.recent.length}
@@ -193,63 +210,22 @@
 		gap: var(--space-xl);
 	}
 
-	.hero-link {
-		color: inherit;
-		text-decoration: none;
-	}
-
-	.eyebrow {
-		margin: 0;
-		font-size: var(--text-caption);
-		font-weight: var(--weight-medium);
-		color: var(--colour-accent);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.hero {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		margin: 6px 0 4px;
-		font-family: var(--font-display);
-		font-size: var(--text-event-title);
-		line-height: 1.05;
-	}
-
-	.sub {
-		margin: 0;
-		color: var(--colour-text-muted);
-	}
-
-	.next {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--colour-text);
-		text-decoration: none;
-	}
-
-	.go {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		margin-top: var(--space-m);
-		color: var(--colour-accent);
-		font-weight: var(--weight-medium);
-	}
-
-	.wide {
-		display: flex;
-		justify-content: center;
-		margin-top: var(--space-l);
+	.week-strip {
+		position: relative;
+		border-radius: 26px;
 	}
 
 	.week {
+		position: relative;
+		z-index: 1;
 		display: grid;
 		grid-template-columns: repeat(7, 1fr);
 		margin: 0;
-		padding: 0;
+		padding: 12px 8px 14px;
+		border-radius: inherit;
+		box-shadow:
+			inset 0 0 0 var(--hairline) var(--colour-separator),
+			var(--glass-highlight);
 		list-style: none;
 		text-align: center;
 	}
@@ -294,21 +270,54 @@
 
 	.done .dot {
 		background: var(--colour-accent);
-		color: var(--colour-on-accent, #1a0f0a);
+		color: var(--colour-on-accent);
 		box-shadow: none;
 	}
 
-	.note {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-m);
+	.check-in {
+		position: relative;
+		border-radius: 22px;
 	}
 
-	.note p {
+	.check-in-body {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 6px;
+		padding: 14px 18px 16px;
+		border-radius: inherit;
+		box-shadow:
+			inset 0 0 0 var(--hairline) var(--colour-separator),
+			var(--glass-highlight);
+	}
+
+	.check-in .caption-label {
 		margin: 0;
-		color: var(--colour-text-muted);
-		font-size: var(--text-small);
+	}
+
+	.check-in-text {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: var(--text-headline);
+		font-weight: var(--weight-display-m);
+		letter-spacing: var(--tracking-display-m);
+		line-height: 1.2;
+	}
+
+	.check-in form,
+	.check-in a {
+		margin-top: 6px;
+	}
+
+	.by-ai {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: var(--text-micro);
+		font-weight: var(--weight-medium);
+		color: var(--colour-text-faint);
 	}
 
 	.small {

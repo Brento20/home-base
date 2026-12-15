@@ -9,7 +9,7 @@ import {
 	type CatalogExercise,
 	type WorkoutExercise
 } from '#lib/features/hevy/workout.js';
-import { splitFor, type Plan, type Session, type TrainingProfile } from './program.js';
+import { splitFor, weeklySets, type Plan, type Session, type TrainingProfile } from './program.js';
 
 /** Each slot: names to look for, best first (the first one in their list for their gear wins). */
 const SLOTS: Record<string, string[]> = {
@@ -208,11 +208,17 @@ export function templatePlan(
 			});
 	});
 	if (!sessions.length) return null;
+	const sets = weeklySets({ sessions }, byId);
+	const [first, second] = sets;
+	const summary = first
+		? `${first[0]} get${first[0].endsWith('s') ? '' : 's'} the most work, ${first[1]} hard sets a week${second ? `, then ${second[0].toLowerCase()} with ${second[1]}` : ''}. Everything else gets hit twice a week, so nothing’s left behind.`
+		: undefined;
 	return {
 		title: `${split === SPLITS.full ? 'Full body' : split === SPLITS.ppl ? 'Push / pull / legs' : 'Upper / lower'} · Block 1`,
 		weeks: profile.experience === 'new' || profile.experience === 'returning' ? 4 : 6,
 		plan: {
 			why: `A standard ${splitFor(days)} split, so every muscle gets worked about twice a week.`,
+			summary,
 			sessions,
 			progress: {}
 		}

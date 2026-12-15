@@ -61,16 +61,16 @@
 		!training
 			? 'Your workouts'
 			: !training.set
-				? 'Set up your plan'
+				? 'Let’s get you a plan'
 				: training.doneToday
 					? training.next
 						? `Next: ${training.next.title} ${training.next.day}`
-						: 'Nice work'
+						: 'Done and dusted'
 					: training.session
 						? `Today · ${training.session.exercises} exercises${training.lighter ? ' · lighter' : ''}`
 						: training.next
 							? `${training.next.title} ${training.next.day}`
-							: 'Recover'
+							: 'Feet up'
 	);
 </script>
 

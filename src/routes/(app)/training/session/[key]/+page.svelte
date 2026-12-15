@@ -5,7 +5,10 @@
 	 * away under "Not feeling it?".
 	 */
 	import { enhance } from '$app/forms';
+	import BodyMap from '#lib/features/training/BodyMap.svelte';
+	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
 	import { DAY_NAME } from '#lib/features/training/program.js';
+	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import { restLabel as rest } from '#lib/features/hevy/workout.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
@@ -21,109 +24,189 @@
 	<title>{data.session.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={data.session.title}>
+<PageHeader title="Session">
 	{#snippet lead()}
 		<a class="button-quiet" href="/training"><Icon name="back" size={18} /> Training</a>
 	{/snippet}
 </PageHeader>
 
-<p class="facts">
-	{DAY_NAME[data.session.weekday]} · {data.exercises.length} exercises · about {data.session
-		.minutes} min
-</p>
-{#if data.lighter}<p class="lighter">Lighter week: half the sets, a little less weight.</p>{/if}
-<p class="hevy"><Icon name="check" size={16} /> Ready in Hevy, under your routines.</p>
-
-<ol class="lifts">
-	{#each data.exercises as exercise, index (index)}
-		<li>
-			<div class="row">
-				<span class="name">{exercise.title}</span>
-				<span class="target">{exercise.sets} × {exercise.target}</span>
-			</div>
-			<p class="small">
-				{#if exercise.last}Last time {exercise.last}{:else}First time{/if} · rest {rest(
-					exercise.rest
-				)}
-				{#if exercise.warmups}· {exercise.warmups} warm-up{exercise.warmups > 1 ? 's' : ''}{/if}
-			</p>
-			{#if exercise.notes}<p class="cue">{exercise.notes}</p>{/if}
-		</li>
-	{/each}
-</ol>
-
-<section class="adjust">
-	<button
-		type="button"
-		class="toggle"
-		aria-expanded={showAdjust}
-		onclick={() => (showAdjust = !showAdjust)}
+<div class="session">
+	<TrainingHero
+		eyebrow="{DAY_NAME[data.session.weekday]} · about {data.session.minutes} min"
+		title={data.session.title}
+		glow
 	>
-		Not feeling it? <span>Change it for today</span>
-		<Icon name="chevron-down" size={16} />
-	</button>
-	{#if showAdjust}
-		<form method="POST" action="?/adjust" class="form-stack" use:enhance={adjusting.enhance}>
-			<fieldset class="pills">
-				<legend class="visually-hidden">Time you have</legend>
-				<div class="choice-pills">
-					{#each [20, 30, 45] as minutes (minutes)}
-						<label class="choice-pill"
-							><input type="radio" name="minutes" value={minutes} /> {minutes} min</label
-						>
-					{/each}
-				</div>
-			</fieldset>
-			<input
-				class="field-input"
-				name="sore"
-				placeholder="Anything sore?"
-				maxlength="120"
-				autocomplete="off"
-			/>
-			{#if form?.message}<p class="field-error" role="alert">{form.message}</p>{/if}
-			<button class="button-secondary" disabled={adjusting.busy}
-				>{adjusting.busy ? 'Adjusting…' : 'Adjust today’s session'}</button
-			>
-			<p class="small">Makes a one-off workout for today. Your plan stays as it is.</p>
-		</form>
-	{/if}
-</section>
+		{data.session.focus}
+	</TrainingHero>
+
+	<div class="glance">
+		<div class="map"><BodyMap load={data.load} compact /></div>
+		<ul class="facts">
+			<li><strong>{data.exercises.length}</strong> exercises</li>
+			<li class="hevy"><Icon name="check" size={16} /> Ready in Hevy</li>
+			{#if data.lighter}<li class="lighter">Lighter week: half the sets, a bit less weight</li>{/if}
+		</ul>
+	</div>
+
+	<div class="lifts-card">
+		<GlassSurface radius={24} />
+		<ol class="lifts">
+			{#each data.exercises as exercise, index (index)}
+				<li>
+					<span class="number" aria-hidden="true">{index + 1}</span>
+					<div class="lift">
+						<div class="row">
+							<span class="name">{exercise.title}</span>
+							<span class="target">{exercise.sets} × {exercise.target}</span>
+						</div>
+						<p class="small">
+							{#if exercise.last}Last time {exercise.last}{:else}First go{/if} · rest {rest(
+								exercise.rest
+							)}
+							{#if exercise.warmups}· {exercise.warmups} warm-up{exercise.warmups > 1
+									? 's'
+									: ''}{/if}
+						</p>
+						{#if exercise.notes}<p class="cue">{exercise.notes}</p>{/if}
+					</div>
+				</li>
+			{/each}
+		</ol>
+	</div>
+
+	<section class="adjust">
+		<button
+			type="button"
+			class="toggle"
+			aria-expanded={showAdjust}
+			onclick={() => (showAdjust = !showAdjust)}
+		>
+			Not feeling it? <span>Change it for today</span>
+			<Icon name="chevron-down" size={16} />
+		</button>
+		{#if showAdjust}
+			<form method="POST" action="?/adjust" class="form-stack" use:enhance={adjusting.enhance}>
+				<fieldset class="pills">
+					<legend class="visually-hidden">Time you have</legend>
+					<div class="choice-pills">
+						{#each [20, 30, 45] as minutes (minutes)}
+							<label class="choice-pill"
+								><input type="radio" name="minutes" value={minutes} /> {minutes} min</label
+							>
+						{/each}
+					</div>
+				</fieldset>
+				<input
+					class="field-input"
+					name="sore"
+					placeholder="Anything sore?"
+					maxlength="120"
+					autocomplete="off"
+				/>
+				{#if form?.message}<p class="field-error" role="alert">{form.message}</p>{/if}
+				<button class="button-secondary" disabled={adjusting.busy}
+					>{adjusting.busy ? 'Adjusting…' : 'Adjust today’s session'}</button
+				>
+				<p class="small">Makes a one-off workout for today. Your plan stays as it is.</p>
+			</form>
+		{/if}
+	</section>
+</div>
 
 <style>
+	.session {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xl);
+	}
+
+	.glance {
+		display: flex;
+		align-items: center;
+		gap: var(--space-l);
+	}
+
+	.map {
+		flex: none;
+		width: 156px;
+	}
+
 	.facts {
-		margin: calc(-1 * var(--space-m)) 0 var(--space-xs);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--text-small);
 		color: var(--colour-text-muted);
 	}
 
-	.lighter {
-		margin: 0 0 var(--space-xs);
-		color: var(--colour-accent);
-		font-size: var(--text-small);
+	.facts strong {
+		font-family: var(--font-display);
+		font-size: var(--text-headline);
+		font-weight: var(--weight-display-m);
+		color: var(--colour-text);
 	}
 
 	.hevy {
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		margin: 0 0 var(--space-l);
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
 	}
 
 	.hevy :global(svg) {
 		color: var(--colour-accent);
 	}
 
+	.lighter {
+		color: var(--colour-accent);
+	}
+
+	.lifts-card {
+		position: relative;
+		border-radius: 24px;
+	}
+
 	.lifts {
-		margin: 0 0 var(--space-xl);
-		padding: 0;
+		position: relative;
+		z-index: 1;
+		margin: 0;
+		padding: 4px 16px;
+		border-radius: inherit;
 		list-style: none;
+		box-shadow:
+			inset 0 0 0 var(--hairline) var(--colour-separator),
+			var(--glass-highlight);
 	}
 
 	.lifts li {
-		padding: 12px 0;
-		border-bottom: var(--hairline) solid var(--colour-separator);
+		display: flex;
+		gap: 12px;
+		padding: 14px 0;
+	}
+
+	.lifts li + li {
+		border-top: var(--hairline) solid var(--colour-separator);
+	}
+
+	.number {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		background: var(--colour-accent-soft);
+		font-size: var(--text-caption);
+		font-weight: var(--weight-strong);
+		color: var(--colour-accent);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.lift {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.row {

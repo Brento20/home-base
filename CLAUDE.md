@@ -112,7 +112,9 @@ Household app for friends who live together. SvelteKit 3 + Supabase, installed o
 - Starting a block: a Hevy routine folder, one routine per session (`routineId` on the session).
 - Sync (`syncWorkouts`): the last 90 days the first time, then `/v1/workouts/events` since `hevy_links.synced_at`, at most every five minutes (Today's tile and the Training page ask). New workouts whose `routine_id` is a block session's are assessed once (`assess`): double progression, three stalls eases 10%, bodyweight +1 rep, holds +5 s. The routine in Hevy is then updated. No AI in progression, ever.
 - Lighter week: routines get `lighter()` versions until `deload_until`, then go back. Check-in (`checkIn`): counts only to Claude for one line; suggests a lighter week (2+ lifts stalled) or the next block.
-- UI: one big thing a screen, the rest a line each; setup is one question a screen.
+- Body (`body.ts`, `/training/body`): measurements live in the person's Hevy (`/v1/body_measurements`, one entry a day; `saveBody` merges into an existing day on 409, since PUT replaces every field). home base keeps only `height_cm` and `use_body` on the profile. With `use_body`, `bodyFacts` (latest values and ~6-week change) go into `planPrompt`, with the rule never to comment on body, weight or shape or mention diet.
+- Plans carry a `summary` (two short sentences; AI, or worked out from weekly sets for the standard split) and `byAi`. The plan page says plainly when it's the standard split. Plan again takes "What should change?" and sends Claude the last plan too. `muscleLoad` feeds `BodyMap.svelte` (our own front/back drawing, shaded by weekly sets).
+- UI: one big thing a screen, the rest a line each; setup is one question a screen (`ChoiceCard`), with the house details: `TrainingHero` (glass, etched dumbbell, display title), glass strips and cards, "Just you" on private things, copy from `TRAINING` in voice.ts, "Written by AI" on AI lines.
 
 ## Code
 
