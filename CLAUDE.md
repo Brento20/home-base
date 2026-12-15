@@ -105,6 +105,15 @@ Household app for friends who live together. SvelteKit 3 + Supabase, installed o
 - The builder (`builder.ts`, `builder.server.ts`): the AI picks exercises by id from the list cut to the chosen gear, with recent workouts (names, days, muscles) when Use my Hevy history is on. Weights are never the AI's: `startingWeight` takes them from the person's last logged sets and adds a plate's step after the top of the range.
 - Sample mode: `sampleHevy` stands in for Hevy (any key-shaped string connects; sends are kept in memory).
 
+## Training
+
+- `features/training`: `training_profiles` (answers), `training_blocks` (draft → active → done; `plan` holds sessions with their current targets and each lift's progress; one active a person), `hevy_workouts` (logged workouts copied from Hevy, with `review`). All owner-only by RLS.
+- Planning: Claude (sharp model) with the rules in `planPrompt` (split by days, weekly sets per muscle, movement patterns, rep ranges by goal, RPE in each exercise's note). `draftPlan` puts sessions on the person's days and checks every exercise like any workout. Without the AI (or when it fails), `templatePlan` makes a standard split from their own exercises, so there's always a plan.
+- Starting a block: a Hevy routine folder, one routine per session (`routineId` on the session).
+- Sync (`syncWorkouts`): the last 90 days the first time, then `/v1/workouts/events` since `hevy_links.synced_at`, at most every five minutes (Today's tile and the Training page ask). New workouts whose `routine_id` is a block session's are assessed once (`assess`): double progression, three stalls eases 10%, bodyweight +1 rep, holds +5 s. The routine in Hevy is then updated. No AI in progression, ever.
+- Lighter week: routines get `lighter()` versions until `deload_until`, then go back. Check-in (`checkIn`): counts only to Claude for one line; suggests a lighter week (2+ lifts stalled) or the next block.
+- UI: one big thing a screen, the rest a line each; setup is one question a screen.
+
 ## Code
 
 - SvelteKit 3: config in `vite.config.ts`, imports as `#lib/….js`, env vars declared in `src/env.ts` and read from `$app/env/private`.

@@ -31,14 +31,15 @@
 	interface Props {
 		catalog: CatalogExercise[];
 		workout: Workout | null;
-		due: string;
-		dueDate: string;
+		/** When it's for, or null for a session in a plan (its day is the plan's). */
+		due: string | null;
+		dueDate?: string;
 		action: string;
 		submitLabel: string;
 		error?: string;
 	}
 
-	let { catalog, workout, due, dueDate, action, submitLabel, error }: Props = $props();
+	let { catalog, workout, due, dueDate = '', action, submitLabel, error }: Props = $props();
 
 	let title = $state(untrack(() => workout?.title ?? ''));
 	let notes = $state(untrack(() => workout?.notes ?? ''));
@@ -134,7 +135,7 @@
 		/>
 	</label>
 
-	<DueChoice {due} date={dueDate} />
+	{#if due !== null}<DueChoice {due} date={dueDate} />{/if}
 
 	{#if error}<p class="field-error" role="alert">{error}</p>{/if}
 

@@ -156,9 +156,42 @@ export function hevy(key: string, fetchFn: Fetch = fetch, base = HEVY_URL) {
 			});
 		},
 
-		/** A new routine in "My Routines"; its id, to update it later. */
-		async createRoutine(workout: Workout): Promise<string> {
-			const body = (await call('/v1/routines', { method: 'POST', body: routineBody(workout) })) as {
+		/** A page of logged workouts, newest first, as Hevy sends them (ten a page at most). */
+		async workoutsPage(page: number) {
+			const body = (await call(`/v1/workouts?page=${page}&pageSize=10`)) as {
+				page_count?: number;
+				workouts?: unknown[];
+			};
+			return { pages: Number(body.page_count) || 1, workouts: body.workouts ?? [] };
+		},
+
+		/** What's changed since a moment: workouts updated (whole) or deleted (by id). */
+		async eventsPage(since: string, page: number) {
+			const body = (await call(
+				`/v1/workouts/events?since=${encodeURIComponent(since)}&page=${page}&pageSize=10`
+			)) as { page_count?: number; events?: unknown[] };
+			return { pages: Number(body.page_count) || 1, events: body.events ?? [] };
+		},
+
+		/** A routine folder (a block lives in one); its id. Hevy puts new folders first. */
+		async createFolder(title: string): Promise<number> {
+			const body = (await call('/v1/routine_folders', {
+				method: 'POST',
+				body: { routine_folder: { title } }
+			})) as { routine_folder?: { id?: number } | { id?: number }[] };
+			const folder = Array.isArray(body.routine_folder)
+				? body.routine_folder[0]
+				: body.routine_folder;
+			if (typeof folder?.id !== 'number') throw new HevyError('refused', 'no folder id');
+			return folder.id;
+		},
+
+		/** A new routine in "My Routines" (or a folder); its id, to update it later. */
+		async createRoutine(workout: Workout, folderId: number | null = null): Promise<string> {
+			const body = (await call('/v1/routines', {
+				method: 'POST',
+				body: routineBody(workout, { folderId })
+			})) as {
 				routine?: { id?: string } | { id?: string }[];
 			};
 			const routine = Array.isArray(body.routine) ? body.routine[0] : body.routine;

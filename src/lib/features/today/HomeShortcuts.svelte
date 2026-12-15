@@ -1,10 +1,14 @@
 <script lang="ts">
 	/**
 	 * Shortcuts on Today: Plan dinner, which opens the recipe library (and says what's for
-	 * dinner tonight once it's planned), and Post update, which opens the feed composer.
+	 * dinner tonight once it's planned), and Training: today's session, a rest day and what's
+	 * next, or the step to set it up. (Post update lives with the feed.) The training line is
+	 * the person's own, so it's asked for after the page is drawn and kept on the phone a while.
 	 */
+	import { onMount } from 'svelte';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import type { TrainingToday } from '#lib/features/training/program.js';
 
 	interface Props {
 		/** Tonight's dinner, if one's planned. */
@@ -12,6 +16,62 @@
 	}
 
 	let { tonight = null }: Props = $props();
+
+	const KEY = 'hb-training-today';
+	const FRESH_MS = 10 * 60_000;
+	let training = $state<TrainingToday | null>(null);
+
+	onMount(() => {
+		try {
+			const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+			if (kept?.day === new Date().toDateString()) {
+				training = kept.value;
+				if (Date.now() - kept.at < FRESH_MS) return;
+			}
+		} catch {
+			// No copy: ask.
+		}
+		fetch('/training/today', { headers: { accept: 'application/json' } })
+			.then((response) => (response.ok ? response.json() : null))
+			.then((value: TrainingToday | null) => {
+				if (!value) return;
+				training = value;
+				try {
+					localStorage.setItem(
+						KEY,
+						JSON.stringify({ at: Date.now(), day: new Date().toDateString(), value })
+					);
+				} catch {
+					// Storage off: asked again next time.
+				}
+			})
+			.catch(() => undefined);
+	});
+
+	const label = $derived(
+		!training?.set
+			? 'Training'
+			: training.doneToday
+				? 'Done today'
+				: training.session
+					? training.session.title
+					: 'Rest day'
+	);
+	const subline = $derived(
+		!training
+			? 'Your workouts'
+			: !training.set
+				? 'Set up your plan'
+				: training.doneToday
+					? training.next
+						? `Next: ${training.next.title} ${training.next.day}`
+						: 'Nice work'
+					: training.session
+						? `Today · ${training.session.exercises} exercises${training.lighter ? ' · lighter' : ''}`
+						: training.next
+							? `${training.next.title} ${training.next.day}`
+							: 'Recover'
+	);
 </script>
 
 <div class="shortcuts" aria-label="Home shortcuts" role="group">
@@ -26,13 +86,13 @@
 		</span>
 	</a>
 
-	<a class="tile compose" href="/feed/new">
+	<a class="tile training" class:on={training?.session && !training.doneToday} href="/training">
 		<GlassSurface radius={24} squish />
 		<span class="tile-body">
-			<span class="icon"><Icon name="compose" size={22} /></span>
+			<span class="icon"><Icon name="dumbbell" size={22} /></span>
 			<span>
-				<span class="label">Post update</span>
-				<span class="state">Share with home</span>
+				<span class="label">{label}</span>
+				<span class="state">{subline}</span>
 			</span>
 		</span>
 	</a>
@@ -103,7 +163,7 @@
 	}
 
 	.dinner .icon,
-	.compose .icon {
+	.training .icon {
 		color: var(--colour-accent);
 	}
 

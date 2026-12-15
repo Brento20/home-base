@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '15 December 2026';
+	const UPDATED = '16 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -286,6 +286,13 @@
 				weights are worked out by home base’s server, not by the AI.
 			</li>
 			<li>
+				<strong>Training plan:</strong> your training answers, your Hevy exercise list and the muscle
+				groups you trained in the last two weeks. To change a session for today: that session’s exercises,
+				the time you have and what’s sore. For the weekly check-in: counts only (week of the block, sessions
+				done, lifts stalled). Weights and progress are worked out by home base’s server, never by the
+				AI.
+			</li>
+			<li>
 				<strong>The line about your day on Today:</strong> your chores, tonight’s dinner and who’s cooking,
 				today’s plans, and who owes whom and roughly how much, by first name. It’s asked for at most once
 				a day and kept on your phone. Turn it off with Daily summary in You &amp; friends › Preferences.
@@ -412,15 +419,21 @@
 				workouts can be built from it.
 			</li>
 			<li>
-				<strong>Who can see it:</strong> your key, username and exercise list, only you. Workouts you
-				build are tasks, so everyone in your home sees them like any chore: the name, the day and the
-				exercises. Only you can change one or send it to Hevy.
+				<strong>Training:</strong> if you set it up, your answers (goal, days, session length, gear, experience,
+				anything to go easy on), your plan with its targets and each lift’s progress, and a copy of your
+				logged Hevy workouts from the last 90 days on (exercises, sets, weights, reps, effort and times),
+				with what home base made of each.
 			</li>
 			<li>
-				<strong>What it does with your Hevy:</strong> reads your exercises, your recent workouts and the
-				sets you logged for the exercises in a workout you’re building, and adds or updates the routines
-				you send. It never changes or deletes your logged workouts. Disconnect removes the key and the
-				copy of your exercises; routines already sent stay in Hevy.
+				<strong>Who can see it:</strong> your key, username, exercise list, training answers, plan and
+				workout history, only you. Workouts you build are tasks, so everyone in your home sees them like
+				any chore: the name, the day and the exercises. Only you can change one or send it to Hevy.
+			</li>
+			<li>
+				<strong>What it does with your Hevy:</strong> reads your exercises and workouts, adds a folder
+				of routines when you start a plan, adds a routine when you send a workout, and changes those routines’
+				targets as you progress (and for a lighter week). It never changes or deletes your logged workouts.
+				Disconnect removes the key and the copy of your exercises; routines already sent stay in Hevy.
 			</li>
 		</ul>
 	</section>

@@ -434,6 +434,62 @@ test('Workouts: connect Hevy, build one by hand, send it, and tick it off', asyn
 	expect(errors).toEqual([]);
 });
 
+test('Training: set up, plan, start in Hevy, see the week and past workouts', async ({ page }) => {
+	const errors = watchErrors(page);
+
+	// Today's tile is Training now; it leads to connecting Hevy first.
+	await open(page, '/');
+	await page
+		.getByRole('link', { name: /Training|Rest day|Set up/ })
+		.first()
+		.click();
+	await expect(page.getByRole('heading', { name: 'Connect Hevy' })).toBeVisible();
+	await page.getByRole('link', { name: 'Connect', exact: true }).click();
+	await page.getByLabel('API key').fill('1a2b3c4d-0000-4000-8000-123456789abc');
+	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(page.getByText('Connected', { exact: true })).toBeVisible();
+
+	// Six questions, one at a time.
+	await open(page, '/training');
+	await page.getByRole('link', { name: 'Start' }).click();
+	await expect(page.getByText('What are you training for?')).toBeVisible();
+	await page.getByText('Get stronger').click();
+	await page.getByRole('button', { name: 'Next' }).click();
+	await expect(page.getByText('Which days can you train?')).toBeVisible();
+	await expect(page.getByText('3 days a week')).toBeVisible();
+	for (let step = 0; step < 4; step++) await page.getByRole('button', { name: 'Next' }).click();
+	await expect(page.getByText('Anything to go easy on?')).toBeVisible();
+	await page.getByRole('button', { name: 'Build my plan' }).click();
+
+	// The plan (the standard split here: sample mode has no AI), then start it in Hevy.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your plan');
+	await expect(page.locator('.session')).toHaveCount(3);
+	await page.locator('.session .head').first().click();
+	await expect(page.locator('.session .exercises li').first()).toContainText('Squat (Barbell)');
+	await page.getByRole('button', { name: 'Start · send to Hevy' }).click();
+
+	// Training: the week as seven days, the main lifts with targets from history, past workouts.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Training');
+	await expect(page.getByRole('list', { name: 'This week' }).locator('li')).toHaveCount(7);
+	await expect(page.getByRole('heading', { name: 'Main lifts' })).toBeVisible();
+	await expect(page.locator('.lift', { hasText: 'Squat (Barbell)' })).toContainText('kg ×');
+	await page.locator('a', { hasText: 'Upper' }).first().click();
+	await expect(page.locator('.sets li').first()).toContainText('×');
+
+	// A session: targets, and last time's sets.
+	await open(page, '/training/session/A');
+	await expect(page.locator('.lifts li').first()).toContainText('Last time');
+
+	// Put it back: sample data is shared by every journey.
+	await open(page, '/training/plan');
+	await page.getByRole('button', { name: 'End this block' }).click();
+	await open(page, '/profile/preferences/hevy');
+	await page.getByRole('button', { name: 'Disconnect' }).click();
+	await page.getByRole('button', { name: 'Disconnect Hevy?' }).click();
+	await expect(page.getByLabel('API key')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('Invite links: make one, open it, revoke it', async ({ page, context }) => {
 	const errors = watchErrors(page);
 	await open(page, '/home/settings');

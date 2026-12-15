@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { setsLine, minutesFor } from '#lib/features/hevy/workout.js';
+	import { setsLine, minutesFor, restLabel } from '#lib/features/hevy/workout.js';
 	import { formatDueLabel } from '#lib/time.js';
 	import ActionDock from '#lib/ui/ActionDock.svelte';
 	import Avatar from '#lib/ui/Avatar.svelte';
@@ -15,8 +15,7 @@
 	const workout = $derived(task.workout);
 	const sending = save();
 	const finishing = save();
-	const rest = (seconds: number) =>
-		seconds < 60 ? `${seconds} s rest` : `${Math.round((seconds / 60) * 10) / 10} min rest`;
+	const rest = (seconds: number) => `${restLabel(seconds)} rest`;
 
 	// Delete takes two taps, like Skip on a dinner.
 	let deleteArmed = $state(false);

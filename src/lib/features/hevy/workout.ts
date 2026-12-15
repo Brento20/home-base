@@ -170,12 +170,15 @@ export function cleanWorkout(
 }
 
 /** The body Hevy's POST /v1/routines and PUT /v1/routines/{id} take. */
-export function routineBody(workout: Workout, { forUpdate = false } = {}) {
+export function routineBody(
+	workout: Workout,
+	{ forUpdate = false, folderId = null }: { forUpdate?: boolean; folderId?: number | null } = {}
+) {
 	return {
 		routine: {
 			title: workout.title,
-			// Into "My Routines" when it's new; a routine's folder can't be changed by an update.
-			...(forUpdate ? {} : { folder_id: null }),
+			// Into a folder ("My Routines" without one) when it's new; an update can't move it.
+			...(forUpdate ? {} : { folder_id: folderId }),
 			notes: workout.notes || null,
 			exercises: workout.exercises.map((exercise) => ({
 				exercise_template_id: exercise.templateId,
@@ -272,3 +275,11 @@ export function exerciseFrom(known: CatalogExercise): WorkoutExercise {
 		sets: [set, { ...set }, { ...set }]
 	};
 }
+
+/** Rest as people say it: "45 s", "2 min", "1:15". */
+export const restLabel = (seconds: number) =>
+	seconds < 60
+		? `${seconds} s`
+		: seconds % 60
+			? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+			: `${seconds / 60} min`;

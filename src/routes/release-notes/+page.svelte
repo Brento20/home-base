@@ -97,6 +97,27 @@
 		</ul>
 	</section>
 
+	<section id="version-1-5">
+		<h2>Version 1.5 · 16 December 2026</h2>
+		<h3>New</h3>
+		<ul>
+			<li>
+				<strong>Training.</strong> Answer six quick questions and get a plan built around your goal, days
+				and gear, from your own Hevy exercises. Start it and it’s waiting in Hevy as a folder of routines.
+			</li>
+			<li>
+				After each session you log, every lift goes up, holds or eases back on its own, and the
+				routine in Hevy follows. A weekly line says how it’s going, and suggests a lighter week when
+				lifts stall.
+			</li>
+			<li>
+				Your past workouts, with each lift’s sets and best, and today’s session in a tap. Short on
+				time or something sore? Change today’s session without touching the plan.
+			</li>
+			<li>The Training tile on Today shows what’s on. Post update lives with the feed.</li>
+		</ul>
+	</section>
+
 	<section id="version-1-4">
 		<h2>Version 1.4 · 15 December 2026</h2>
 		<h3>New</h3>
