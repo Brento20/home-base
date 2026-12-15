@@ -84,6 +84,8 @@ export function bestSet(sets: LoggedSet[]) {
 	return (
 		best && {
 			max: Math.round(best.max * 10) / 10,
+			weightKg: best.set.weightKg!,
+			reps: best.set.reps!,
 			label: `${best.set.weightKg} kg × ${best.set.reps}`
 		}
 	);

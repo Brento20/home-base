@@ -137,6 +137,16 @@
 				week. Set it up in Preferences › Apple Health: make a key, copy the prompt, and paste it into
 				the Shortcuts app.
 			</li>
+			<li>
+				<strong>A new body map.</strong> Front and back split down the middle, each muscle its own etched
+				glass panel, lit by how much it’s worked, with the sets either side. A small one shows what each
+				session works.
+			</li>
+			<li>
+				<strong>Workouts, then against now.</strong> Each workout sits next to the last time you did it:
+				volume and time with last time’s under them, new bests on their own tiles, and sets by muscle
+				with how each moved. Recent workouts show their new bests too.
+			</li>
 			<li>The Training tile on Today shows what’s on. Post update lives with the feed.</li>
 		</ul>
 	</section>

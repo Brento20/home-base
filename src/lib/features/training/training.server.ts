@@ -459,15 +459,23 @@ export async function endBlock(locals: App.Locals) {
 
 // ---- Logged workouts. ----
 
-export async function myWorkouts(locals: App.Locals, limit = 30): Promise<LoggedWorkout[]> {
+/** The latest logged workouts, newest first; with `before`, only ones that started before it. */
+export async function myWorkouts(
+	locals: App.Locals,
+	limit = 30,
+	before?: string
+): Promise<LoggedWorkout[]> {
 	if (!locals.supabase)
 		return [...sampleTraining.workouts]
+			.filter((workout) => !before || workout.startedAt < before)
 			.sort((a, b) => b.startedAt.localeCompare(a.startedAt))
 			.slice(0, limit);
-	const { data, error: problem } = await locals.supabase
+	let query = locals.supabase
 		.from('hevy_workouts')
 		.select('id, routine_id, title, started_at, ended_at, exercises')
-		.eq('profile_id', myId(locals))
+		.eq('profile_id', myId(locals));
+	if (before) query = query.lt('started_at', before);
+	const { data, error: problem } = await query
 		.order('started_at', { ascending: false })
 		.limit(limit);
 	if (problem) {

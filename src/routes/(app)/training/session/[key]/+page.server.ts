@@ -3,7 +3,7 @@ import { myExercises } from '#lib/features/hevy/hevy.server.js';
 import { minutesFor } from '#lib/features/hevy/workout.js';
 import { createWorkout } from '#lib/features/hevy/workouts.server.js';
 import { historyOf, working } from '#lib/features/training/logged.js';
-import { muscleLoad } from '#lib/features/training/program.js';
+import { groupSets, muscleLoad, muscleSets } from '#lib/features/training/program.js';
 import { targetLine } from '#lib/features/training/progress.js';
 import { adjustSession, myBlocks, myWorkouts } from '#lib/features/training/training.server.js';
 import { todayISO } from '#lib/time.js';
@@ -15,6 +15,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const session = active?.plan.sessions.find((entry) => entry.key === params.key);
 	if (!active || !session) error(404, 'That session isn’t in your plan.');
 	const [workouts, catalog] = await Promise.all([myWorkouts(locals, 40), myExercises(locals)]);
+	const byId = new Map(catalog.map((exercise) => [exercise.id, exercise]));
 	const today = todayISO();
 	return {
 		session: {
@@ -25,7 +26,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			minutes: minutesFor(session.workout),
 			notes: session.workout.notes
 		},
-		load: muscleLoad([session], new Map(catalog.map((exercise) => [exercise.id, exercise]))),
+		load: muscleLoad([session], byId),
+		groups: groupSets(muscleSets([session], byId)),
 		lighter: Boolean(active.deloadUntil && active.deloadUntil >= today),
 		exercises: session.workout.exercises.map((exercise) => {
 			const last = historyOf(workouts, exercise.templateId)[0];

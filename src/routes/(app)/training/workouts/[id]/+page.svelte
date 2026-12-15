@@ -1,13 +1,17 @@
 <script lang="ts">
 	/**
-	 * A logged workout: a line of facts, then each exercise with its sets as small chips and, for
-	 * a planned session, what happens next time (up, hold or ease) in a word and a number.
+	 * A logged workout, then against now. The hero says what it's measured against; tiles give
+	 * the volume and the time with last time's under them as a bar, each new best on a warm tile
+	 * of its own, then sets by body group and how each moved. Heart rate from the watch if Apple
+	 * Health sent it (and nothing about it if not), then each exercise: its sets as chips, and for
+	 * a planned session what happens next time.
 	 */
+	import StatTile from '#lib/features/training/StatTile.svelte';
 	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
 	import LineChart from '#lib/ui/charts/LineChart.svelte';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
+	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import type { LinePoint } from '#lib/ui/charts/scale.js';
-	import { formatVolume } from '#lib/features/training/logged.js';
 	import { formatPostTime } from '#lib/time.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
@@ -20,6 +24,28 @@
 		ease: 'Ease back',
 		skipped: 'Skipped'
 	} as const;
+
+	const summary = $derived(data.summary);
+	const compared = $derived(Boolean(summary.previous));
+	const number = (value: number) => value.toLocaleString('en-AU');
+
+	/** Then to now as an arrow and a few words. More volume is good; time just is. */
+	function moved(now: number | null, then: number | null, unit: string, good = true) {
+		if (now === null || then === null) return null;
+		const difference = Math.round((now - then) * 10) / 10;
+		if (!difference) return { text: 'Same', way: 'flat' as const };
+		return {
+			text: `${number(Math.abs(difference))} ${unit}`.trim(),
+			way: difference > 0 ? ('up' as const) : ('down' as const),
+			good: good && difference > 0
+		};
+	}
+	const setsMoved = (change: number | null) =>
+		change === null
+			? null
+			: change === 0
+				? { text: 'same', way: 'flat' as const }
+				: { text: String(Math.abs(change)), way: change > 0 ? ('up' as const) : ('down' as const) };
 
 	const heartPoints = $derived(
 		(data.heart?.line ?? []).map((point) => ({
@@ -35,6 +61,22 @@
 			: `Averaged ${data.heart?.average} bpm, topped out at ${data.heart?.max}`;
 </script>
 
+{#snippet bars(now: number, then: number, unit: string)}
+	{@const top = Math.max(now, then, 1)}
+	<span class="bars">
+		<span class="bar-row" aria-hidden="true"
+			><span class="bar-label">Now</span><span class="track"
+				><span class="fill now" style:width="{(now / top) * 100}%"></span></span
+			></span
+		>
+		<span class="bar-row"
+			><span class="bar-label" aria-hidden="true">Last</span><span class="track" aria-hidden="true"
+				><span class="fill" style:width="{(then / top) * 100}%"></span></span
+			><span class="visually-hidden">Last time {number(then)} {unit}</span></span
+		>
+	</span>
+{/snippet}
+
 <svelte:head>
 	<title>{data.workout.title} · home base</title>
 </svelte:head>
@@ -45,182 +87,285 @@
 	{/snippet}
 </PageHeader>
 
-<div class="hero">
+<div class="workout">
 	<TrainingHero
 		eyebrow={formatPostTime(new Date(data.workout.startedAt))}
 		title={data.workout.title}
-		glow={Boolean(data.review?.bests)}
+		glow={summary.bests.length > 0}
 	>
-		{[
-			data.workout.minutes ? `${data.workout.minutes} min` : '',
-			data.workout.volume ? formatVolume(data.workout.volume) : ''
-		]
-			.filter(Boolean)
-			.join(' · ')}
+		{summary.since
+			? `Against your last ${data.workout.title}, ${summary.since}`
+			: 'The first one of these we’ve seen, so nothing to compare yet'}
 	</TrainingHero>
+
+	<div class="tiles">
+		<div class="wide" class:tall={compared}>
+			<StatTile
+				label="Volume"
+				value={number(summary.volume.now)}
+				unit="kg"
+				change={moved(summary.volume.now, summary.volume.then, 'kg')}
+			>
+				{#if summary.volume.then !== null}{@render bars(
+						summary.volume.now,
+						summary.volume.then,
+						'kg'
+					)}{/if}
+			</StatTile>
+		</div>
+		{#if summary.minutes.now !== null}
+			<div class:wide={compared} class:tall={compared}>
+				<StatTile
+					label="Time"
+					value={summary.minutes.now}
+					unit="min"
+					small={!compared}
+					change={moved(summary.minutes.now, summary.minutes.then, 'min', false)}
+				>
+					{#if summary.minutes.then !== null}{@render bars(
+							summary.minutes.now,
+							summary.minutes.then,
+							'min'
+						)}{/if}
+				</StatTile>
+			</div>
+		{/if}
+		{#if !compared}
+			<div><StatTile label="Sets" value={summary.sets.now} small /></div>
+		{/if}
+		{#each summary.bests as best (best.templateId)}
+			<div class="full">
+				<StatTile
+					label={best.title}
+					value={number(best.weightKg)}
+					unit="kg × {best.reps}"
+					badge="Best"
+					tint
+					change={best.gain ? { text: best.gain, way: 'up' } : null}
+				/>
+			</div>
+		{/each}
+	</div>
+
+	{#if summary.groups.length}
+		<section aria-labelledby="groups-heading">
+			<h2 id="groups-heading" class="group-title">Sets by muscle</h2>
+			<ul class="groups">
+				{#each summary.groups as group (group.key)}
+					<li>
+						<StatTile
+							label={group.label}
+							value={group.sets}
+							small
+							change={setsMoved(group.change)}
+						/>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if data.heart}
+		<section class="heart" aria-labelledby="heart-heading">
+			<h2 id="heart-heading" class="group-title">From your watch</h2>
+			<ul class="heart-tiles">
+				{#if data.heart.average}<li>
+						<StatTile label="Average" value={data.heart.average} unit="bpm" small />
+					</li>{/if}
+				{#if data.heart.max}<li>
+						<StatTile label="Top" value={data.heart.max} unit="bpm" small />
+					</li>{/if}
+				{#if data.heart.energy}<li>
+						<StatTile label="Energy" value={data.heart.energy} unit="kcal" small />
+					</li>{/if}
+			</ul>
+			{#if heartPoints.length > 2}
+				<GlassCard>
+					<LineChart
+						points={heartPoints}
+						colour="var(--chart-8)"
+						title="Heart rate through the workout"
+						format={(value) => `${value} bpm`}
+						formatShort={(value) => `${value}`}
+						summary={heartSummary}
+						minSpan={20}
+						xLabel={(minute) => `${Math.round(minute)} min`}
+						headings={['Minute', 'Heart rate']}
+					/>
+				</GlassCard>
+			{/if}
+		</section>
+	{/if}
+
+	<section aria-labelledby="exercises-heading">
+		<h2 id="exercises-heading" class="group-title">Exercises</h2>
+		<div class="lifts-card">
+			<GlassSurface radius={24} />
+			<ol class="exercises">
+				{#each data.exercises as exercise, index (index)}
+					<li>
+						<span class="index" aria-hidden="true">{index + 1}</span>
+						<div class="lift">
+							<div class="row">
+								<span class="name">{exercise.title}</span>
+								{#if exercise.best}<span class="badge">Best</span>{/if}
+							</div>
+							<ul class="sets">
+								{#each exercise.sets as set, number (number)}<li>{set}</li>{/each}
+							</ul>
+							{#if exercise.outcome && exercise.outcome !== 'skipped'}
+								<p class="next {exercise.outcome}">
+									{OUTCOME[exercise.outcome]}{exercise.next ? ` · ${exercise.next}` : ''}
+								</p>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ol>
+		</div>
+	</section>
 </div>
 
-{#if data.review && (data.review.up || data.review.bests || data.review.eased)}
-	<ul class="summary">
-		{#if data.review.up}<li class="up">
-				<Icon name="chevron-up" size={14} />
-				{data.review.up} up
-			</li>{/if}
-		{#if data.review.bests}<li class="pb">
-				{data.review.bests} new best{data.review.bests > 1 ? 's' : ''}
-			</li>{/if}
-		{#if data.review.eased}<li>{data.review.eased} eased</li>{/if}
-	</ul>
-{/if}
-
-{#if data.heart}
-	<section class="heart" aria-labelledby="heart-heading">
-		<h2 id="heart-heading" class="group-title">From your watch</h2>
-		<ul class="heart-tiles">
-			{#if data.heart.average}<li>
-					<span class="tile-label">Average</span><span class="tile-figure"
-						>{data.heart.average}<span class="unit"> bpm</span></span
-					>
-				</li>{/if}
-			{#if data.heart.max}<li>
-					<span class="tile-label">Top</span><span class="tile-figure"
-						>{data.heart.max}<span class="unit"> bpm</span></span
-					>
-				</li>{/if}
-			{#if data.heart.energy}<li>
-					<span class="tile-label">Energy</span><span class="tile-figure"
-						>{data.heart.energy}<span class="unit"> kcal</span></span
-					>
-				</li>{/if}
-		</ul>
-		{#if heartPoints.length > 2}
-			<GlassCard>
-				<LineChart
-					points={heartPoints}
-					colour="var(--chart-8)"
-					title="Heart rate through the workout"
-					format={(value) => `${value} bpm`}
-					formatShort={(value) => `${value}`}
-					summary={heartSummary}
-					minSpan={20}
-					xLabel={(minute) => `${Math.round(minute)} min`}
-					headings={['Minute', 'Heart rate']}
-				/>
-			</GlassCard>
-		{/if}
-	</section>
-{/if}
-
-<ol class="exercises">
-	{#each data.exercises as exercise, index (index)}
-		<li>
-			<div class="row">
-				<span class="name">{exercise.title}</span>
-				{#if exercise.best}<span class="badge">Best</span>{/if}
-			</div>
-			<ul class="sets">
-				{#each exercise.sets as set, number (number)}<li>{set}</li>{/each}
-			</ul>
-			{#if exercise.outcome && exercise.outcome !== 'skipped'}
-				<p class="next {exercise.outcome}">
-					{OUTCOME[exercise.outcome]}{exercise.next ? ` · ${exercise.next}` : ''}
-				</p>
-			{/if}
-		</li>
-	{/each}
-</ol>
-
 <style>
-	.heart {
+	.workout {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-m);
-		margin-bottom: var(--space-xl);
+		gap: var(--space-xl);
 	}
 
-	.heart .group-title {
+	.workout section {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.workout .group-title {
 		margin-bottom: 0;
 	}
 
+	/* Four to a row: a pair side by side, a best across the whole width. */
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 8px;
+		margin-top: calc(var(--space-l) - var(--space-xl));
+	}
+
+	.tiles > div {
+		display: grid;
+	}
+
+	.wide {
+		grid-column: span 2;
+	}
+
+	.tall {
+		min-height: 136px;
+	}
+
+	.full {
+		grid-column: 1 / -1;
+	}
+
+	.bars {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		margin-top: auto;
+		padding-top: 8px;
+	}
+
+	.bar-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.bar-label {
+		width: 30px;
+		font-size: var(--text-micro);
+		color: var(--colour-text-faint);
+	}
+
+	.track {
+		flex: 1;
+		height: 6px;
+		border-radius: 3px;
+		background: var(--colour-fill);
+		overflow: hidden;
+	}
+
+	.fill {
+		display: block;
+		height: 100%;
+		border-radius: 3px;
+		background: var(--colour-fill-stronger);
+	}
+
+	.fill.now {
+		background: var(--colour-accent);
+	}
+
+	.groups,
 	.heart-tiles {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 10px;
+		gap: 8px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
+	.groups li,
 	.heart-tiles li {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 12px 14px;
-		border-radius: 18px;
-		background: var(--colour-fill);
+		display: grid;
 	}
 
-	.tile-label {
-		font-size: var(--text-caption);
-		color: var(--colour-text-muted);
-	}
-
-	.tile-figure {
-		font-family: var(--font-display);
-		font-size: var(--text-headline);
-		font-weight: var(--weight-display-m);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.unit {
-		font-size: 0.55em;
-		font-weight: var(--weight-medium);
-		color: var(--colour-text-muted);
-	}
-
-	.hero {
-		margin-bottom: var(--space-l);
-	}
-
-	.summary {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px 14px;
-		margin: 0 0 var(--space-m);
-		padding: 0;
-		list-style: none;
-		color: var(--colour-text-muted);
-		font-size: var(--text-small);
-	}
-
-	.summary {
-		margin-top: 0;
-		gap: 8px;
-	}
-
-	.summary li {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		padding: 4px 10px;
-		border-radius: 999px;
-		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator-strong);
-	}
-
-	.summary .up,
-	.summary .pb {
-		color: var(--colour-accent);
+	.lifts-card {
+		position: relative;
+		border-radius: 24px;
 	}
 
 	.exercises {
+		position: relative;
+		z-index: 1;
 		margin: 0;
-		padding: 0;
+		padding: 4px 16px;
+		border-radius: inherit;
 		list-style: none;
+		box-shadow:
+			inset 0 0 0 var(--hairline) var(--colour-separator),
+			var(--glass-highlight);
 	}
 
 	.exercises > li {
-		padding: 12px 0;
-		border-bottom: var(--hairline) solid var(--colour-separator);
+		display: flex;
+		gap: 12px;
+		padding: 14px 0;
+	}
+
+	.exercises > li + li {
+		border-top: var(--hairline) solid var(--colour-separator);
+	}
+
+	/* The same numbered circle a session's lifts wear. */
+	.index {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		background: var(--colour-accent-soft);
+		font-size: var(--text-caption);
+		font-weight: var(--weight-strong);
+		color: var(--colour-accent);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.lift {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.row {
@@ -237,9 +382,11 @@
 		padding: 2px 8px;
 		border-radius: 999px;
 		background: var(--colour-accent);
-		color: var(--colour-on-accent, #1a0f0a);
-		font-size: var(--text-caption);
+		color: var(--colour-on-accent);
+		font-size: var(--text-micro);
 		font-weight: var(--weight-strong);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 
 	.sets {
@@ -254,7 +401,7 @@
 	.sets li {
 		padding: 4px 10px;
 		border-radius: 10px;
-		background: var(--colour-press);
+		background: var(--colour-fill);
 		font-size: var(--text-small);
 		font-variant-numeric: tabular-nums;
 	}

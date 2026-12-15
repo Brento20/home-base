@@ -6,6 +6,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { shortDate } from '#lib/features/training/logged.js';
+	import StatTile from '#lib/features/training/StatTile.svelte';
 	import LineChart from '#lib/ui/charts/LineChart.svelte';
 	import type { LinePoint } from '#lib/ui/charts/scale.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
@@ -114,12 +115,17 @@
 	{#if tiles.length}
 		<ul class="tiles" aria-label="Measurements">
 			{#each tiles as measure (measure.key)}
-				<li class="tile">
-					<span class="tile-label">{measure.label}</span>
-					<span class="tile-figure"
-						>{measure.now!.value}<span class="unit"> {measure.unit}</span></span
-					>
-					{#if measure.now!.change}<span class="change">{signed(measure.now!.change)}</span>{/if}
+				<li>
+					<!-- Body numbers stay neutral: which way they move is theirs to judge. -->
+					<StatTile
+						label={measure.label}
+						value={measure.now!.value}
+						unit={measure.unit}
+						small
+						change={measure.now!.change
+							? { text: signed(measure.now!.change), way: 'flat', good: false }
+							: null}
+					/>
 				</li>
 			{/each}
 		</ul>
@@ -372,36 +378,15 @@
 
 	.tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-		gap: 10px;
+		grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+		gap: 8px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	.tile {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 12px 14px;
-		border-radius: 18px;
-		background: var(--colour-fill);
-	}
-
-	.tile-label {
-		font-size: var(--text-caption);
-		color: var(--colour-text-muted);
-	}
-
-	.tile-figure {
-		font-family: var(--font-display);
-		font-size: var(--text-headline);
-		font-weight: var(--weight-display-m);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.tile .change {
-		font-size: var(--text-caption);
+	.tiles li {
+		display: grid;
 	}
 
 	.log {

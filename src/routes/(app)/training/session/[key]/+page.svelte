@@ -5,7 +5,7 @@
 	 * away under "Not feeling it?".
 	 */
 	import { enhance } from '$app/forms';
-	import BodyMap from '#lib/features/training/BodyMap.svelte';
+	import WorkCard from '#lib/features/training/WorkCard.svelte';
 	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
 	import { DAY_NAME } from '#lib/features/training/program.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
@@ -39,14 +39,13 @@
 		{data.session.focus}
 	</TrainingHero>
 
-	<div class="glance">
-		<div class="map"><BodyMap load={data.load} compact /></div>
+	<WorkCard load={data.load} groups={data.groups}>
 		<ul class="facts">
-			<li><strong>{data.exercises.length}</strong> exercises</li>
-			<li class="hevy"><Icon name="check" size={16} /> Ready in Hevy</li>
+			<li>{data.exercises.length} exercises</li>
+			<li class="hevy"><Icon name="check" size={14} /> Ready in Hevy</li>
 			{#if data.lighter}<li class="lighter">Lighter week: half the sets, a bit less weight</li>{/if}
 		</ul>
-	</div>
+	</WorkCard>
 
 	<div class="lifts-card">
 		<GlassSurface radius={24} />
@@ -120,33 +119,13 @@
 		gap: var(--space-xl);
 	}
 
-	.glance {
-		display: flex;
-		align-items: center;
-		gap: var(--space-l);
-	}
-
-	.map {
-		flex: none;
-		width: 156px;
-	}
-
 	.facts {
 		display: flex;
-		flex-direction: column;
-		gap: 8px;
+		flex-wrap: wrap;
+		gap: 4px 12px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-	}
-
-	.facts strong {
-		font-family: var(--font-display);
-		font-size: var(--text-headline);
-		font-weight: var(--weight-display-m);
-		color: var(--colour-text);
 	}
 
 	.hevy {

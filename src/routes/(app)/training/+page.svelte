@@ -204,7 +204,9 @@
 									>{when(workout.startedAt)}{workout.minutes
 										? ` · ${workout.minutes} min`
 										: ''}</span
-								></span
+								>{#if workout.bests}<span class="bests"
+										>{workout.bests} new best{workout.bests === 1 ? '' : 's'}</span
+									>{/if}</span
 							>
 							<span class="grouped-value">{workout.volume ? formatVolume(workout.volume) : ''}</span
 							>
@@ -398,5 +400,19 @@
 		padding: 0;
 		font: inherit;
 		cursor: pointer;
+	}
+
+	/* The same accent pill a best wears on the workout page. */
+	.bests {
+		display: inline-block;
+		width: fit-content;
+		margin-top: 4px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--colour-accent);
+		color: var(--colour-on-accent);
+		font-size: var(--text-micro);
+		font-weight: var(--weight-strong);
+		letter-spacing: 0.04em;
 	}
 </style>

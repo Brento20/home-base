@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { HEVY_PROBLEMS, HevyError, myExercises } from '#lib/features/hevy/hevy.server.js';
 import { minutesFor } from '#lib/features/hevy/workout.js';
 import { targetLine } from '#lib/features/training/progress.js';
-import { muscleLoad, weeklySets } from '#lib/features/training/program.js';
+import { groupSets, muscleLoad, muscleSets } from '#lib/features/training/program.js';
 import {
 	discardDraft,
 	myBlocks,
@@ -28,8 +28,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		summary: block.plan.summary ?? null,
 		byAi: Boolean(block.plan.byAi),
 		load: muscleLoad(block.plan.sessions, catalog),
+		groups: groupSets(muscleSets(block.plan.sessions, catalog)),
 		weeks: block.weeks,
-		sets: weeklySets(block.plan, catalog),
 		sessions: block.plan.sessions.map((session) => ({
 			key: session.key,
 			title: session.title,

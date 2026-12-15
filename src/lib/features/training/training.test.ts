@@ -131,6 +131,8 @@ describe('reading a logged workout', () => {
 		expect(oneRepMax({ weightKg: 60, reps: 15 })).toBeNull();
 		expect(bestSet([set(40, 10, 'warmup'), set(70, 8), set(75, 5)])).toEqual({
 			max: 88.7,
+			weightKg: 70,
+			reps: 8,
 			label: '70 kg × 8'
 		});
 		expect(volume(logged([[BENCH, [set(40, 10, 'warmup'), set(70, 8), set(70, 7)]]]))).toBe(1050);

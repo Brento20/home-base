@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { HEVY_PROBLEMS, HevyError, myExercises, myHevy } from '#lib/features/hevy/hevy.server.js';
 import { latest, series } from '#lib/features/training/body.js';
+import { newBests } from '#lib/features/training/compare.js';
 import { minutesOf, volume, weeklyVolume } from '#lib/features/training/logged.js';
 import { targetLine } from '#lib/features/training/progress.js';
 import {
@@ -93,7 +94,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			title: workout.title || 'Workout',
 			startedAt: workout.startedAt,
 			minutes: minutesOf(workout),
-			volume: volume(workout)
+			volume: volume(workout),
+			bests: newBests(workout, workouts).length
 		})),
 		body:
 			link && profile

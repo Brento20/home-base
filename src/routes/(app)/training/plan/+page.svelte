@@ -53,7 +53,7 @@
 	});
 
 	const busy = $derived(starting.busy || redoing.busy || binning.busy);
-	const top = $derived(data.sets.slice(0, 3));
+	const total = $derived(data.groups.reduce((sum, group) => sum + group.sets, 0));
 </script>
 
 <svelte:head>
@@ -99,24 +99,21 @@
 		<section class="focus" aria-labelledby="focus-title">
 			<h3 id="focus-title" class="group-title">Where the work goes</h3>
 			<div class="focus-card">
-				<GlassSurface radius={24} />
+				<GlassSurface radius={26} />
 				<div class="focus-body">
-					<BodyMap load={data.load} />
-					{#if top.length}
-						<ul class="top" aria-label="Hard sets a week">
-							{#each top as [muscle, sets] (muscle)}
-								<li><strong>{sets}</strong> {muscle}</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if data.summary ?? data.why}
-						<p class="summary">{data.summary ?? data.why}</p>
-						{#if data.byAi}<span class="by-ai"
-								><Icon name="sparkles" size={12} /> Written by AI</span
-							>{/if}
-					{/if}
+					<p class="focus-head">
+						<span class="side">Front</span>
+						{#if total}<span class="total"><strong>{total}</strong> hard sets a week</span>{/if}
+						<span class="side">Back</span>
+					</p>
+					<BodyMap load={data.load} groups={data.groups} />
 				</div>
 			</div>
+			{#if data.summary ?? data.why}
+				<p class="summary">{data.summary ?? data.why}</p>
+				{#if data.byAi}<span class="by-ai"><Icon name="sparkles" size={12} /> Written by AI</span
+					>{/if}
+			{/if}
 		</section>
 
 		<section aria-labelledby="week-title">
@@ -307,59 +304,77 @@
 		margin-top: 2px;
 	}
 
-	.focus-card {
-		position: relative;
-		border-radius: var(--radius-card);
+	.focus {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 	}
 
+	.focus .group-title {
+		margin-bottom: 0;
+	}
+
+	.focus-card {
+		position: relative;
+		border-radius: 26px;
+	}
+
+	/* A soft pool of the accent behind the figure, like light through the glass. */
 	.focus-body {
 		position: relative;
 		z-index: 1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--space-m);
-		padding: 22px 20px 20px;
+		padding: 14px 8px 10px;
 		border-radius: inherit;
+		background: radial-gradient(
+			60% 45% at 50% 46%,
+			color-mix(in srgb, var(--colour-accent) 12%, transparent),
+			transparent 70%
+		);
 		box-shadow:
 			inset 0 0 0 var(--hairline) var(--colour-separator),
 			var(--glass-highlight);
 	}
 
-	.top {
+	.focus-head {
 		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 8px;
+		align-items: center;
+		justify-content: space-between;
 		margin: 0;
-		padding: 0;
-		list-style: none;
+		padding: 0 8px 4px;
 	}
 
-	.top li {
-		padding: 6px 12px;
-		border-radius: 999px;
-		background: var(--colour-accent-soft);
-		font-size: var(--text-small);
+	.side {
+		font-size: var(--text-micro);
+		font-weight: var(--weight-strong);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--colour-text-faint);
+	}
+
+	.total {
+		font-size: var(--text-caption);
 		color: var(--colour-text-muted);
 	}
 
-	.top strong {
-		color: var(--colour-accent);
+	.total strong {
+		margin-right: 4px;
+		font-family: var(--font-display);
+		font-size: var(--text-body);
+		font-weight: var(--weight-display-m);
 		font-variant-numeric: tabular-nums;
+		color: var(--colour-text);
 	}
 
 	.summary {
-		margin: 0;
-		max-width: 34ch;
-		text-align: center;
-		text-wrap: balance;
+		margin: 4px 4px 0;
+		text-wrap: pretty;
 	}
 
 	.by-ai {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
+		margin: -6px 4px 0;
 		font-size: var(--text-micro);
 		font-weight: var(--weight-medium);
 		color: var(--colour-text-faint);

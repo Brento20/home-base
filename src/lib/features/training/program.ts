@@ -229,22 +229,123 @@ export interface TrainingToday {
 	ticked?: number;
 }
 
+/** What an exercise list works: Hevy muscle → working sets, and the same with helpers at half. */
+export function muscleCounts(
+	exercises: { templateId: string; sets: number }[],
+	catalog: ReadonlyMap<string, CatalogExercise>
+): { primary: Record<string, number>; load: Record<string, number> } {
+	const primary: Record<string, number> = {};
+	const load: Record<string, number> = {};
+	for (const exercise of exercises) {
+		const known = catalog.get(exercise.templateId);
+		if (!known || !exercise.sets) continue;
+		primary[known.muscle] = (primary[known.muscle] ?? 0) + exercise.sets;
+		load[known.muscle] = (load[known.muscle] ?? 0) + exercise.sets;
+		for (const other of known.others) load[other] = (load[other] ?? 0) + exercise.sets / 2;
+	}
+	return { primary, load };
+}
+
+const planned = (sessions: Pick<Session, 'workout'>[]) =>
+	sessions.flatMap((session) =>
+		session.workout.exercises.map((exercise) => ({
+			templateId: exercise.templateId,
+			sets: exercise.sets.filter((set) => set.type !== 'warmup').length
+		}))
+	);
+
 /**
- * How much each muscle is worked in a week, by Hevy's muscle names: working sets, with an
- * exercise's other muscles counting half. For the body map.
+ * How hard each muscle works in some sessions, for the body map: working sets where it's the main
+ * muscle, half where it helps.
  */
 export function muscleLoad(
 	sessions: Pick<Session, 'workout'>[],
 	catalog: ReadonlyMap<string, CatalogExercise>
 ): Record<string, number> {
-	const load: Record<string, number> = {};
-	for (const session of sessions)
-		for (const exercise of session.workout.exercises) {
-			const known = catalog.get(exercise.templateId);
-			if (!known) continue;
-			const sets = exercise.sets.filter((set) => set.type !== 'warmup').length;
-			load[known.muscle] = (load[known.muscle] ?? 0) + sets;
-			for (const other of known.others) load[other] = (load[other] ?? 0) + sets / 2;
-		}
-	return load;
+	return muscleCounts(planned(sessions), catalog).load;
+}
+
+/** Working sets for each Hevy muscle where it's the main one: the body map's callout numbers. */
+export function muscleSets(
+	sessions: Pick<Session, 'workout'>[],
+	catalog: ReadonlyMap<string, CatalogExercise>
+): Record<string, number> {
+	return muscleCounts(planned(sessions), catalog).primary;
+}
+
+/**
+ * The groups the body map labels and workouts count sets by: front ones on the left of the
+ * figure, back ones on the right, each with where its label sits and the point it marks.
+ */
+export const BODY_GROUPS = [
+	{
+		key: 'shoulders',
+		label: 'Shoulders',
+		side: 'front',
+		muscles: ['shoulders'],
+		at: [46, 104],
+		y: 92
+	},
+	{ key: 'chest', label: 'Chest', side: 'front', muscles: ['chest'], at: [80, 110], y: 146 },
+	{
+		key: 'arms',
+		label: 'Arms',
+		side: 'front',
+		muscles: ['biceps', 'triceps', 'forearms'],
+		at: [42, 160],
+		y: 200
+	},
+	{ key: 'core', label: 'Core', side: 'front', muscles: ['abdominals'], at: [92, 205], y: 252 },
+	{
+		key: 'quads',
+		label: 'Quads',
+		side: 'front',
+		muscles: ['quadriceps', 'adductors'],
+		at: [70, 280],
+		y: 306
+	},
+	{
+		key: 'back',
+		label: 'Back',
+		side: 'back',
+		muscles: ['lats', 'upper_back', 'traps', 'lower_back', 'neck'],
+		at: [130, 155],
+		y: 140
+	},
+	{
+		key: 'glutes',
+		label: 'Glutes',
+		side: 'back',
+		muscles: ['glutes', 'abductors'],
+		at: [126, 236],
+		y: 220
+	},
+	{
+		key: 'hamstrings',
+		label: 'Hamstrings',
+		side: 'back',
+		muscles: ['hamstrings'],
+		at: [134, 296],
+		y: 292
+	},
+	{ key: 'calves', label: 'Calves', side: 'back', muscles: ['calves'], at: [132, 358], y: 360 }
+] as const satisfies readonly {
+	key: string;
+	label: string;
+	side: 'front' | 'back';
+	muscles: readonly string[];
+	at: readonly [number, number];
+	y: number;
+}[];
+export type BodyGroup = (typeof BODY_GROUPS)[number]['key'];
+
+/** Sets by body group, in the figure's order, rounded (a helper's half sets don't count here). */
+export function groupSets(
+	primary: Record<string, number>
+): { key: BodyGroup; label: string; sets: number }[] {
+	return BODY_GROUPS.map((group) => ({
+		key: group.key,
+		label: group.label,
+		sets: Math.round(group.muscles.reduce((total, muscle) => total + (primary[muscle] ?? 0), 0))
+	}));
 }
