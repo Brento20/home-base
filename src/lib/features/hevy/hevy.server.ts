@@ -86,8 +86,13 @@ export function hevy(key: string, fetchFn: Fetch = fetch, base = HEVY_URL) {
 			const said = await response.text().catch(() => '');
 			throw new HevyError('refused', `${response.status} ${said.slice(0, 200)}`);
 		}
-		const body = await response.text();
-		return body ? (JSON.parse(body) as unknown) : {};
+		const body = await response.text().catch(() => '');
+		try {
+			return body ? (JSON.parse(body) as unknown) : {};
+		} catch {
+			// A half-sent or garbled answer: treat it as Hevy being unreachable, not a crash.
+			throw new HevyError('unreachable', 'unreadable answer');
+		}
 	}
 
 	return {

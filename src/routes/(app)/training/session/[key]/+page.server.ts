@@ -59,7 +59,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 export const actions: Actions = {
 	adjust: async ({ request, locals, params }) => {
 		const form = await request.formData();
-		const minutes = Number(form.get('minutes')) || null;
+		const asked = Number(form.get('minutes'));
+		// The choices are 20, 30 and 45; anything else that comes in is kept sensible.
+		const minutes = Number.isFinite(asked) && asked > 0 ? Math.min(Math.max(asked, 10), 120) : null;
 		const sore = String(form.get('sore') ?? '')
 			.trim()
 			.slice(0, 120);

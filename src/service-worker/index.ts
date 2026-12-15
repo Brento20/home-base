@@ -138,7 +138,7 @@ self.addEventListener('notificationclick', (event) => {
 // The page asks for these: "Refresh" on the update notice, and pull to refresh (forget the saved
 // data first, so everything comes fresh; it answers on the port once done).
 self.addEventListener('message', (event) => {
-	if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+	if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
 	if (event.data?.type === 'forget-data') {
 		event.waitUntil(forgetData().then(() => event.ports[0]?.postMessage('done')));
 	}
@@ -381,7 +381,7 @@ async function fromCacheFirst(request: Request, cacheName: string) {
 	const cached = await caches.match(request, { ignoreVary: true });
 	if (cached) return cached;
 	const response = await fetch(request);
-	if (response.ok) (await caches.open(cacheName)).put(request, response.clone());
+	if (response.ok) await (await caches.open(cacheName)).put(request, response.clone());
 	return response;
 }
 

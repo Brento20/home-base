@@ -303,7 +303,9 @@ export async function deliverPushes(locals: App.Locals, send: typeof fetch = fet
 	const { data, error } = await locals.supabase.rpc('claim_my_pushes');
 	if (error) throw new Error(error.message);
 	const rows = (data ?? []) as PushRow[];
-	await Promise.all(
+	// Each phone on its own: one that can't be reached (or answers slowly) doesn't stop the
+	// others, or the tidy-up of ones the push service says are gone.
+	const results = await Promise.allSettled(
 		rows
 			.filter((row) => isPushEndpoint(row.endpoint))
 			.map(async (row) => {
@@ -319,6 +321,8 @@ export async function deliverPushes(locals: App.Locals, send: typeof fetch = fet
 				}
 			})
 	);
+	const failed = results.filter((result) => result.status === 'rejected').length;
+	if (failed) console.error(`[push] ${failed} of ${results.length} didn't go`);
 }
 
 // Sample mode ------------------------------------------------------------------------------

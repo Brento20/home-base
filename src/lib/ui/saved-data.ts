@@ -60,7 +60,7 @@ export function startSavedData() {
 		if (moving && updated === pageOf(moving)) {
 			navigating.complete?.then(() => refresh('all')).catch(() => {});
 		} else if (!moving && updated === pageOf(new URL(location.href))) {
-			refresh('all');
+			void refresh('all').catch(() => {});
 		}
 	};
 

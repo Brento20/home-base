@@ -123,7 +123,7 @@ export function cleanProfile(form: FormData): TrainingProfile | null {
 				.map(Number)
 				.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
 		)
-	].sort();
+	].sort((a, b) => a - b);
 	if (!(goal in GOALS) || !(kit in KITS) || !(experience in EXPERIENCE)) return null;
 	if (!(MINUTES as readonly number[]).includes(minutes)) return null;
 	if (weekdays.length < 1 || weekdays.length > 6) return null;

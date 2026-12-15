@@ -134,7 +134,8 @@
 			<li>
 				<strong>Apple Health.</strong> An iPhone Shortcut brings your Apple Watch’s heart rate and energy
 				into each workout, and resting heart rate onto Body. If it’s up, the check-in suggests a lighter
-				week. Set it up in Preferences › Apple Health.
+				week. Set it up in Preferences › Apple Health: make a key, copy the prompt, and paste it into
+				the Shortcuts app.
 			</li>
 			<li>The Training tile on Today shows what’s on. Post update lives with the feed.</li>
 		</ul>

@@ -1,4 +1,4 @@
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { forgetFriendLink, savedFriendLink } from '#lib/features/friends/friend-cookie.server.js';
 import type { Handle } from '@sveltejs/kit/hooks';
 import type { RequestEvent } from '@sveltejs/kit';
@@ -168,7 +168,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 			ownLookup = { lookup };
 			inFlight.set(userId, ownLookup);
 		}
-		const { data: profile } = await lookup;
+		const { data: profile, error: lookupError } = await lookup;
+		// Couldn't read the profile (the database hiccuped): say so, rather than treat a signed-in
+		// person as new and send them off to make a profile.
+		if (lookupError) {
+			console.error('[hooks] profile', lookupError.code ?? lookupError.message);
+			if (ownLookup && inFlight.get(userId) === ownLookup) inFlight.delete(userId);
+			error(503, 'home base couldn’t reach its database. Try again in a moment.');
+		}
 		const row = profile as ProfileLookup | null;
 
 		onboarded = Boolean(row?.onboarded_at);
@@ -228,7 +235,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 /** A page's profile lookup, while it's being drawn, for the screens it fetches (see handle). */
 interface SharedLookup {
-	lookup: Promise<{ data: unknown }>;
+	lookup: Promise<{ data: unknown; error: { code?: string; message: string } | null }>;
 }
 const inFlight = new Map<string, SharedLookup>();
 

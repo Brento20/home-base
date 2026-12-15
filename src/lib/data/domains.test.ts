@@ -53,6 +53,8 @@ describe('data domains', () => {
 	it('a page is stale when any domain it shows changes', () => {
 		expect(domainsOf('plans:page:plan:/plans/p1')).toEqual(['plans', 'people']);
 		expect(domainsOf('tasks:week')).toEqual(['tasks']);
+		// The calendar's month shows dinners and workouts (tasks) beside plans.
+		expect(domainsOf('plans:month:2026-12')).toEqual(['plans', 'tasks']);
 		expect(freshFor('lists:active')).toBeLessThan(freshFor('notes'));
 	});
 

@@ -199,7 +199,10 @@ export function pageKeysFor(url: URL): PageKey[] {
 /** Every domain a piece shows: a save in any of them makes it stale. */
 export function domainsOf(key: string): readonly string[] {
 	const page = pageOfKey(key);
-	return page ? PAGES[page.name].domains : [domainOf(key)];
+	if (page) return PAGES[page.name].domains;
+	// A calendar month shows dinners and workouts too, which are tasks.
+	if (monthOfKey(key)) return ['plans', 'tasks'];
+	return [domainOf(key)];
 }
 
 /**

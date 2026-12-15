@@ -1,3 +1,5 @@
+import { todayISO } from '#lib/time.js';
+
 /**
  * Heart rate and energy from Apple Health, sent by an iPhone Shortcut (src/routes/health), and
  * what home base makes of them: a workout's average and top heart rate and the energy it took,
@@ -29,13 +31,21 @@ export const MAX_SAMPLES = 5000;
 function numberFrom(raw: unknown): number | null {
 	if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
 	if (typeof raw !== 'string') return null;
+	// The usual case, a bare number, without a regex (a day of heart rate is thousands of lines,
+	// and the Worker has 10 ms of CPU for all of them).
+	const plain = Number(raw);
+	if (raw !== '' && Number.isFinite(plain)) return plain;
 	const match = raw.replace(/,/g, '').match(/-?\d+(\.\d+)?/);
 	return match ? Number(match[0]) : null;
 }
 
+/** ISO 8601 with a time and an offset ("2026-12-16T01:44:12+11:00", or Z): passed on as is. */
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
 /** A time from a Shortcut: ISO 8601 with an offset, as "Format Date" gives it. */
 function timeFrom(raw: unknown): string | null {
 	if (typeof raw !== 'string' || raw.length > 40) return null;
+	if (ISO_TIME.test(raw)) return raw;
 	const time = Date.parse(raw);
 	return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
@@ -105,9 +115,11 @@ export function checkHealthPost(body: unknown): { samples: HealthSample[]; note:
 		const time = item.t ?? item.at ?? item.date;
 		const at = timeFrom(time);
 		let value = numberFrom(item.v ?? item.value);
-		if (!at || /^\d{4}-\d{2}-\d{2}$/.test(String(time).trim())) {
+		// A date alone ("2026-12-16") reads as midnight: no good for matching a workout.
+		const day = at !== time && /^\d{4}-\d{2}-\d{2}$/.test(String(time).trim());
+		if (!at || day) {
 			dropped++;
-			if (/^\d{4}-\d{2}-\d{2}$/.test(String(time).trim())) dateOnly ||= String(time).trim();
+			if (day) dateOnly ||= String(time).trim();
 			else badTime ||= String(time ?? '').slice(0, 40);
 			continue;
 		}
@@ -156,6 +168,30 @@ export interface WorkoutHeart {
 	line: { minute: number; bpm: number }[];
 }
 
+/**
+ * Energy burned between two times. Readings can be fine-grained (one every few seconds) or an
+ * hour's total (the Shortcut groups energy by hour, to keep a day's post small): each reading
+ * covers the time until the next one, at most an hour, and counts for the part inside the range.
+ */
+function energyBetween(samples: HealthSample[], start: number, end: number) {
+	const readings = samples
+		.filter((sample) => sample.kind === 'active_energy')
+		.map((sample) => ({ at: Date.parse(sample.at), value: sample.value }))
+		.sort((a, b) => a.at - b.at);
+	let total = 0;
+	readings.forEach((reading, index) => {
+		const next = readings[index + 1]?.at;
+		const onTheHour = reading.at % 3_600_000 === 0;
+		const span =
+			next !== undefined ? Math.min(next - reading.at, 3_600_000) : onTheHour ? 3_600_000 : 60_000;
+		const from = Math.max(start, reading.at);
+		const to = Math.min(end, reading.at + Math.max(span, 1));
+		if (to > from) total += (reading.value * (to - from)) / Math.max(span, 1);
+		else if (span <= 1 && reading.at >= start && reading.at <= end) total += reading.value;
+	});
+	return total;
+}
+
 /** A workout's heart and energy, from the readings between its start and end. */
 export function workoutHeart(
 	samples: HealthSample[],
@@ -170,10 +206,8 @@ export function workoutHeart(
 	};
 	const beats = samples
 		.filter((sample) => sample.kind === 'heart_rate' && within(sample))
-		.sort((a, b) => a.at.localeCompare(b.at));
-	const energy = samples
-		.filter((sample) => sample.kind === 'active_energy' && within(sample))
-		.reduce((sum, sample) => sum + sample.value, 0);
+		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+	const energy = energyBetween(samples, start, end);
 	if (!beats.length && !energy) return null;
 
 	// One point a minute at most (the Watch samples every few seconds in a workout).
@@ -221,8 +255,9 @@ export function restingTrend(samples: HealthSample[], now = Date.now()) {
 export const restingSeries = (samples: HealthSample[]) =>
 	samples
 		.filter((sample) => sample.kind === 'resting_heart_rate')
-		.sort((a, b) => a.at.localeCompare(b.at))
-		.map((sample) => ({ date: sample.at.slice(0, 10), value: Math.round(sample.value) }));
+		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+		// The home's own day: a 6 am reading in Sydney is the day before in UTC.
+		.map((sample) => ({ date: todayISO(new Date(sample.at)), value: Math.round(sample.value) }));
 
 /** What Claude is told, in plain facts, when the person lets it use their numbers. */
 export function heartFacts(

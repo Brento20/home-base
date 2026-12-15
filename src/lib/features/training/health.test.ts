@@ -18,10 +18,10 @@ describe('reading what the Shortcut sends', () => {
 			resting_heart_rate: '2026-12-15T06:00:00+11:00 | 58 | count/min'
 		});
 		expect(samples).toEqual([
-			{ kind: 'heart_rate', at: '2026-12-15T07:01:00.000Z', value: 112 },
-			{ kind: 'heart_rate', at: '2026-12-15T07:02:00.000Z', value: 131 },
-			{ kind: 'resting_heart_rate', at: '2026-12-14T19:00:00.000Z', value: 58 },
-			{ kind: 'active_energy', at: '2026-12-15T07:01:00.000Z', value: 10 }
+			{ kind: 'heart_rate', at: '2026-12-15T18:01:00+11:00', value: 112 },
+			{ kind: 'heart_rate', at: '2026-12-15T18:02:00+11:00', value: 131 },
+			{ kind: 'resting_heart_rate', at: '2026-12-15T06:00:00+11:00', value: 58 },
+			{ kind: 'active_energy', at: '2026-12-15T18:01:00+11:00', value: 10 }
 		]);
 	});
 
@@ -34,7 +34,7 @@ describe('reading what the Shortcut sends', () => {
 			],
 			samples: [{ kind: 'blood_type', t: '2026-12-15T18:01:00+11:00', v: 1 }]
 		});
-		expect(samples).toEqual([{ kind: 'heart_rate', at: '2026-12-15T07:03:00.000Z', value: 96 }]);
+		expect(samples).toEqual([{ kind: 'heart_rate', at: '2026-12-15T18:03:00+11:00', value: 96 }]);
 		expect(readHealthPost('nope')).toEqual([]);
 	});
 });
@@ -91,6 +91,23 @@ describe('what home base makes of it', () => {
 			]
 		});
 		expect(workoutHeart(samples, at(40), at(50))).toBeNull();
+	});
+
+	it('shares an hour’s energy (as the Shortcut groups it) by how much of the hour the workout took', () => {
+		const hour = (h: number) => new Date(Date.UTC(2026, 11, 15, h)).toISOString();
+		const hourly = [
+			{ kind: 'active_energy' as const, at: hour(6), value: 120 },
+			{ kind: 'active_energy' as const, at: hour(7), value: 300 },
+			{ kind: 'active_energy' as const, at: hour(8), value: 60 }
+		];
+		// 7:30 to 8:30: half of 7's 300 and half of 8's 60.
+		expect(
+			workoutHeart(
+				hourly,
+				new Date(Date.UTC(2026, 11, 15, 7, 30)).toISOString(),
+				new Date(Date.UTC(2026, 11, 15, 8, 30)).toISOString()
+			)?.energy
+		).toBe(180);
 	});
 
 	it('trends resting heart rate, and tells Claude summaries only', () => {

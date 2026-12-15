@@ -46,7 +46,12 @@ const TABLES = [
 	'sitter_links',
 	'home_note_photos',
 	'notifications',
-	'push_subscriptions'
+	'push_subscriptions',
+	// Your own: training answers and blocks, the copy of your Hevy workouts, Apple Health readings.
+	'training_profiles',
+	'training_blocks',
+	'hevy_workouts',
+	'health_samples'
 ] as const;
 
 export const GET: RequestHandler = async ({ locals }) => {

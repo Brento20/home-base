@@ -36,7 +36,8 @@ export function startLiveRefresh(intervalMs = 60_000, onLoaded: (done: () => voi
 	}
 
 	const onVisible = () => {
-		if (document.visibilityState === 'visible' && Date.now() - lastRefresh > 2_000) refresh(true);
+		if (document.visibilityState === 'visible' && Date.now() - lastRefresh > 2_000)
+			void Promise.resolve(refresh(true)).catch(() => {});
 	};
 
 	// Every page load counts as a refresh, so the timer skips pages that were just loaded.

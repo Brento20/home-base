@@ -89,7 +89,9 @@ export async function postHealth(
 	if (!isLinkToken(token)) return null;
 	if (!locals.supabase) {
 		if (!sample.key || token !== sample.key) return null;
-		for (const reading of samples) {
+		for (const given of samples) {
+			// As the database keeps them: in UTC, so the same moment is the same reading.
+			const reading = { ...given, at: new Date(given.at).toISOString() };
 			const index = sample.samples.findIndex(
 				(entry) => entry.kind === reading.kind && entry.at === reading.at
 			);

@@ -58,7 +58,8 @@ function heard(domains: unknown) {
 		pending = new Set();
 		await staleDomains(changed);
 		// The badges on the tab bar come from the layout.
-		if (changed.includes('notifications') || changed.includes('people')) invalidate('app:unread');
+		if (changed.includes('notifications') || changed.includes('people'))
+			void invalidate('app:unread').catch(() => {});
 		// Not while someone's typing: what they're editing stays put, and the next visit is fresh.
 		const active = document.activeElement;
 		if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
@@ -88,7 +89,7 @@ async function connect() {
 }
 
 function disconnect() {
-	for (const channel of channels) client?.removeChannel(channel);
+	for (const channel of channels) void client?.removeChannel(channel).catch(() => {});
 	channels = [];
 	joined.clear();
 	client?.disconnect();
@@ -98,11 +99,12 @@ function disconnect() {
 /** Starts listening; returns the cleanup. */
 export function startRealtime() {
 	const onVisibility = () => {
-		if (document.visibilityState === 'visible') connect();
+		if (document.visibilityState === 'visible') void connect().catch(() => {});
 		else disconnect();
 	};
 	document.addEventListener('visibilitychange', onVisibility);
-	if (document.visibilityState === 'visible') connect();
+	// A network blip while connecting: the next time the app is shown tries again.
+	if (document.visibilityState === 'visible') void connect().catch(() => {});
 	return () => {
 		document.removeEventListener('visibilitychange', onVisibility);
 		disconnect();

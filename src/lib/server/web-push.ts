@@ -189,7 +189,9 @@ export async function sendPush(
 			TTL: String(options.ttl ?? 60 * 60 * 24),
 			Urgency: options.urgency ?? 'normal'
 		},
-		body
+		body,
+		// A push service that doesn't answer shouldn't hold the Worker open.
+		signal: AbortSignal.timeout(10_000)
 	});
 	return response.status;
 }

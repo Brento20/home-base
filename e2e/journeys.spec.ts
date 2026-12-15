@@ -532,7 +532,12 @@ test('Apple Health: a key for the Shortcut, readings in, a workout’s heart rat
 	await open(page, '/profile/preferences');
 	await page.getByRole('link', { name: 'Apple Health' }).click();
 	await page.getByRole('button', { name: 'Make my key' }).click();
-	const header = await page.getByLabel('Authorization header value').inputValue();
+	// The prompt for the Shortcuts app's AI carries the address and the key, a day at least.
+	const prompt = (await page.getByLabel('Prompt for the Shortcuts app').textContent()) ?? '';
+	expect(prompt).toMatch(/\/health with Method POST/);
+	expect(prompt).toMatch(/in the last 1 day/);
+	expect(prompt).not.toMatch(/hours/);
+	const header = prompt.match(/Authorization set to (Bearer [A-Za-z0-9_-]+)/)?.[1] ?? '';
 	expect(header).toMatch(/^Bearer [A-Za-z0-9_-]{20,}$/);
 
 	// The Upper workout in sample mode: two days ago, 7 am UTC, about 52 minutes.
@@ -554,7 +559,10 @@ test('Apple Health: a key for the Shortcut, readings in, a workout’s heart rat
 	expect(doubled.status()).toBe(200);
 	const sent = await page.request.post('/health', {
 		headers: { authorization: header },
-		data: { heart_rate: lines, active_energy: `${start.toISOString()} | 1046 | kJ` }
+		data: {
+			heart_rate: lines,
+			active_energy: `${new Date(start.getTime() + 60_000).toISOString()} | 1046 | kJ`
+		}
 	});
 	expect(await sent.json()).toEqual({ received: 26, kept: 26 });
 

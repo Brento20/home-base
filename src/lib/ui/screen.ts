@@ -78,7 +78,7 @@ function reloadWhenSettled(key: `${string}:${string}`) {
 			() => invalidate(key),
 			() => {}
 		);
-	else invalidate(key);
+	else void invalidate(key).catch(() => {});
 }
 
 const wait = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
