@@ -33,6 +33,26 @@
 			x: Math.round((Date.parse(entry.date) - first) / 86_400_000)
 		}))
 	);
+	const restingPoints = $derived.by(() => {
+		const series = data.heart.series;
+		const start = series.length ? Date.parse(series[0].date) : 0;
+		return series.map((entry) => ({
+			key: entry.date,
+			label: shortDate(entry.date),
+			value: entry.value,
+			x: Math.round((Date.parse(entry.date) - start) / 86_400_000)
+		}));
+	});
+	const restingSummary = (point: LinePoint | null) =>
+		point
+			? `${point.label}: ${point.value} bpm`
+			: data.heart.resting
+				? `${data.heart.resting.bpm} bpm this week${
+						data.heart.resting.change
+							? `, ${data.heart.resting.change > 0 ? 'up' : 'down'} ${Math.abs(data.heart.resting.change)} on the month before`
+							: ''
+					}`
+				: '';
 	const weightSummary = (point: LinePoint | null) =>
 		point ? `${point.label}: ${point.value} kg` : 'Drag across to read a day';
 	const signed = (change: number) => `${change > 0 ? '+' : '−'}${Math.abs(change)}`;
@@ -104,6 +124,42 @@
 			{/each}
 		</ul>
 	{/if}
+
+	<section aria-labelledby="heart-heading">
+		<h2 id="heart-heading" class="group-title">Resting heart rate</h2>
+		{#if restingPoints.length > 2}
+			<div class="heart-card">
+				<GlassSurface radius={24} />
+				<div class="heart-body">
+					<LineChart
+						points={restingPoints}
+						colour="var(--chart-8)"
+						title="Resting heart rate by day"
+						format={(value) => `${value} bpm`}
+						formatShort={(value) => `${value}`}
+						summary={restingSummary}
+						minSpan={6}
+						headings={['Day', 'Resting heart rate']}
+					/>
+				</div>
+			</div>
+		{:else}
+			<a class="heart-setup" href="/profile/preferences/health">
+				<span class="heart-badge" aria-hidden="true"><Icon name="heart" size={20} /></span>
+				<span class="heart-words">
+					<span class="heart-title"
+						>{data.heart.connected ? 'Waiting on your watch' : 'Bring in your Apple Watch'}</span
+					>
+					<span class="heart-line"
+						>{data.heart.connected
+							? 'Resting heart rate shows here after a few days.'
+							: 'Heart rate on each workout, and how you’re recovering.'}</span
+					>
+				</span>
+				<Icon name="chevron" size={18} />
+			</a>
+		{/if}
+	</section>
 
 	<section aria-labelledby="log-heading">
 		<h2 id="log-heading" class="group-title">{data.loggedToday ? 'Update today' : 'Log today'}</h2>
@@ -254,6 +310,64 @@
 
 	.chart {
 		margin-top: var(--space-l);
+	}
+
+	.heart-card {
+		position: relative;
+		border-radius: 24px;
+	}
+
+	.heart-body {
+		position: relative;
+		z-index: 1;
+		padding: 16px 18px 18px;
+		border-radius: inherit;
+		box-shadow:
+			inset 0 0 0 var(--hairline) var(--colour-separator),
+			var(--glass-highlight);
+	}
+
+	.heart-setup {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 16px;
+		border-radius: var(--radius-tile);
+		background: var(--colour-fill);
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.heart-badge {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 42px;
+		height: 42px;
+		border-radius: 50%;
+		background: var(--colour-accent-soft);
+		color: var(--colour-accent);
+	}
+
+	.heart-words {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.heart-title {
+		font-weight: var(--weight-strong);
+	}
+
+	.heart-line {
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	.heart-setup > :global(.icon) {
+		color: var(--colour-text-faint);
 	}
 
 	.tiles {

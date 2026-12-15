@@ -42,6 +42,8 @@ import {
 import { assess, lighter, type Review } from './progress.js';
 import { templatePlan } from './template.js';
 import { bodyFacts, readBody, type BodyEntry } from './body.js';
+import { heartFacts, restingTrend } from './health.js';
+import { myHealth } from './health.server.js';
 import {
 	clearSessions,
 	renameSessions,
@@ -349,7 +351,14 @@ export async function planBlock(
 	let byAi = false;
 	if (useAi && aiConfigured) {
 		const body = profile.useBody
-			? bodyFacts(await myBody(locals).catch(() => []), profile.heightCm, todayISO())
+			? [
+					...bodyFacts(await myBody(locals).catch(() => []), profile.heightCm, todayISO()),
+					// From the Apple Watch, if it sends (Preferences › Apple Health): summaries only.
+					...heartFacts(
+						await myHealth(locals, new Date(Date.now() - 35 * 86_400_000).toISOString()),
+						workouts
+					)
+				]
 			: [];
 		// Planning again: what they asked to change, and what the last plan was, to change from.
 		const { draft: previous } = await myBlocks(locals);
@@ -747,9 +756,20 @@ export async function checkIn(locals: App.Locals, { force = false } = {}): Promi
 			active.plan.sessions.some((session) => session.routineId === workout.routineId)
 	).length;
 	const stalled = Object.values(active.plan.progress).filter((lift) => lift.stalls >= 2).length;
+	// Resting heart rate well up on the month before (from the Apple Watch): a sign to ease off.
+	const resting = restingTrend(
+		await myHealth(locals, new Date(Date.now() - 35 * 86_400_000).toISOString()).catch(() => [])
+	);
+	const runDown = Boolean(resting?.change && resting.change >= 5);
 	const suggest: CheckIn['suggest'] =
-		week > active.weeks ? 'next-block' : stalled >= 2 && !active.deloadUntil ? 'deload' : null;
+		week > active.weeks
+			? 'next-block'
+			: (stalled >= 2 || runDown) && !active.deloadUntil
+				? 'deload'
+				: null;
 	const facts = `Week ${week} of ${active.weeks}. ${done} of ${active.plan.sessions.length} sessions done in the last 7 days. ${stalled} lifts stalled two sessions or more.${
+		runDown ? ` Resting heart rate is up ${resting!.change} bpm on the month before.` : ''
+	}${
 		suggest === 'deload'
 			? ' Suggest a lighter week.'
 			: suggest === 'next-block'
@@ -760,7 +780,9 @@ export async function checkIn(locals: App.Locals, { force = false } = {}): Promi
 		suggest === 'next-block'
 			? 'That’s the block done. Time to plan the next one.'
 			: suggest === 'deload'
-				? `${stalled} lifts have hit a wall. A lighter week will sort them out.`
+				? stalled >= 2
+					? `${stalled} lifts have hit a wall. A lighter week will sort them out.`
+					: `Resting heart rate’s up ${resting!.change}. A lighter week might be just the thing.`
 				: done >= active.plan.sessions.length
 					? 'Every session done this week. Keep it rolling.'
 					: done === 0

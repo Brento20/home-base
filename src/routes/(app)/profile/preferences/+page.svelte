@@ -3,7 +3,7 @@
 	 * Preferences: how home base looks and behaves for you, and only you (your housemates keep
 	 * their own). Notifications on this phone, appearance (light or dark, the background through
 	 * the day), then calmer screens and Today (display preferences). Everything saves as you tap.
-	 * Connected apps (Apple Calendar sync, Hevy) each have a page of their own. A quiet
+	 * Connected apps (Apple Calendar sync, Apple Health, Hevy) each have a page of their own. A quiet
 	 * link at the foot opens the connection log.
 	 */
 	import AppearanceSettings from '#lib/features/account/AppearanceSettings.svelte';
@@ -36,6 +36,13 @@
 		<li>
 			<a class="grouped-row" href="/profile/preferences/calendars"
 				><span class="grouped-label">Apple Calendar</span><span class="grouped-chevron"
+					><Icon name="chevron" size={16} /></span
+				></a
+			>
+		</li>
+		<li>
+			<a class="grouped-row" href="/profile/preferences/health"
+				><span class="grouped-label">Apple Health</span><span class="grouped-chevron"
 					><Icon name="chevron" size={16} /></span
 				></a
 			>

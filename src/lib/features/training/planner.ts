@@ -116,7 +116,7 @@ ${profile.avoid ? `- Avoid or go easy on: ${profile.avoid}. Leave out exercises 
 		recentMuscles.length ? `- Lately they've trained: ${recentMuscles.join(', ')}.\n` : ''
 	}${
 		body.length
-			? `- Their body measurements (for composition only): ${body.join('; ')}. Use them to judge emphasis, such as a little more conditioning or a gentler start, and to read the goal sensibly. Never comment on their body, weight or shape, and never mention diet.\n`
+			? `- Their body and heart numbers (for composition and recovery only): ${body.join('; ')}. Use them to judge emphasis, such as a little more conditioning, or a gentler start when resting heart rate is up, and to read the goal sensibly. Never comment on their body, weight or shape, and never mention diet.\n`
 			: ''
 	}${
 		again.change || again.before

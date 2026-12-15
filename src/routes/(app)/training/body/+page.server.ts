@@ -7,6 +7,8 @@ import {
 	myBody,
 	saveProfile
 } from '#lib/features/training/training.server.js';
+import { restingSeries, restingTrend } from '#lib/features/training/health.js';
+import { myHealth, myHealthLink } from '#lib/features/training/health.server.js';
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -26,6 +28,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 	});
 	const today = todayISO();
 	const now = latest(entries, today);
+	const [healthLink, readings] = await Promise.all([
+		myHealthLink(locals),
+		myHealth(locals, new Date(Date.now() - 60 * 86_400_000).toISOString())
+	]);
 	return {
 		problem,
 		heightCm: profile.heightCm,
@@ -39,7 +45,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 			now: now[key] ?? null
 		})),
 		weight: series(entries, 'weight_kg').slice(-30),
-		loggedToday: entries.some((entry) => entry.date === today)
+		loggedToday: entries.some((entry) => entry.date === today),
+		heart: {
+			connected: Boolean(healthLink),
+			resting: restingTrend(readings),
+			series: restingSeries(readings)
+		}
 	};
 };
 

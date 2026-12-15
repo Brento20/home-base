@@ -39,8 +39,10 @@ export function redirectFor(stage: Stage, routeId: string | null): string | null
 		routeId === '/release-notes' ||
 		routeId === '/logout' ||
 		routeId === '/session' ||
-		// The calendar sync job, which brings its own key (src/routes/calendar-sync).
-		routeId === '/calendar-sync'
+		// The calendar sync job, which brings its own key (src/routes/calendar-sync), and the
+		// Apple Health Shortcut, which brings the person's (src/routes/health).
+		routeId === '/calendar-sync' ||
+		routeId === '/health'
 	)
 		return null;
 

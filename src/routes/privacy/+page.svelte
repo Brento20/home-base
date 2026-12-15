@@ -289,10 +289,12 @@
 				<strong>Training plan:</strong> your training answers, your Hevy exercise list and the muscle
 				groups you trained in the last two weeks. If Use these when planning is on (Training › Body),
 				also your height and your latest body measurements with how they’ve moved, told to the AI never
-				to comment on them. When you plan again: the last plan’s sessions and what you asked to change.
-				To change a session for today: that session’s exercises, the time you have and what’s sore. For
-				the weekly check-in: counts only (week of the block, sessions done, lifts stalled). Weights and
-				progress are worked out by home base’s server, never by the AI.
+				to comment on them, and, if Apple Health is connected, two heart summaries (resting heart rate
+				this week and how it’s moved, and your average heart rate in sessions), never the readings. When
+				you plan again: the last plan’s sessions and what you asked to change. To change a session for
+				today: that session’s exercises, the time you have and what’s sore. For the weekly check-in: counts
+				only (week of the block, sessions done, lifts stalled, and how much resting heart rate is up,
+				if it is). Weights and progress are worked out by home base’s server, never by the AI.
 			</li>
 			<li>
 				<strong>The line about your day on Today:</strong> your chores, tonight’s dinner and who’s cooking,
@@ -444,6 +446,33 @@
 				of routines when you start a plan, adds a routine when you send a workout, and changes those routines’
 				targets as you progress (and for a lighter week). It never changes or deletes your logged workouts.
 				Disconnect removes the key and the copy of your exercises; routines already sent stay in Hevy.
+			</li>
+		</ul>
+	</section>
+
+	<section>
+		<h2>Apple Health</h2>
+		<p>
+			Optional, and only you can connect yours (You &amp; friends › Preferences › Apple Health).
+			home base can’t read Apple Health itself; an iPhone Shortcut you build sends the readings.
+		</p>
+		<ul>
+			<li>
+				<strong>What home base keeps:</strong> heart rate, active energy and resting heart rate, each
+				a time and a number, for six months; and a key for your Shortcut, kept only as a scrambled hash
+				(the same way as invite links), with when it last sent anything.
+			</li>
+			<li>
+				<strong>Who can see it:</strong> only you. It shows on your own workouts and on Training › Body.
+				Nobody else in your home can read it.
+			</li>
+			<li>
+				<strong>What the AI sees:</strong> two summaries when it plans your training, if Use these when
+				planning is on, and nothing else.
+			</li>
+			<li>
+				<strong>Stopping:</strong> Disconnect stops the key. Delete my health readings deletes every reading
+				straight away.
 			</li>
 		</ul>
 	</section>

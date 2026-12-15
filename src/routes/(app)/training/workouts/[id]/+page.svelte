@@ -4,6 +4,9 @@
 	 * a planned session, what happens next time (up, hold or ease) in a word and a number.
 	 */
 	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
+	import LineChart from '#lib/ui/charts/LineChart.svelte';
+	import GlassCard from '#lib/ui/GlassCard.svelte';
+	import type { LinePoint } from '#lib/ui/charts/scale.js';
 	import { formatVolume } from '#lib/features/training/logged.js';
 	import { formatPostTime } from '#lib/time.js';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -17,6 +20,19 @@
 		ease: 'Ease back',
 		skipped: 'Skipped'
 	} as const;
+
+	const heartPoints = $derived(
+		(data.heart?.line ?? []).map((point) => ({
+			key: String(point.minute),
+			label: `Minute ${point.minute + 1}`,
+			value: point.bpm,
+			x: point.minute
+		}))
+	);
+	const heartSummary = (point: LinePoint | null) =>
+		point
+			? `${point.label}: ${point.value} bpm`
+			: `Averaged ${data.heart?.average} bpm, topped out at ${data.heart?.max}`;
 </script>
 
 <svelte:head>
@@ -57,6 +73,44 @@
 	</ul>
 {/if}
 
+{#if data.heart}
+	<section class="heart" aria-labelledby="heart-heading">
+		<h2 id="heart-heading" class="group-title">From your watch</h2>
+		<ul class="heart-tiles">
+			{#if data.heart.average}<li>
+					<span class="tile-label">Average</span><span class="tile-figure"
+						>{data.heart.average}<span class="unit"> bpm</span></span
+					>
+				</li>{/if}
+			{#if data.heart.max}<li>
+					<span class="tile-label">Top</span><span class="tile-figure"
+						>{data.heart.max}<span class="unit"> bpm</span></span
+					>
+				</li>{/if}
+			{#if data.heart.energy}<li>
+					<span class="tile-label">Energy</span><span class="tile-figure"
+						>{data.heart.energy}<span class="unit"> kcal</span></span
+					>
+				</li>{/if}
+		</ul>
+		{#if heartPoints.length > 2}
+			<GlassCard>
+				<LineChart
+					points={heartPoints}
+					colour="var(--chart-8)"
+					title="Heart rate through the workout"
+					format={(value) => `${value} bpm`}
+					formatShort={(value) => `${value}`}
+					summary={heartSummary}
+					minSpan={20}
+					xLabel={(minute) => `${Math.round(minute)} min`}
+					headings={['Minute', 'Heart rate']}
+				/>
+			</GlassCard>
+		{/if}
+	</section>
+{/if}
+
 <ol class="exercises">
 	{#each data.exercises as exercise, index (index)}
 		<li>
@@ -77,6 +131,53 @@
 </ol>
 
 <style>
+	.heart {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-m);
+		margin-bottom: var(--space-xl);
+	}
+
+	.heart .group-title {
+		margin-bottom: 0;
+	}
+
+	.heart-tiles {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 10px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.heart-tiles li {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 12px 14px;
+		border-radius: 18px;
+		background: var(--colour-fill);
+	}
+
+	.tile-label {
+		font-size: var(--text-caption);
+		color: var(--colour-text-muted);
+	}
+
+	.tile-figure {
+		font-family: var(--font-display);
+		font-size: var(--text-headline);
+		font-weight: var(--weight-display-m);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.unit {
+		font-size: 0.55em;
+		font-weight: var(--weight-medium);
+		color: var(--colour-text-muted);
+	}
+
 	.hero {
 		margin-bottom: var(--space-l);
 	}

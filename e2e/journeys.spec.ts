@@ -525,6 +525,48 @@ test('Training: set up, plan, start in Hevy, see the week and past workouts', as
 	expect(errors).toEqual([]);
 });
 
+test('Apple Health: a key for the Shortcut, readings in, a workout’s heart rate', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/profile/preferences');
+	await page.getByRole('link', { name: 'Apple Health' }).click();
+	await page.getByRole('button', { name: 'Make my key' }).click();
+	const header = await page.getByLabel('Authorization header value').inputValue();
+	expect(header).toMatch(/^Bearer [A-Za-z0-9_-]{20,}$/);
+
+	// The Upper workout in sample mode: two days ago, 7 am UTC, about 52 minutes.
+	const start = new Date(Date.now() - 2 * 86_400_000);
+	start.setUTCHours(7, 0, 0, 0);
+	const lines = Array.from({ length: 25 }, (_, index) =>
+		[new Date(start.getTime() + index * 2 * 60_000).toISOString(), 100 + index * 2].join(' | ')
+	).join('\n');
+	const refused = await page.request.post('/health', {
+		headers: { authorization: 'Bearer not-the-right-key-at-all-x' },
+		data: { heart_rate: lines }
+	});
+	expect(refused.status()).toBe(401);
+	const sent = await page.request.post('/health', {
+		headers: { authorization: header },
+		data: { heart_rate: lines, active_energy: `${start.toISOString()} | 1046 | kJ` }
+	});
+	expect(await sent.json()).toEqual({ received: 26, kept: 26 });
+
+	await open(page, '/profile/preferences/health');
+	await expect(page.getByText('Nothing yet')).toHaveCount(0);
+	await open(page, '/training/workouts/sample-w3');
+	await expect(page.getByRole('heading', { name: 'From your watch' })).toBeVisible();
+	await expect(page.locator('.heart-tiles')).toContainText('124');
+	await expect(page.locator('.heart-tiles')).toContainText('250');
+
+	// Put it back: sample data is shared by every journey.
+	await open(page, '/profile/preferences/health');
+	await page.getByRole('button', { name: 'Delete my health readings' }).click();
+	await page.getByRole('button', { name: 'Delete every reading?' }).click();
+	await expect(page.getByText('Gone. Nothing’s kept now.')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('Invite links: make one, open it, revoke it', async ({ page, context }) => {
 	const errors = watchErrors(page);
 	await open(page, '/home/settings');

@@ -1,0 +1,104 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('#lib/features/household/household.server.js', () => ({ myId: () => 'me' }));
+
+const { heartFacts, readHealthPost, restingTrend, workoutHeart } = await import('./health.js');
+const { createHealthKey, myHealth, postHealth, disconnectHealth } =
+	await import('./health.server.js');
+
+const locals = { supabase: null } as unknown as App.Locals;
+
+describe('reading what the Shortcut sends', () => {
+	it('takes Combine Text lines, the easiest thing to build in Shortcuts', () => {
+		const samples = readHealthPost({
+			heart_rate:
+				'2026-12-15T18:01:00+11:00 | 112\n2026-12-15T18:02:00+11:00 | 131\n\nnonsense line',
+			active_energy: '2026-12-15T18:01:00+11:00 | 41.84 | kJ',
+			resting_heart_rate: '2026-12-15T06:00:00+11:00 | 58 | count/min'
+		});
+		expect(samples).toEqual([
+			{ kind: 'heart_rate', at: '2026-12-15T07:01:00.000Z', value: 112 },
+			{ kind: 'heart_rate', at: '2026-12-15T07:02:00.000Z', value: 131 },
+			{ kind: 'resting_heart_rate', at: '2026-12-14T19:00:00.000Z', value: 58 },
+			{ kind: 'active_energy', at: '2026-12-15T07:01:00.000Z', value: 10 }
+		]);
+	});
+
+	it('takes lists too, and leaves out anything that can’t be right', () => {
+		const samples = readHealthPost({
+			heart_rate: [
+				{ t: '2026-12-15T18:01:00+11:00', v: 900 },
+				{ t: 'yesterday', v: 80 },
+				{ t: '2026-12-15T18:03:00+11:00', v: '96' }
+			],
+			samples: [{ kind: 'blood_type', t: '2026-12-15T18:01:00+11:00', v: 1 }]
+		});
+		expect(samples).toEqual([{ kind: 'heart_rate', at: '2026-12-15T07:03:00.000Z', value: 96 }]);
+		expect(readHealthPost('nope')).toEqual([]);
+	});
+});
+
+describe('what home base makes of it', () => {
+	const at = (minute: number) => new Date(Date.UTC(2026, 11, 15, 7, minute)).toISOString();
+	const samples = [
+		{ kind: 'heart_rate' as const, at: at(0), value: 100 },
+		{ kind: 'heart_rate' as const, at: at(0), value: 110 },
+		{ kind: 'heart_rate' as const, at: at(10), value: 150 },
+		{ kind: 'heart_rate' as const, at: at(90), value: 70 },
+		{ kind: 'active_energy' as const, at: at(5), value: 40 },
+		{ kind: 'active_energy' as const, at: at(20), value: 60 }
+	];
+
+	it('gives a workout its average, top, energy and a point a minute', () => {
+		expect(workoutHeart(samples, at(0), at(30))).toEqual({
+			average: 120,
+			max: 150,
+			energy: 100,
+			line: [
+				{ minute: 0, bpm: 105 },
+				{ minute: 10, bpm: 150 }
+			]
+		});
+		expect(workoutHeart(samples, at(40), at(50))).toBeNull();
+	});
+
+	it('trends resting heart rate, and tells Claude summaries only', () => {
+		const now = Date.UTC(2026, 11, 15, 12);
+		const day = (ago: number, value: number) => ({
+			kind: 'resting_heart_rate' as const,
+			at: new Date(now - ago * 86_400_000).toISOString(),
+			value
+		});
+		const resting = [day(1, 62), day(3, 64), day(10, 56), day(20, 58)];
+		expect(restingTrend(resting, now)).toEqual({ bpm: 63, change: 6 });
+		const facts = heartFacts(
+			[
+				...resting,
+				{ kind: 'heart_rate', at: new Date(now - 86_400_000).toISOString(), value: 130 }
+			],
+			[{ startedAt: new Date(now - 86_400_000 - 60_000).toISOString(), endedAt: null }],
+			now
+		);
+		expect(facts).toEqual([
+			'Resting heart rate 63 bpm this week (up 6 on the month before)',
+			'Average heart rate in sessions over the last two weeks: 130 bpm'
+		]);
+	});
+});
+
+describe('the Shortcut’s key (sample mode)', () => {
+	it('lets in the right key only, and forgets everything when asked', async () => {
+		const key = await createHealthKey(locals);
+		const reading = [{ kind: 'heart_rate' as const, at: new Date().toISOString(), value: 72 }];
+		expect(await postHealth(locals, 'a-wrong-key-of-the-right-shape', reading)).toBeNull();
+		expect(await postHealth(locals, key, reading)).toBe(1);
+		expect(await myHealth(locals, new Date(Date.now() - 60_000).toISOString())).toHaveLength(1);
+		// A new key stops the old one.
+		const fresh = await createHealthKey(locals);
+		expect(await postHealth(locals, key, reading)).toBeNull();
+		expect(await postHealth(locals, fresh, reading)).toBe(1);
+		await disconnectHealth(locals, { forget: true });
+		expect(await postHealth(locals, fresh, reading)).toBeNull();
+		expect(await myHealth(locals, new Date(0).toISOString())).toHaveLength(0);
+	});
+});

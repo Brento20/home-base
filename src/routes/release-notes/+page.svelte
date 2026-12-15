@@ -131,6 +131,11 @@
 				Charts for your weekly volume, each main lift and your weight, drawn the same way as Money’s
 				reports.
 			</li>
+			<li>
+				<strong>Apple Health.</strong> An iPhone Shortcut brings your Apple Watch’s heart rate and energy
+				into each workout, and resting heart rate onto Body. If it’s up, the check-in suggests a lighter
+				week. Set it up in Preferences › Apple Health.
+			</li>
 			<li>The Training tile on Today shows what’s on. Post update lives with the feed.</li>
 		</ul>
 	</section>
