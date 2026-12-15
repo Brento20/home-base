@@ -28,6 +28,8 @@ export interface WeekFacts {
 		plans: string[];
 		/** Tonight's dinner and who's cooking ("you", a name, or "anyone"). */
 		dinner: { recipe: string; cook: string } | null;
+		/** Your workout today (a training session or one you built), by name. */
+		workout?: string | null;
 	};
 	week: {
 		/** Plans after today, this week: title and weekday. */
@@ -66,7 +68,12 @@ export function weekFacts(
 	const nameOf = (id: string | null) =>
 		id === meId ? 'you' : (people.find((person) => person.id === id)?.displayName ?? 'anyone');
 
-	const chores = tasks.filter((task) => !task.recipeId && task.dueOn && task.dueOn <= until);
+	const chores = tasks.filter(
+		(task) => !task.recipeId && !task.workout && task.dueOn && task.dueOn <= until
+	);
+	const workout = tasks.find(
+		(task) => task.workout && task.assigneeId === meId && task.dueOn && task.dueOn <= today
+	);
 	const dueNow = chores.filter((task) => task.dueOn! <= today);
 	const mineNow = dueNow.filter((task) => task.assigneeId === meId);
 	const tonight = tasks.find((task) => task.recipe && task.dueOn === today);
@@ -95,7 +102,8 @@ export function weekFacts(
 				.filter(({ date }) => date === today)
 				.map(({ title }) => title)
 				.slice(0, 4),
-			dinner: tonight ? { recipe: tonight.recipe!.title, cook: nameOf(tonight.assigneeId) } : null
+			dinner: tonight ? { recipe: tonight.recipe!.title, cook: nameOf(tonight.assigneeId) } : null,
+			workout: workout?.workout?.title ?? null
 		},
 		week: {
 			plans: planDays
@@ -138,6 +146,7 @@ export function plainSummary(facts: WeekFacts): string {
 	// "Today: Put the bins out. Also: Dinner at home." / "Today: Dinner at home."
 	if (today.plans.length)
 		sentences.push(`${mine.length ? 'Also' : 'Today'}: ${joinAnd(today.plans)}.`);
+	if (today.workout) sentences.push(`Training: ${today.workout}.`);
 	if (today.dinner)
 		sentences.push(
 			today.dinner.cook === 'you'

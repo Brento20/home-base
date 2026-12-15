@@ -6,6 +6,8 @@
 	 * the person's own, so it's asked for after the page is drawn and kept on the phone a while.
 	 */
 	import { onMount } from 'svelte';
+	import { staleDomains } from '#lib/data/client.js';
+	import { refresh } from '#lib/ui/save.svelte.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { TrainingToday } from '#lib/features/training/program.js';
@@ -36,6 +38,11 @@
 			.then((value: TrainingToday | null) => {
 				if (!value) return;
 				training = value;
+				// A session just logged in Hevy ticked its task off: the row and scores catch up.
+				if (value.ticked) {
+					staleDomains(['tasks', 'scores']);
+					void refresh(['data:tasks', 'data:scores']);
+				}
 				try {
 					localStorage.setItem(
 						KEY,
@@ -68,9 +75,11 @@
 						: 'Done and dusted'
 					: training.session
 						? `Today · ${training.session.exercises} exercises${training.lighter ? ' · lighter' : ''}`
-						: training.next
-							? `${training.next.title} ${training.next.day}`
-							: 'Feet up'
+						: training.week?.done
+							? `${training.week.done} of ${training.week.of} this week`
+							: training.next
+								? `${training.next.title} ${training.next.day}`
+								: 'Feet up'
 	);
 </script>
 

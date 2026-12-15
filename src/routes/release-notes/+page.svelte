@@ -122,6 +122,15 @@
 				<strong>Body.</strong> Log your weight, body fat and measurements (they’re kept in Hevy), see
 				how they’ve moved, and let Claude take them into account when it plans. Only you see them.
 			</li>
+			<li>
+				Your sessions sit in Today’s row and on the task list like any chore, and tick themselves
+				off (point and all) once you log them in Hevy. Workouts you send to Hevy do the same.
+				They’re on the Plans calendar too.
+			</li>
+			<li>
+				Charts for your weekly volume, each main lift and your weight, drawn the same way as Money’s
+				reports.
+			</li>
 			<li>The Training tile on Today shows what’s on. Post update lives with the feed.</li>
 		</ul>
 	</section>

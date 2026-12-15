@@ -56,6 +56,7 @@
 	const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 	const weeks = $derived(monthGrid(month));
+	const hasWorkouts = $derived(dinners.some((task) => task.workout));
 	const byDate = $derived(
 		waiting ? (new Map() as ReturnType<typeof entriesByDate>) : entriesByDate(plans, dinners)
 	);
@@ -83,14 +84,16 @@
 	function counts(date: string) {
 		const entries = byDate.get(date) ?? [];
 		const dinner = entries.filter((entry) => entry.kind === 'dinner').length;
-		return { plans: entries.length - dinner, dinner };
+		const workout = entries.filter((entry) => entry.kind === 'workout').length;
+		return { plans: entries.length - dinner - workout, dinner, workout };
 	}
 
 	function dayName(date: string) {
-		const { plans: planCount, dinner } = counts(date);
+		const { plans: planCount, dinner, workout } = counts(date);
 		const parts = [
 			planCount === 1 ? '1 plan' : planCount ? `${planCount} plans` : '',
-			dinner ? 'dinner planned' : ''
+			dinner ? 'dinner planned' : '',
+			workout ? 'workout' : ''
 		].filter(Boolean);
 		return [formatLongDate(date, today), ...parts].join(', ');
 	}
@@ -109,6 +112,12 @@
 		if (dinner.completedAt) return 'Cooked';
 		const person = people.find((member) => member.id === dinner.assigneeId);
 		return `${person ? person.displayName : 'Anyone'} cooking`;
+	}
+
+	function trainer(workout: Task) {
+		if (workout.completedAt) return 'Done';
+		const person = people.find((member) => member.id === workout.assigneeId);
+		return person ? `${person.displayName} training` : 'Training';
 	}
 
 	// Cooked dinners open the recipe; ones still to come open the cook view.
@@ -234,9 +243,10 @@
 							>
 								<span class="number">{Number(day.date.slice(8))}</span>
 								<span class="dots" aria-hidden="true">
-									{#each { length: Math.min(count.plans, count.dinner ? 2 : 3) } as _, index (index)}<span
+									{#each { length: Math.min(count.plans, 3 - (count.dinner ? 1 : 0) - (count.workout ? 1 : 0)) } as _, index (index)}<span
 											class="dot"
-										></span>{/each}{#if count.dinner}<span class="dot dinner"></span>{/if}
+										></span>{/each}{#if count.workout}<span class="dot workout"
+										></span>{/if}{#if count.dinner}<span class="dot dinner"></span>{/if}
 								</span>
 							</button>
 						{/each}
@@ -249,6 +259,7 @@
 	<p class="key" aria-hidden="true">
 		<span><span class="dot"></span> Plans</span>
 		<span><span class="dot dinner"></span> Dinner</span>
+		{#if hasWorkouts}<span><span class="dot workout"></span> Workout</span>{/if}
 	</p>
 
 	<section class="day-plans" aria-live="polite" aria-labelledby="selected-day">
@@ -258,6 +269,19 @@
 				{#each dayEntries as entry (entry.kind + entry.id)}
 					{#if entry.kind === 'plan'}
 						<PlanRow plan={entry.plan} past={isOver(entry.plan)} />
+					{:else if entry.kind === 'workout'}
+						{@const workout = entry.workout}
+						<li>
+							<EntryCard
+								href="/workout/{workout.id}"
+								when="Workout"
+								icon="dumbbell"
+								tone="workout"
+								title={workout.title}
+								detail={trainer(workout)}
+								past={!!workout.completedAt}
+							/>
+						</li>
 					{:else}
 						{@const dinner = entry.dinner}
 						<li>
@@ -464,6 +488,10 @@
 
 	.dot.dinner {
 		background: var(--colour-dinner);
+	}
+
+	.dot.workout {
+		background: var(--colour-text-muted);
 	}
 
 	.outside .dot {

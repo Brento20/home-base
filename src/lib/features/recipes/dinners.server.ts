@@ -141,6 +141,7 @@ export async function getDinner(locals: App.Locals, taskId: string): Promise<Coo
  * Dinners due from `fromISO` up to (not including) `untilISO`, cooked or not: for the month
  * view on Plans.
  */
+/** Dinners and workouts in a range, for the calendar (both are dated tasks with a day of their own). */
 export async function listDinnersBetween(
 	locals: App.Locals,
 	fromISO: string,
@@ -149,7 +150,11 @@ export async function listDinnersBetween(
 	const { supabase } = locals;
 	if (!supabase) {
 		return sampleTasks.filter(
-			(task) => task.recipeId && task.dueOn && task.dueOn >= fromISO && task.dueOn < untilISO
+			(task) =>
+				(task.recipeId || task.workout) &&
+				task.dueOn &&
+				task.dueOn >= fromISO &&
+				task.dueOn < untilISO
 		);
 	}
 
@@ -158,7 +163,7 @@ export async function listDinnersBetween(
 		.from('tasks')
 		.select(TASK_COLUMNS)
 		.eq('household_id', householdId)
-		.not('recipe_id', 'is', null)
+		.or('recipe_id.not.is.null,workout.not.is.null')
 		.gte('due_on', fromISO)
 		.lt('due_on', untilISO)
 		.order('due_on')

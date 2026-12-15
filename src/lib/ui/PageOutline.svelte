@@ -40,6 +40,8 @@
 		'/(app)/training/plan/[key]': FORM,
 		'/(app)/training/session/[key]': { back: true, blocks: [64, 72, 72, 72, 72] },
 		'/(app)/training/workouts/[id]': { back: true, blocks: [40, 80, 80, 80] },
+		'/(app)/training/lifts/[id]': { back: true, blocks: [168, 220, 64, 64] },
+		'/(app)/training/body': { back: true, blocks: [240, 80, 140, 120] },
 		'/(app)/profile/preferences/hevy': { back: true, blocks: [160, 64] },
 		'/(app)/workout/[id]': { back: true, blocks: [104, 136, 296] },
 		'/(app)/workout/[id]/edit': FORM,

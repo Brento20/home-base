@@ -434,16 +434,16 @@
 			</li>
 			<li>
 				<strong>Who can see it:</strong> your key, username, exercise list, training answers, plan, workout
-				history and body measurements, only you. Workouts you build are tasks, so everyone in your home
-				sees them like any chore: the name, the day and the exercises. Only you can change one or send
-				it to Hevy.
+				history and body measurements, only you. Workouts you build, and your training sessions for the
+				coming week, are tasks, so everyone in your home sees them like any chore: the name, the day and
+				the exercises (with their target weights). Only you can change one or send it to Hevy.
 			</li>
 			<li>
-				<strong>What it does with your Hevy:</strong> reads your exercises, workouts and body measurements,
-				adds the measurements you log, adds a folder of routines when you start a plan, adds a routine
-				when you send a workout, and changes those routines’ targets as you progress (and for a lighter
-				week). It never changes or deletes your logged workouts. Disconnect removes the key and the copy
-				of your exercises; routines already sent stay in Hevy.
+				<strong>What it does with your Hevy:</strong> reads your exercises, workouts and body measurements
+				(a workout logged from a routine ticks off its task), adds the measurements you log, adds a folder
+				of routines when you start a plan, adds a routine when you send a workout, and changes those routines’
+				targets as you progress (and for a lighter week). It never changes or deletes your logged workouts.
+				Disconnect removes the key and the copy of your exercises; routines already sent stay in Hevy.
 			</li>
 		</ul>
 	</section>

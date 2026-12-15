@@ -125,3 +125,55 @@ export function historyOf(workouts: LoggedWorkout[], templateId: string) {
 /** "1.2 t" or "860 kg". */
 export const formatVolume = (kg: number) =>
 	kg >= 1000 ? `${(Math.round(kg / 100) / 10).toLocaleString('en-AU')} t` : `${kg} kg`;
+
+/** "8 Dec": a chart's label for a day. */
+export const shortDate = (iso: string) =>
+	new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-AU', {
+		day: 'numeric',
+		month: 'short',
+		timeZone: 'UTC'
+	});
+
+/**
+ * Kilograms lifted each week (Monday on), the last `weeks` of them, oldest first: the columns of
+ * Training's volume chart. `dayOf` turns a start time into the home's local date.
+ */
+export function weeklyVolume(
+	workouts: LoggedWorkout[],
+	today: string,
+	dayOf: (iso: string) => string,
+	weeks = 8
+) {
+	const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+	const monday = new Date(`${today}T12:00:00Z`);
+	monday.setUTCDate(monday.getUTCDate() - ((weekday + 6) % 7));
+	const starts = Array.from({ length: weeks }, (_, index) => {
+		const start = new Date(monday);
+		start.setUTCDate(monday.getUTCDate() - (weeks - 1 - index) * 7);
+		return start.toISOString().slice(0, 10);
+	});
+	const totals = new Map(starts.map((start) => [start, 0]));
+	for (const workout of workouts) {
+		const day = dayOf(workout.startedAt);
+		const start = [...starts].reverse().find((entry) => entry <= day);
+		if (start && day < addDaysISO(start, 7))
+			totals.set(start, (totals.get(start) ?? 0) + volume(workout));
+	}
+	return starts.map((start) => ({ start, kg: totals.get(start) ?? 0 }));
+}
+
+/** A lift's best estimated max each session, oldest first: its progress line. */
+export function liftLine(workouts: LoggedWorkout[], templateId: string) {
+	return historyOf(workouts, templateId)
+		.map((entry) => ({ at: entry.at, best: bestSet(entry.sets) }))
+		.filter((entry): entry is { at: string; best: NonNullable<ReturnType<typeof bestSet>> } =>
+			Boolean(entry.best)
+		)
+		.reverse();
+}
+
+const addDaysISO = (iso: string, days: number) => {
+	const date = new Date(`${iso}T12:00:00Z`);
+	date.setUTCDate(date.getUTCDate() + days);
+	return date.toISOString().slice(0, 10);
+};

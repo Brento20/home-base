@@ -16,6 +16,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		myHevy(locals)
 	]);
 	const mine = task.assigneeId === me.id;
+	// A session of your own training plan opens as that session, with last time's sets.
+	if (mine && task.session && !task.completedAt) {
+		const key = task.session.split(':').at(-1);
+		if (key) redirect(303, `/training/session/${key}`);
+	}
 	return {
 		task,
 		mine,

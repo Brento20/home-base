@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { HEVY_PROBLEMS, HevyError, myExercises, myHevy } from '#lib/features/hevy/hevy.server.js';
 import { latest, series } from '#lib/features/training/body.js';
-import { minutesOf, volume } from '#lib/features/training/logged.js';
+import { minutesOf, volume, weeklyVolume } from '#lib/features/training/logged.js';
 import { targetLine } from '#lib/features/training/progress.js';
 import {
 	checkIn,
@@ -25,7 +25,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	if (link) await syncWorkouts(locals).catch(() => undefined);
 	const [{ active, draft }, workouts, body] = await Promise.all([
 		myBlocks(locals),
-		link ? myWorkouts(locals, 30) : [],
+		link ? myWorkouts(locals, 60) : [],
 		link && profile ? myBody(locals).catch(() => []) : []
 	]);
 	const note = active ? await checkIn(locals).catch(() => active.note) : null;
@@ -60,6 +60,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 				)
 				.slice(0, 4)
 				.map((exercise) => ({
+					id: exercise.templateId,
 					title: exercise.title,
 					target: targetLine(exercise),
 					best: active.plan.progress[exercise.templateId]?.bestSet ?? null
@@ -86,6 +87,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		week,
 		weekday,
 		lifts,
+		volume: weeklyVolume(workouts, today, (iso) => todayISO(new Date(iso))),
 		recent: workouts.slice(0, 5).map((workout) => ({
 			id: workout.id,
 			title: workout.title || 'Workout',

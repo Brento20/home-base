@@ -10,7 +10,9 @@
 	import BodyCard from '#lib/features/training/BodyCard.svelte';
 	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
 	import { DAY_LETTER, DAY_NAME } from '#lib/features/training/program.js';
-	import { formatVolume } from '#lib/features/training/logged.js';
+	import { formatVolume, shortDate } from '#lib/features/training/logged.js';
+	import ColumnChart from '#lib/ui/charts/ColumnChart.svelte';
+	import GlassCard from '#lib/ui/GlassCard.svelte';
 	import { formatPostTime } from '#lib/time.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -85,12 +87,12 @@
 		</TrainingHero>
 	{:else}
 		<TrainingHero
-			eyebrow={doneToday ? 'Done today' : 'Rest day'}
-			title={doneToday ? doneLine : restLine}
+			eyebrow={next ? `Next · ${next.when}: ${next.session.title}` : 'Training'}
+			title={doneToday ? 'Done today' : 'Rest day'}
 			href={next ? `/training/session/${next.session.key}` : undefined}
 			motif={doneToday ? 'check' : 'moon'}
 		>
-			{#if next}{next.when}: {next.session.title}{/if}
+			{doneToday ? doneLine : restLine}
 		</TrainingHero>
 	{/if}
 
@@ -152,15 +154,41 @@
 			<h2 id="lifts-heading" class="group-title">Main lifts</h2>
 			<ul class="grouped">
 				{#each data.lifts as lift (lift.title)}
-					<li class="grouped-row lift">
-						<span class="grouped-label">{lift.title}</span>
-						<span class="numbers">
-							<span class="target">{lift.target}</span>
-							{#if lift.best}<span class="best">Best {lift.best}</span>{/if}
-						</span>
+					<li>
+						<a class="grouped-row lift" href="/training/lifts/{lift.id}">
+							<span class="grouped-label">{lift.title}</span>
+							<span class="numbers">
+								<span class="target">{lift.target}</span>
+								{#if lift.best}<span class="best">Best {lift.best}</span>{/if}
+							</span>
+							<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+						</a>
 					</li>
 				{/each}
 			</ul>
+		</section>
+	{/if}
+
+	{#if data.volume.some((week) => week.kg > 0)}
+		<section aria-labelledby="volume-heading">
+			<h2 id="volume-heading" class="group-title">Weekly volume</h2>
+			<GlassCard>
+				<ColumnChart
+					columns={data.volume.map((week, index) => ({
+						key: week.start,
+						label: shortDate(week.start),
+						value: week.kg,
+						future: index === data.volume.length - 1
+					}))}
+					colour="var(--colour-accent)"
+					title="Kilograms lifted by week"
+					format={formatVolume}
+					formatShort={(kg) => (kg >= 1000 ? `${Math.round(kg / 100) / 10}t` : `${kg}`)}
+					idle="Tap a week to see what you lifted"
+					readout={(column) => `Week of ${column.label}: ${formatVolume(column.value)}`}
+					headings={['Week of', 'Lifted']}
+				/>
+			</GlassCard>
 		</section>
 	{/if}
 

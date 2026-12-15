@@ -30,6 +30,7 @@ export function dueFromForm(form: FormData, today = todayISO()): string | null |
 
 /** Sample mode keeps a sent workout's routine here, by task. */
 const sampleRoutines = new Map<string, string>();
+export const sampleRoutineOf = (taskId: string) => sampleRoutines.get(taskId) ?? null;
 
 export async function createWorkout(
 	locals: App.Locals,
@@ -81,7 +82,8 @@ export async function getWorkout(locals: App.Locals, taskId: string): Promise<Wo
 			found = {
 				...task,
 				workout: task.workout as Workout,
-				hevyRoutineId: sampleRoutines.get(taskId) ?? null
+				hevyRoutineId: sampleRoutines.get(taskId) ?? null,
+				session: task.workout.session ?? null
 			};
 	} else if (UUID.test(taskId)) {
 		const { data, error: problem } = await supabase
@@ -94,7 +96,8 @@ export async function getWorkout(locals: App.Locals, taskId: string): Promise<Wo
 			found = {
 				...toTask(data),
 				workout: data.workout as Workout,
-				hevyRoutineId: (data.hevy_routine_id as string | null) ?? null
+				hevyRoutineId: (data.hevy_routine_id as string | null) ?? null,
+				session: (data.training_session as string | null) ?? null
 			};
 	}
 	if (!found) error(404, 'That workout isn’t on the list any more.');

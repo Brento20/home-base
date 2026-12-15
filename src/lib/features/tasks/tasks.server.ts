@@ -50,6 +50,7 @@ interface TaskRow {
 	/** ...or the whole workout, from WORKOUT_COLUMNS. */
 	workout?: Workout | null;
 	hevy_routine_id?: string | null;
+	training_session?: string | null;
 }
 
 /**
@@ -57,7 +58,7 @@ interface TaskRow {
  * recipe snapshot (ingredients, method, nutrition), which only the cook view needs.
  */
 export const TASK_COLUMNS =
-	'id, title, notes, assignee_id, due_on, repeat, completed_at, completed_by, created_by, due_time, recipe_id, servings, recipe_title:recipe->>title, workout_title:workout->>title';
+	'id, title, notes, assignee_id, due_on, repeat, completed_at, completed_by, created_by, due_time, recipe_id, servings, recipe_title:recipe->>title, workout_title:workout->>title, training_session';
 /** A workout with the whole workout and its Hevy routine, for the workout page (getWorkout). */
 export const WORKOUT_COLUMNS = `${TASK_COLUMNS}, workout, hevy_routine_id`;
 /** A dinner with its whole recipe snapshot, for the cook view (getDinner). */
@@ -83,9 +84,9 @@ export const toTask = (row: TaskRow): Task => ({
 			? { title: row.recipe_title }
 			: null,
 	workout: row.workout
-		? { title: row.workout.title }
+		? { title: row.workout.title, session: row.training_session ?? null }
 		: row.workout_title != null
-			? { title: row.workout_title }
+			? { title: row.workout_title, session: row.training_session ?? null }
 			: null
 });
 

@@ -42,6 +42,12 @@ import {
 import { assess, lighter, type Review } from './progress.js';
 import { templatePlan } from './template.js';
 import { bodyFacts, readBody, type BodyEntry } from './body.js';
+import {
+	clearSessions,
+	renameSessions,
+	scheduleSessions,
+	tickFromHevy
+} from './sessions.server.js';
 
 /**
  * Training, server side: the profile, blocks (draft → active → done), the copy of logged workouts
@@ -270,7 +276,10 @@ export async function saveSession(
 	session.workout = workout;
 	session.title = workout.title.slice(0, 40);
 	await updateBlock(locals, block.id, { plan });
-	if (which === 'active') await pushSessions(locals, plan, [key], fetchFn);
+	if (which === 'active') {
+		await pushSessions(locals, plan, [key], fetchFn);
+		await renameSessions(locals, { ...block, plan }, session);
+	}
 }
 
 export async function discardDraft(locals: App.Locals) {
@@ -417,18 +426,26 @@ export async function startBlock(locals: App.Locals, fetchFn: Fetch = fetch) {
 			sampleHevy.routines.set(session.routineId, session.workout);
 		}
 	}
-	if (active) await updateBlock(locals, active.id, { status: 'done' });
+	if (active) {
+		await updateBlock(locals, active.id, { status: 'done' });
+		await clearSessions(locals, active);
+	}
+	const startsOn = todayISO();
 	await updateBlock(locals, draft.id, {
 		status: 'active',
-		starts_on: todayISO(),
+		starts_on: startsOn,
 		plan,
 		hevy_folder_id: folderId
 	});
+	// This week's sessions onto the task list, so Today shows what's on.
+	await scheduleSessions(locals, { ...draft, status: 'active', startsOn, plan });
 }
 
 export async function endBlock(locals: App.Locals) {
 	const { active } = await myBlocks(locals);
-	if (active) await updateBlock(locals, active.id, { status: 'done' });
+	if (!active) return;
+	await updateBlock(locals, active.id, { status: 'done' });
+	await clearSessions(locals, active);
 }
 
 // ---- Logged workouts. ----
@@ -503,10 +520,15 @@ export function logSampleWorkout(workout: LoggedWorkout) {
 export async function syncWorkouts(
 	locals: App.Locals,
 	{ force = false, fetchFn = fetch }: { force?: boolean; fetchFn?: Fetch } = {}
-): Promise<{ added: number }> {
-	if (!locals.supabase) return assessNew(locals, sampleTraining.workouts, fetchFn);
+): Promise<{ added: number; ticked: number }> {
+	if (!locals.supabase) {
+		const assessed = await assessNew(locals, sampleTraining.workouts, fetchFn);
+		const ticked = await tickFromHevy(locals, sampleTraining.workouts);
+		await topUp(locals);
+		return { ...assessed, ticked };
+	}
 	const link = await myHevy(locals);
-	if (!link) return { added: 0 };
+	if (!link) return { added: 0, ticked: 0 };
 	const me = myId(locals);
 	const { data: state } = await locals.supabase
 		.from('hevy_links')
@@ -514,9 +536,10 @@ export async function syncWorkouts(
 		.eq('profile_id', me)
 		.maybeSingle();
 	const syncedAt = (state?.synced_at as string | null) ?? null;
-	if (!force && syncedAt && Date.now() - Date.parse(syncedAt) < SYNC_EVERY_MS) return { added: 0 };
+	if (!force && syncedAt && Date.now() - Date.parse(syncedAt) < SYNC_EVERY_MS)
+		return { added: 0, ticked: 0 };
 	const client = await myHevyClient(locals, fetchFn);
-	if (!client) return { added: 0 };
+	if (!client) return { added: 0, ticked: 0 };
 
 	const startedSync = new Date().toISOString();
 	const changed: LoggedWorkout[] = [];
@@ -565,7 +588,22 @@ export async function syncWorkouts(
 		await locals.supabase.from('hevy_workouts').delete().eq('profile_id', me).in('id', deleted);
 	await locals.supabase.from('hevy_links').update({ synced_at: startedSync }).eq('profile_id', me);
 	await assessNew(locals, changed, fetchFn);
-	return { added: changed.length };
+	// Logged in Hevy: its task on the list ticks itself off.
+	const ticked = await tickFromHevy(locals, changed).catch((problem) => {
+		console.error('[training] tick', problem instanceof Error ? problem.message : problem);
+		return 0;
+	});
+	await topUp(locals);
+	return { added: changed.length, ticked };
+}
+
+/** The coming week's sessions on the task list (a new week's appear as the old one goes). */
+async function topUp(locals: App.Locals) {
+	const { active } = await myBlocks(locals);
+	if (active)
+		await scheduleSessions(locals, active).catch((problem) =>
+			console.error('[training] schedule', problem instanceof Error ? problem.message : problem)
+		);
 }
 
 /** Assesses newly logged sessions of the active block (oldest first), once each. */
@@ -763,16 +801,24 @@ export async function trainingToday(
 	const [link, profile] = await Promise.all([myHevy(locals), getProfile(locals)]);
 	if (!link || !profile)
 		return { set: false, session: null, next: null, doneToday: false, lighter: false };
-	await syncWorkouts(locals, { fetchFn }).catch((problem) =>
-		console.error('[training] sync', problem instanceof Error ? problem.message : problem)
-	);
+	const { ticked } = await syncWorkouts(locals, { fetchFn }).catch((problem) => {
+		console.error('[training] sync', problem instanceof Error ? problem.message : problem);
+		return { ticked: 0 };
+	});
 	const { active } = await myBlocks(locals);
-	if (!active) return { set: false, session: null, next: null, doneToday: false, lighter: false };
+	if (!active)
+		return { set: false, session: null, next: null, doneToday: false, lighter: false, ticked };
 	const today = todayISO();
 	const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
 	const session = active.plan.sessions.find((entry) => entry.weekday === weekday) ?? null;
-	const recent = await myWorkouts(locals, 5);
+	const recent = await myWorkouts(locals, 12);
 	const doneToday = recent.some((workout) => todayISO(new Date(workout.startedAt)) === today);
+	// This week, Monday on: block sessions logged, of how many planned.
+	const monday = addDays(today, -((weekday + 6) % 7));
+	const routines = new Set(active.plan.sessions.map((entry) => entry.routineId));
+	const doneThisWeek = recent.filter(
+		(workout) => todayISO(new Date(workout.startedAt)) >= monday && routines.has(workout.routineId)
+	).length;
 	let next: TrainingToday['next'] = null;
 	for (let ahead = 1; ahead <= 7 && !next; ahead++) {
 		const day = (weekday + ahead) % 7;
@@ -794,7 +840,9 @@ export async function trainingToday(
 		},
 		next,
 		doneToday,
-		lighter: Boolean(active.deloadUntil && active.deloadUntil >= today)
+		lighter: Boolean(active.deloadUntil && active.deloadUntil >= today),
+		week: { done: doneThisWeek, of: active.plan.sessions.length },
+		ticked
 	};
 }
 

@@ -7,15 +7,16 @@
 	 */
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon, { type IconName } from '#lib/ui/Icon.svelte';
+	import type { GlyphId } from '#lib/icons/glyphs.js';
 
 	interface Props {
 		href: string;
 		/** The label above the title: the time, or "Dinner · 6:30 pm". */
 		when: string;
 		/** An icon before the label (dinners). */
-		icon?: IconName;
+		icon?: IconName | GlyphId;
 		/** The label's colour: the accent for plans, lilac for dinners. */
-		tone?: 'plan' | 'dinner';
+		tone?: 'plan' | 'dinner' | 'workout';
 		title: string;
 		detail?: string;
 		/** Over (an earlier plan today, a cooked dinner): shown dimmed. */
@@ -30,7 +31,11 @@
 <a class="entry-card" class:past {href}>
 	<GlassSurface radius={22} squish />
 	<span class="body">
-		<span class="when caption-label" class:dinner={tone === 'dinner'}>
+		<span
+			class="when caption-label"
+			class:dinner={tone === 'dinner'}
+			class:workout={tone === 'workout'}
+		>
 			{#if icon}<Icon name={icon} size={14} />{/if}{when}
 		</span>
 		<span class="title">{title}</span>
@@ -44,6 +49,10 @@
 </a>
 
 <style>
+	.when.workout {
+		color: var(--colour-text-muted);
+	}
+
 	.entry-card {
 		position: relative;
 		display: block;

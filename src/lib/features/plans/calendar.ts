@@ -74,7 +74,8 @@ export function planDates(plan: Plan): string[] {
 /** One thing on a day in the month view: a plan or a dinner. */
 export type CalendarEntry =
 	| { kind: 'plan'; id: string; sort: string; plan: Plan }
-	| { kind: 'dinner'; id: string; sort: string; dinner: Task };
+	| { kind: 'dinner'; id: string; sort: string; dinner: Task }
+	| { kind: 'workout'; id: string; sort: string; workout: Task };
 
 /** Dinners without a time sort as if at 6 pm, where dinner usually is. */
 const DINNER_SORT_TIME = '18:00';
@@ -102,6 +103,11 @@ export function entriesByDate(plans: Plan[], dinners: Task[]) {
 	}
 	for (const dinner of dinners) {
 		if (!dinner.dueOn) continue;
+		// A workout has no time: it sits after the day's plans, before dinner.
+		if (dinner.workout) {
+			add(dinner.dueOn, { kind: 'workout', id: dinner.id, sort: '117:00', workout: dinner });
+			continue;
+		}
 		add(dinner.dueOn, {
 			kind: 'dinner',
 			id: dinner.id,

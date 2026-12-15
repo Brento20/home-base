@@ -5,7 +5,9 @@
 	 * "More". Only you see this page. No judgement anywhere: numbers, never comments.
 	 */
 	import { enhance } from '$app/forms';
-	import Sparkline from '#lib/features/training/Sparkline.svelte';
+	import { shortDate } from '#lib/features/training/logged.js';
+	import LineChart from '#lib/ui/charts/LineChart.svelte';
+	import type { LinePoint } from '#lib/ui/charts/scale.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
@@ -22,6 +24,17 @@
 	const tiles = $derived(
 		data.measures.filter((measure) => measure.key !== 'weight_kg' && measure.now)
 	);
+	const first = $derived(data.weight.length ? Date.parse(data.weight[0].date) : 0);
+	const weightPoints = $derived(
+		data.weight.map((entry) => ({
+			key: entry.date,
+			label: shortDate(entry.date),
+			value: entry.value,
+			x: Math.round((Date.parse(entry.date) - first) / 86_400_000)
+		}))
+	);
+	const weightSummary = (point: LinePoint | null) =>
+		point ? `${point.label}: ${point.value} kg` : 'Drag across to read a day';
 	const signed = (change: number) => `${change > 0 ? '+' : '−'}${Math.abs(change)}`;
 	const since = (iso: string) =>
 		new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-AU', {
@@ -59,7 +72,16 @@
 				</span>
 				{#if data.weight.length > 1}
 					<div class="chart">
-						<Sparkline values={data.weight} unit="kg" height={80} points label="Weight" />
+						<LineChart
+							points={weightPoints}
+							colour="var(--colour-accent)"
+							title="Weight over time"
+							format={(value) => `${value} kg`}
+							formatShort={(value) => `${value}`}
+							summary={weightSummary}
+							minSpan={2}
+							headings={['Day', 'Weight']}
+						/>
 					</div>
 				{/if}
 			{:else}
@@ -231,7 +253,6 @@
 	}
 
 	.chart {
-		height: 80px;
 		margin-top: var(--space-l);
 	}
 

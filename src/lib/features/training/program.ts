@@ -201,6 +201,14 @@ export const MUSCLE_GROUP: Record<string, string> = {
 	abdominals: 'Core'
 };
 
+/** A Hevy muscle as people say it: "upper_back" → "Upper back", "quadriceps" → "Quads". */
+export function muscleName(muscle: string) {
+	if (muscle === 'quadriceps') return 'Quads';
+	if (muscle === 'abdominals') return 'Core';
+	const words = muscle.replace(/_/g, ' ');
+	return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** The block's week (1-based) on a date, or 0 before it starts. */
 export function weekOf(block: Pick<Block, 'startsOn'>, today: string): number {
 	if (!block.startsOn) return 0;
@@ -215,6 +223,10 @@ export interface TrainingToday {
 	next: { title: string; day: string; inDays: number } | null;
 	doneToday: boolean;
 	lighter: boolean;
+	/** This week so far: sessions logged, of how many planned. */
+	week?: { done: number; of: number };
+	/** Tasks just ticked off because the session was logged in Hevy (so Today reloads them). */
+	ticked?: number;
 }
 
 /**
