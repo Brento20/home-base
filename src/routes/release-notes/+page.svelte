@@ -97,6 +97,22 @@
 		</ul>
 	</section>
 
+	<section id="version-1-4">
+		<h2>Version 1.4 · 15 December 2026</h2>
+		<h3>New</h3>
+		<ul>
+			<li>
+				<strong>Workouts with Hevy.</strong> Connect your Hevy in Preferences, then build a session from
+				your own Hevy exercises: say what you’re after, pick the time, gear and goal, and it skips what
+				you trained lately and starts from your last weights. Check it, change it, and it’s a task like
+				any other. Send it to Hevy and it’s waiting in your routines.
+			</li>
+			<li>
+				Type something like “leg day” in the box on Today and <em>Build workout</em> appears.
+			</li>
+		</ul>
+	</section>
+
 	<section id="version-1-3">
 		<h2>Version 1.3 · 10 December 2026</h2>
 		<h3>New</h3>

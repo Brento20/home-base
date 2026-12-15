@@ -375,6 +375,65 @@ test('Weather: the temperature beside the date, its line, and picking a suburb',
 	expect(errors).toEqual([]);
 });
 
+test('Workouts: connect Hevy, build one by hand, send it, and tick it off', async ({ page }) => {
+	const errors = watchErrors(page);
+	const title = `Push day ${run}`;
+
+	// Not connected yet: the new workout page says to connect, and Preferences connects.
+	await open(page, '/workout/new');
+	await page.getByRole('link', { name: 'Connect Hevy' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hevy');
+	await page.getByLabel('API key').fill('not a key');
+	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(page.getByText(/Hevy keys look like/)).toBeVisible();
+	await page.getByLabel('API key').fill('1a2b3c4d-0000-4000-8000-123456789abc');
+	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(page.getByText('Connected', { exact: true })).toBeVisible();
+
+	// From Tasks' new task form, on to building a workout from the exercise list.
+	await open(page, '/lists/tasks/new');
+	await page.getByRole('link', { name: /Build a workout instead/ }).click();
+	await page.locator('#workout-title').fill(title);
+	const search = page.getByPlaceholder('Search your Hevy exercises');
+	await search.fill('bench barbell');
+	await page.getByRole('list', { name: 'Exercises' }).getByRole('button').first().click();
+	await search.fill('plank');
+	await search.press('Enter');
+	await expect(page.locator('.exercise h3')).toHaveText(['Bench Press (Barbell)', 'Plank']);
+
+	// Weights and a rep range on the bench, one set fewer, the plank first.
+	await page.getByLabel('Bench Press (Barbell), set 1, kilograms').fill('60');
+	await page.getByLabel('Bench Press (Barbell), set 1, reps').fill('8-12');
+	await page.getByLabel('Bench Press (Barbell), set 1, reps').blur();
+	await page.getByRole('button', { name: 'Remove set 3 of Bench Press (Barbell)' }).click();
+	await page.getByRole('button', { name: 'Move Plank up' }).click();
+	await expect(page.locator('.exercise h3')).toHaveText(['Plank', 'Bench Press (Barbell)']);
+	await page.getByRole('button', { name: 'Add workout' }).click();
+
+	// Its page: the exercises in a line each, then Send to Hevy.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+	await expect(page.locator('.exercises li')).toHaveCount(2);
+	await expect(page.locator('.exercises li').nth(1)).toContainText('8–12 · 60 kg');
+	await page.getByRole('button', { name: 'Send to Hevy' }).click();
+	await expect(page.getByText('In your Hevy routines. Open Hevy to start it.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Update in Hevy' })).toBeVisible();
+
+	// On Today as a workout, and done from its page.
+	await open(page, '/');
+	await expect(page.locator('.task-card', { hasText: title })).toContainText('Workout · Today');
+	await page.locator('.task-card', { hasText: title }).locator('a.cover').click();
+	await page.getByRole('button', { name: 'Done' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.locator('.task-card', { hasText: title })).toHaveCount(0);
+
+	// Put it back: sample data is shared by every journey.
+	await open(page, '/profile/preferences/hevy');
+	await page.getByRole('button', { name: 'Disconnect' }).click();
+	await page.getByRole('button', { name: 'Disconnect Hevy?' }).click();
+	await expect(page.getByLabel('API key')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('Invite links: make one, open it, revoke it', async ({ page, context }) => {
 	const errors = watchErrors(page);
 	await open(page, '/home/settings');

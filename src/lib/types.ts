@@ -129,7 +129,15 @@ export interface Task {
 	recipeId: string | null;
 	servings: number | null;
 	recipe: { title: string } | null;
+	/** Set for workouts: its name. The workout page gets the whole thing (WorkoutTask). */
+	workout: { title: string } | null;
 }
+
+/** A workout task with the workout as built, and the Hevy routine it became, if sent. */
+export type WorkoutTask = Omit<Task, 'workout'> & {
+	workout: import('#lib/features/hevy/workout.js').Workout;
+	hevyRoutineId: string | null;
+};
 
 /** A dinner with the recipe as it was scheduled (ingredients, method), for the cook view. */
 export type CookDinner = Omit<Task, 'recipe'> & {

@@ -33,6 +33,9 @@
 		'/(app)/dinner': { back: true, bar: 'search', blocks: [456] },
 		'/(app)/dinner/[id]': { back: true, blocks: [136, { height: 296, heading: true }] },
 		'/(app)/dinner/[id]/edit': FORM,
+		'/(app)/workout/new': FORM,
+		'/(app)/workout/[id]': { back: true, blocks: [104, 136, 296] },
+		'/(app)/workout/[id]/edit': FORM,
 		'/(app)/dinner/cook/[taskId]': { back: true, blocks: [168, { height: 264, heading: true }] },
 		'/(app)/money/[groupId]': { back: true, blocks: [136, { height: 328, heading: true }] },
 		'/(app)/money/[groupId]/reports': {

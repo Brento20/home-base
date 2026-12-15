@@ -6,6 +6,8 @@
 	 * so the field keeps its full width and nothing on the page moves:
 	 * - Add task (or Return): added straight away, for anyone, no date, with Undo.
 	 * - Make it a plan: the words go to New plan, where a day and time get set.
+	 * - Build it (only when it reads like a session: "leg day", "gym 45 min"): the words go to New
+	 *   workout, which builds it from the person's Hevy exercises.
 	 */
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -37,6 +39,13 @@
 	});
 	const typed = $derived(text.trim());
 	const planHref = $derived(`/plans/new?text=${encodeURIComponent(typed)}`);
+	const workoutHref = $derived(`/workout/new?text=${encodeURIComponent(typed)}`);
+	// Gym words only, so "push the bins out" stays a chore.
+	const sessionLike = $derived(
+		/\b(workout|gym|leg day|push day|pull day|upper body|lower body|full body|arm day|chest day|back day|hiit|lifting|weights)\b/i.test(
+			typed
+		)
+	);
 	const keyboard = keyboardHeight();
 
 	async function clear() {
@@ -86,9 +95,17 @@
 {#if typed}
 	<!-- Outside the form (it's fixed to the screen), tied back to it by `form`. -->
 	<ActionDock lift={keyboard.current}>
-		<a class="button-secondary act add-bar-act" href={planHref} aria-label="Make “{typed}” a plan"
-			>Make it a plan</a
-		>
+		{#if sessionLike}
+			<a
+				class="button-secondary act add-bar-act"
+				href={workoutHref}
+				aria-label="Build “{typed}” as a workout">Build workout</a
+			>
+		{:else}
+			<a class="button-secondary act add-bar-act" href={planHref} aria-label="Make “{typed}” a plan"
+				>Make it a plan</a
+			>
+		{/if}
 		<button
 			class="button-primary act add-bar-act"
 			form="add-bar-form"

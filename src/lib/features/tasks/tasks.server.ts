@@ -5,6 +5,7 @@ import { sampleProfiles, sampleTasks } from '#lib/server/sample-data.js';
 import { addDays, isValidDateISO, todayISO } from '#lib/time.js';
 import { nextDueDate, repeatFromForm } from './repeat.js';
 import type { DinnerSnapshot } from '#lib/features/recipes/recipe.js';
+import type { Workout } from '#lib/features/hevy/workout.js';
 import type { CookDinner, FieldErrors, Profile, Task } from '#lib/types.js';
 
 /**
@@ -44,6 +45,11 @@ interface TaskRow {
 	recipe_title?: string | null;
 	/** ...or the whole recipe as scheduled, from DINNER_COLUMNS. */
 	recipe?: DinnerSnapshot | null;
+	/** A workout's name, from TASK_COLUMNS... */
+	workout_title?: string | null;
+	/** ...or the whole workout, from WORKOUT_COLUMNS. */
+	workout?: Workout | null;
+	hevy_routine_id?: string | null;
 }
 
 /**
@@ -51,7 +57,9 @@ interface TaskRow {
  * recipe snapshot (ingredients, method, nutrition), which only the cook view needs.
  */
 export const TASK_COLUMNS =
-	'id, title, notes, assignee_id, due_on, repeat, completed_at, completed_by, created_by, due_time, recipe_id, servings, recipe_title:recipe->>title';
+	'id, title, notes, assignee_id, due_on, repeat, completed_at, completed_by, created_by, due_time, recipe_id, servings, recipe_title:recipe->>title, workout_title:workout->>title';
+/** A workout with the whole workout and its Hevy routine, for the workout page (getWorkout). */
+export const WORKOUT_COLUMNS = `${TASK_COLUMNS}, workout, hevy_routine_id`;
 /** A dinner with its whole recipe snapshot, for the cook view (getDinner). */
 export const DINNER_COLUMNS = `${TASK_COLUMNS}, recipe`;
 const COLUMNS = TASK_COLUMNS;
@@ -73,6 +81,11 @@ export const toTask = (row: TaskRow): Task => ({
 		? { title: row.recipe.title }
 		: row.recipe_title != null
 			? { title: row.recipe_title }
+			: null,
+	workout: row.workout
+		? { title: row.workout.title }
+		: row.workout_title != null
+			? { title: row.workout_title }
 			: null
 });
 
@@ -225,7 +238,8 @@ export async function createTask(locals: App.Locals, input: TaskInput): Promise<
 			dueTime: null,
 			recipeId: null,
 			servings: null,
-			recipe: null
+			recipe: null,
+			workout: null
 		});
 		return id;
 	}

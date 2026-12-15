@@ -35,6 +35,11 @@
 	{/snippet}
 </PageHeader>
 
+<!-- Workouts are tasks too, built on a page of their own from your Hevy exercises. -->
+<a class="workout-link" href="/workout/new">
+	<Icon name="dumbbell" size={18} /> Build a workout instead <Icon name="chevron" size={16} trim />
+</a>
+
 {#if data.ai}
 	<AssistBox
 		action="?/describe"
@@ -57,3 +62,16 @@
 		submitLabel="Add task"
 	/>
 {/key}
+
+<style>
+	.workout-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: var(--tap-target);
+		margin: calc(-1 * var(--space-s)) 0 var(--space-s);
+		color: var(--colour-text-muted);
+		font-size: var(--text-small);
+		text-decoration: none;
+	}
+</style>

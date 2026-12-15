@@ -91,7 +91,8 @@ export async function scheduleDinner(
 			createdBy: myId(locals),
 			recipeId: recipe.id,
 			servings,
-			recipe: snapshot
+			recipe: snapshot,
+			workout: null
 		});
 		return id;
 	}

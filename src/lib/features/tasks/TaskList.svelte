@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskHref } from './kind.js';
 	import { arrive, glide, leave } from '#lib/ui/motion.js';
 	/**
 	 * The open tasks on Lists › Tasks, grouped by when they're due, as in Reminders' Scheduled
@@ -107,7 +108,7 @@
 						{today}
 						action="?/complete"
 						hideDue={section.key === 'today' || section.key === 'tomorrow'}
-						openHref={task.recipeId ? `/dinner/cook/${task.id}` : `/lists/tasks/${task.id}`}
+						openHref={taskHref(task)}
 					/>
 				{/each}
 			</ul>

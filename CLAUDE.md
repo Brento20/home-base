@@ -97,6 +97,14 @@ Household app for friends who live together. SvelteKit 3 + Supabase, installed o
 - Under the date, only when it matters (`headsUpFrom`, from the rest of today's hours): storms, then snow, then rain ("Rain from 5pm", "Rain until 11am"), then a hot day (35° and up), then gusts of 60 km/h and up. Nothing on an ordinary day; most days should show nothing.
 - Kept deliberately subtle: no icons, no cards, the month's own size and colour. Anything louder is a design decision, not a tweak.
 
+## Hevy and workouts
+
+- Each person connects their own Hevy (Preferences › Hevy) with an API key from Hevy › Settings (needs Hevy Pro; Hevy's OAuth isn't open to other apps). The key is sealed with NOTES_KEY, context `hevy:<profileId>`, in `hevy_links`, whose rows only their owner can read. Never log it, never send it to a phone. Only `hevy.server.ts` calls api.hevyapp.com.
+- `hevy_links.exercises` keeps the person's exercise list (refreshed weekly or by Refresh), so the builder and editor only ever use exercises Hevy has. `cleanWorkout` checks every workout against it on save: names and kinds come from the list, never from the form or the AI.
+- A workout is a task with `tasks.workout` (the whole workout) and `hevy_routine_id` once sent; sending again updates that routine (or makes it again if it was deleted in Hevy). Only the assignee (who built it) edits or sends it. `kindOf`/`taskHref` (features/tasks/kind.ts) say chore, dinner or workout.
+- The builder (`builder.ts`, `builder.server.ts`): the AI picks exercises by id from the list cut to the chosen gear, with recent workouts (names, days, muscles) when Use my Hevy history is on. Weights are never the AI's: `startingWeight` takes them from the person's last logged sets and adds a plate's step after the top of the range.
+- Sample mode: `sampleHevy` stands in for Hevy (any key-shaped string connects; sends are kept in memory).
+
 ## Code
 
 - SvelteKit 3: config in `vite.config.ts`, imports as `#lib/….js`, env vars declared in `src/env.ts` and read from `$app/env/private`.

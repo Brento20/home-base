@@ -22,7 +22,9 @@ function sortKey(item: ComingUpItem) {
 /** At the same minute, chores come before plans; otherwise the order they arrived in stays. */
 const kindOrder = (item: ComingUpItem) => (item.kind === 'task' ? 0 : 1);
 
-const isChore = (item: ComingUpItem) => item.kind === 'task' && !item.task.recipeId;
+/** A workout someone built is kept like a dinner: it's never pushed off the row by chores. */
+const isChore = (item: ComingUpItem) =>
+	item.kind === 'task' && !item.task.recipeId && !item.task.workout;
 
 /**
  * Plans, dinners and due chores in one timeline. A chore due on a day sits at the start of

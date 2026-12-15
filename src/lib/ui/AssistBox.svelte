@@ -16,7 +16,7 @@
 	 * a photo button, 'only' is a single "Scan a receipt" style button that sends as soon as a
 	 * photo is chosen.
 	 */
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
 	import { goto } from '$app/navigation';
@@ -56,6 +56,10 @@
 		initial?: string;
 		/** Read `initial` as soon as the page opens, without waiting for a tap. */
 		autostart?: boolean;
+		/** More to send with the words (the workout builder's time, gear and goal), under the box. */
+		extra?: Snippet;
+		/** It can go with the box empty: the extra choices are enough to work from. */
+		allowEmpty?: boolean;
 	}
 
 	let {
@@ -74,7 +78,9 @@
 		failedNote,
 		focusOnFail,
 		initial = '',
-		autostart = false
+		autostart = false,
+		extra,
+		allowEmpty = false
 	}: Props = $props();
 
 	let text = $state(untrack(() => initial));
@@ -93,7 +99,7 @@
 	let form = $state<HTMLFormElement>();
 	let before: Snapshot | null = null;
 	const oops = pick(AI_OOPS);
-	const ready = $derived(Boolean(text.trim() || chosen));
+	const ready = $derived(Boolean(allowEmpty || text.trim() || chosen));
 	const working = $derived(
 		chosen ? photoBusyLabel : /^https?:\/\/\S+$/i.test(text.trim()) ? linkBusyLabel : busyLabel
 	);
@@ -221,6 +227,8 @@
 			{/if}
 		</div>
 	{/if}
+
+	{@render extra?.()}
 
 	<div class="row">
 		{#if photo !== 'none'}

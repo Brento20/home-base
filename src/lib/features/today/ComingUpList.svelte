@@ -6,6 +6,7 @@
 	 * gets the same tick as its card (and the same +1); a plan opens. Overdue chores say so in
 	 * the accent, as on the cards.
 	 */
+	import { KIND_LABEL, kindOf, taskHref } from '#lib/features/tasks/kind.js';
 	import { enhance } from '$app/forms';
 	import { pause, SaveEach } from '#lib/ui/save.svelte.js';
 	import { describePlanWhen } from '#lib/features/plans/describe.js';
@@ -67,10 +68,7 @@
 				{@const due = taskWhen(task, today)}
 				{@const dinner = Boolean(task.recipe)}
 				<div class="grouped-row" class:done={ticks.pending(task.id) === true}>
-					<a
-						class="link cover"
-						href={dinner ? `/dinner/cook/${task.id}` : `/lists/tasks/${task.id}`}
-					>
+					<a class="link cover" href={taskHref(task)}>
 						<span class="icon" class:dinner aria-hidden="true"
 							><Icon name={taskIcon(task) ?? 'lists'} size={16} /></span
 						>
@@ -82,7 +80,7 @@
 									>{/if}</span
 							>
 							<span class="grouped-sub">
-								<span class:late={due.late}>{dinner ? 'Dinner' : 'Chore'} · {due.label}</span>
+								<span class:late={due.late}>{KIND_LABEL[kindOf(task)]} · {due.label}</span>
 								· {nameOf(task.assigneeId)}{dinner ? ' cooking' : ''}
 							</span>
 						</span>

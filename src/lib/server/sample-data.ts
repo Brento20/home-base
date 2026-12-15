@@ -187,7 +187,8 @@ const task = (
 	dueTime: null,
 	recipeId: null,
 	servings: null,
-	recipe: null
+	recipe: null,
+	workout: null
 });
 
 export const sampleTasks: Task[] = [

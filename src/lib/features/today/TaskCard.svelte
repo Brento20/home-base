@@ -3,6 +3,7 @@
 	 * A chore card in Today's row, with a Done button that earns a point, and the chore's icon
 	 * etched faintly into the glass (meaning.ts picks it from what the chore says).
 	 */
+	import { KIND_LABEL, kindOf, taskHref } from '#lib/features/tasks/kind.js';
 	import { repeatLabel } from '#lib/features/tasks/repeat.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import { enhance } from '$app/forms';
@@ -42,6 +43,7 @@
 
 	const assignee = $derived(people.find((person) => person.id === task.assigneeId));
 	const dinner = $derived(Boolean(task.recipe));
+	const kind = $derived(kindOf(task));
 	const canFinish = $derived(finishable(task, today));
 	const due = $derived(taskWhen(task, today));
 	const when = $derived(due.label);
@@ -50,15 +52,11 @@
 
 <div class="task-card" class:highlighted class:done>
 	<GlassSurface radius={28} squish />
-	<a
-		class="cover"
-		href={dinner ? `/dinner/cook/${task.id}` : `/lists/tasks/${task.id}`}
-		aria-label={label ?? task.title}
-	></a>
+	<a class="cover" href={taskHref(task)} aria-label={label ?? task.title}></a>
 	<div class="body">
 		{#if motif}<span class="motif"><IconEtching icon={motif} /></span>{/if}
 		<span class="when caption-label" class:late={due.late}>
-			{dinner ? 'Dinner' : 'Chore'} · {when}
+			{KIND_LABEL[kind]} · {when}
 			{#if task.repeat !== 'none'}<span class="repeat" title={repeatLabel(task.repeat)}
 					><Icon name="repeat" size={13} /></span
 				>{/if}

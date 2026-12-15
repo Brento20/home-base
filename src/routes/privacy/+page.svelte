@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '10 December 2026';
+	const UPDATED = '15 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -280,6 +280,12 @@
 			</li>
 			<li><strong>Scan a receipt:</strong> the photo or PDF you pick.</li>
 			<li>
+				<strong>Build a workout:</strong> what you typed and picked (time, gear, goal, anything to avoid),
+				the names and muscle groups of your Hevy exercises, and, if you leave Use my Hevy history on,
+				the names, days and muscle groups of your last two weeks of workouts. Your weights stay out: starting
+				weights are worked out by home base’s server, not by the AI.
+			</li>
+			<li>
 				<strong>The line about your day on Today:</strong> your chores, tonight’s dinner and who’s cooking,
 				today’s plans, and who owes whom and roughly how much, by first name. It’s asked for at most once
 				a day and kept on your phone. Turn it off with Daily summary in You &amp; friends › Preferences.
@@ -392,6 +398,33 @@
 		</ul>
 	</section>
 
+	<section id="hevy">
+		<h2>Hevy</h2>
+		<p>
+			Connecting Hevy is optional, and only you can connect yours (You &amp; friends › Preferences ›
+			Hevy).
+		</p>
+		<ul>
+			<li>
+				<strong>What home base keeps:</strong> your Hevy API key, locked the same way as an Apple password
+				(AES-256-GCM, with a key kept apart from the database) and never sent back to any phone; your
+				Hevy username; and a copy of your Hevy exercise list (names, muscle groups and equipment), so
+				workouts can be built from it.
+			</li>
+			<li>
+				<strong>Who can see it:</strong> your key, username and exercise list, only you. Workouts you
+				build are tasks, so everyone in your home sees them like any chore: the name, the day and the
+				exercises. Only you can change one or send it to Hevy.
+			</li>
+			<li>
+				<strong>What it does with your Hevy:</strong> reads your exercises, your recent workouts and the
+				sets you logged for the exercises in a workout you’re building, and adds or updates the routines
+				you send. It never changes or deletes your logged workouts. Disconnect removes the key and the
+				copy of your exercises; routines already sent stay in Hevy.
+			</li>
+		</ul>
+	</section>
+
 	<section>
 		<h2>Where it lives</h2>
 		<ul>
@@ -406,6 +439,10 @@
 				as IP addresses, to keep it running and secure (<a
 					href="https://www.cloudflare.com/privacypolicy/">their privacy policy</a
 				>).
+			</li>
+			<li>
+				<strong>Hevy</strong> receives your key with each request home base makes for you, and what
+				you send it (<a href="https://www.hevyapp.com/privacy-policy/">their privacy policy</a>).
 			</li>
 			<li>
 				<strong>Anthropic</strong> runs Claude for the AI helpers above (<a

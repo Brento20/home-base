@@ -425,8 +425,10 @@ export function taskIcon(task: {
 	title: string;
 	notes?: string | null;
 	recipe?: { title: string } | null;
+	workout?: { title: string } | null;
 }): GlyphId | null {
 	if (task.recipe) return pickIcon(task.recipe.title, 'dinner')?.icon ?? 'cooking-pot';
+	if (task.workout) return 'dumbbell';
 	return (
 		(pickIcon(task.title, 'chore') ?? (task.notes ? pickIcon(task.notes, 'chore') : null))?.icon ??
 		null
