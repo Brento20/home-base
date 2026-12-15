@@ -546,6 +546,12 @@ test('Apple Health: a key for the Shortcut, readings in, a workout’s heart rat
 		data: { heart_rate: lines }
 	});
 	expect(refused.status()).toBe(401);
+	// Typing Bearer and then pasting the copied value still works.
+	const doubled = await page.request.post('/health', {
+		headers: { authorization: `Bearer ${header}` },
+		data: { heart_rate: '' }
+	});
+	expect(doubled.status()).toBe(200);
 	const sent = await page.request.post('/health', {
 		headers: { authorization: header },
 		data: { heart_rate: lines, active_energy: `${start.toISOString()} | 1046 | kJ` }
