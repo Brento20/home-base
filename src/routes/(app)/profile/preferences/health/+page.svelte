@@ -114,12 +114,18 @@
 					>
 				</li>
 			</ul>
+			{#if data.link.lastNote}
+				<p class="problem" role="status">
+					<Icon name="info" size={16} />
+					<span>{data.link.lastNote}</span>
+				</p>
+			{/if}
 		</section>
 	{/if}
 
 	<section aria-labelledby="steps-heading">
 		<h2 id="steps-heading" class="group-title">Build the Shortcut</h2>
-		{#if data.link?.lastPostAt && !showSteps}
+		{#if data.link?.lastPostAt && !data.link.lastNote && !showSteps}
 			<button type="button" class="button-quiet show-steps" onclick={() => (showSteps = true)}
 				>Show the steps again</button
 			>
@@ -296,6 +302,24 @@
 		margin: 0;
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
+	}
+
+	.problem {
+		display: flex;
+		gap: 8px;
+		align-items: flex-start;
+		margin: var(--space-m) 0 0;
+		padding: 12px 14px;
+		border-radius: 16px;
+		background: var(--colour-fill);
+		font-size: var(--text-small);
+		color: var(--colour-text);
+	}
+
+	.problem :global(svg) {
+		flex: none;
+		margin-top: 2px;
+		color: var(--colour-accent);
 	}
 
 	.note {

@@ -9,23 +9,28 @@ import type { HealthSample } from './health.js';
  */
 
 /** Sample mode: one key, and readings in memory. */
-const sample: { key: string | null; at: string | null; samples: HealthSample[] } = {
-	key: null,
-	at: null,
-	samples: []
-};
+const sample: {
+	key: string | null;
+	at: string | null;
+	note: string | null;
+	samples: HealthSample[];
+} = { key: null, at: null, note: null, samples: [] };
 
 export interface HealthLink {
 	since: string;
 	lastPostAt: string | null;
+	/** What the last post couldn't use, in plain words. */
+	lastNote: string | null;
 }
 
 export async function myHealthLink(locals: App.Locals): Promise<HealthLink | null> {
 	if (!locals.supabase)
-		return sample.key ? { since: new Date().toISOString(), lastPostAt: sample.at } : null;
+		return sample.key
+			? { since: new Date().toISOString(), lastPostAt: sample.at, lastNote: sample.note }
+			: null;
 	const { data, error: problem } = await locals.supabase
 		.from('health_links')
-		.select('created_at, last_post_at')
+		.select('created_at, last_post_at, last_post_note')
 		.eq('profile_id', myId(locals))
 		.maybeSingle();
 	if (problem) {
@@ -33,7 +38,11 @@ export async function myHealthLink(locals: App.Locals): Promise<HealthLink | nul
 		return null;
 	}
 	return data
-		? { since: data.created_at as string, lastPostAt: (data.last_post_at as string | null) ?? null }
+		? {
+				since: data.created_at as string,
+				lastPostAt: (data.last_post_at as string | null) ?? null,
+				lastNote: (data.last_post_note as string | null) ?? null
+			}
 		: null;
 }
 
@@ -74,7 +83,8 @@ export async function disconnectHealth(locals: App.Locals, { forget = false } = 
 export async function postHealth(
 	locals: App.Locals,
 	token: string,
-	samples: HealthSample[]
+	samples: HealthSample[],
+	note: string | null = null
 ): Promise<number | null> {
 	if (!isLinkToken(token)) return null;
 	if (!locals.supabase) {
@@ -87,11 +97,13 @@ export async function postHealth(
 			else sample.samples.push(reading);
 		}
 		sample.at = new Date().toISOString();
+		sample.note = note;
 		return samples.length;
 	}
 	const { data, error: problem } = await locals.supabase.rpc('post_health_samples', {
 		token,
-		samples
+		samples,
+		note
 	});
 	if (problem) {
 		if (problem.code === '28000') return null;

@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/features/household/household.server.js', () => ({ myId: () => 'me' }));
 
-const { heartFacts, readHealthPost, restingTrend, workoutHeart } = await import('./health.js');
+const { checkHealthPost, heartFacts, readHealthPost, restingTrend, workoutHeart } =
+	await import('./health.js');
 const { createHealthKey, myHealth, postHealth, disconnectHealth } =
 	await import('./health.server.js');
 
@@ -35,6 +36,36 @@ describe('reading what the Shortcut sends', () => {
 		});
 		expect(samples).toEqual([{ kind: 'heart_rate', at: '2026-12-15T07:03:00.000Z', value: 96 }]);
 		expect(readHealthPost('nope')).toEqual([]);
+	});
+});
+
+describe('saying what didn’t fit, so the Shortcut can be fixed', () => {
+	it('spots dates without a time, dates it can’t read, and missing bars', () => {
+		expect(checkHealthPost({ heart_rate: '2026-12-16 | 72\n2026-12-16 | 70' }).note).toMatch(
+			/no time of day \(like “2026-12-16”\)\. .*Include ISO 8601 Time/
+		);
+		expect(checkHealthPost({ heart_rate: '16 Dec 2026 at 1:44 am | 72' }).note).toMatch(
+			/Couldn’t read the times \(like “16 Dec 2026 at 1:44 am”\)/
+		);
+		expect(checkHealthPost({ heart_rate: '2026-12-16T01:44:00+11:00 72' }).note).toMatch(
+			/needs “ \| ”/
+		);
+	});
+
+	it('says when nothing arrived, or Health gave nothing', () => {
+		expect(checkHealthPost({ text: 'hi' }).note).toMatch(/Nothing came through \(it sent text\)/);
+		expect(checkHealthPost({ heart_rate: '', resting_heart_rate: '' }).note).toMatch(
+			/found no readings/
+		);
+		expect(checkHealthPost({ heart_rate: '2026-12-16T01:44:00+11:00 | 72' }).note).toBeNull();
+	});
+
+	it('takes Repeat Results sent straight, as a list of lines', () => {
+		expect(
+			readHealthPost({
+				heart_rate: ['2026-12-16T01:44:00+11:00 | 72', '2026-12-16T01:45:00+11:00 | 74']
+			})
+		).toHaveLength(2);
 	});
 });
 

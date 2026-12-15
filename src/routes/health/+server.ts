@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { readHealthPost } from '#lib/features/training/health.js';
+import { checkHealthPost } from '#lib/features/training/health.js';
 import { postHealth } from '#lib/features/training/health.server.js';
 import type { RequestHandler } from './$types';
 
@@ -30,8 +30,9 @@ export const POST: RequestHandler = async ({ request, locals, setHeaders }) => {
 		if (problem && typeof problem === 'object' && 'status' in problem) throw problem;
 		error(400, 'Send the readings as JSON (Get Contents of URL, Request Body: JSON).');
 	}
-	const samples = readHealthPost(body);
-	const kept = await postHealth(locals, token, samples);
+	const { samples, note } = checkHealthPost(body);
+	const kept = await postHealth(locals, token, samples, note);
 	if (kept === null) error(401, 'That key isn’t right. Make a new one in home base.');
-	return json({ received: samples.length, kept });
+	// Shown in the Shortcut's result when run by hand, and on Preferences › Apple Health.
+	return json(note ? { received: samples.length, kept, note } : { received: samples.length, kept });
 };

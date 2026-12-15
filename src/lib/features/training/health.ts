@@ -43,43 +43,109 @@ function timeFrom(raw: unknown): string | null {
 /**
  * The Shortcut's post, checked. Each kind (`heart_rate`, `active_energy`, `resting_heart_rate`)
  * is either text, a line a reading as "time | value | unit" (what Combine Text makes, and the
- * easiest thing to build in Shortcuts), or a list of `{t, v, u}`; or there's one `samples` list
- * with `kind` on each. Energy in kJ (the Australian default) becomes kcal. Anything odd is left
- * out, not guessed at.
+ * easiest thing to build in Shortcuts), a list of such lines (Repeat Results sent straight), or
+ * a list of `{t, v, u}`; or there's one `samples` list with `kind` on each. Energy in kJ (the
+ * Australian default) becomes kcal. Anything odd is left out, not guessed at, and `note` says
+ * in plain words what didn't fit, so the person can fix their Shortcut (it's shown on
+ * Preferences › Apple Health and in the Shortcut's result).
  */
-export function readHealthPost(body: unknown): HealthSample[] {
-	if (!body || typeof body !== 'object') return [];
+export function checkHealthPost(body: unknown): { samples: HealthSample[]; note: string | null } {
+	if (!body || typeof body !== 'object' || Array.isArray(body))
+		return {
+			samples: [],
+			note: 'Nothing came through. In Get Contents of URL, set Request Body to JSON.'
+		};
 	const record = body as Record<string, unknown>;
 	const raw: { kind: unknown; entry: unknown }[] = [];
+	let fields = 0;
+	let noBar = '';
+	const fromLine = (kind: string, line: string) => {
+		if (!line.trim()) return;
+		if (!line.includes('|')) {
+			noBar ||= line.trim().slice(0, 40);
+			return;
+		}
+		const [t, v, u] = line.split('|').map((part) => part.trim());
+		raw.push({ kind, entry: { t, v, u } });
+	};
 	for (const kind of Object.keys(RANGE)) {
 		const given = record[kind];
-		if (Array.isArray(given)) for (const entry of given) raw.push({ kind, entry });
-		else if (typeof given === 'string')
-			for (const line of given.split(/\r?\n/).slice(0, MAX_SAMPLES)) {
-				const [t, v, u] = line.split('|').map((part) => part.trim());
-				if (t && v) raw.push({ kind, entry: { t, v, u } });
-			}
+		if (given === undefined || given === null) continue;
+		fields++;
+		if (typeof given === 'string') {
+			for (const line of given.split(/\r?\n|\u2028/).slice(0, MAX_SAMPLES)) fromLine(kind, line);
+		} else if (Array.isArray(given)) {
+			for (const entry of given.slice(0, MAX_SAMPLES))
+				if (typeof entry === 'string') fromLine(kind, entry);
+				else raw.push({ kind, entry });
+		}
 	}
-	if (Array.isArray(record.samples))
+	if (Array.isArray(record.samples)) {
+		fields++;
 		for (const entry of record.samples as unknown[])
 			raw.push({ kind: (entry as Record<string, unknown>)?.kind, entry });
+	}
+	if (!fields)
+		return {
+			samples: [],
+			note: `Nothing came through${
+				Object.keys(record).length ? ` (it sent ${Object.keys(record).slice(0, 4).join(', ')})` : ''
+			}. Name the JSON fields heart_rate, active_energy and resting_heart_rate.`
+		};
 
 	const samples: HealthSample[] = [];
+	let dateOnly = '';
+	let badTime = '';
+	let badValue = '';
+	let dropped = 0;
 	for (const { kind, entry } of raw.slice(0, MAX_SAMPLES)) {
 		if (typeof kind !== 'string' || !(kind in RANGE) || !entry || typeof entry !== 'object')
 			continue;
 		const item = entry as Record<string, unknown>;
-		const at = timeFrom(item.t ?? item.at ?? item.date);
+		const time = item.t ?? item.at ?? item.date;
+		const at = timeFrom(time);
 		let value = numberFrom(item.v ?? item.value);
-		if (!at || value === null) continue;
+		if (!at || /^\d{4}-\d{2}-\d{2}$/.test(String(time).trim())) {
+			dropped++;
+			if (/^\d{4}-\d{2}-\d{2}$/.test(String(time).trim())) dateOnly ||= String(time).trim();
+			else badTime ||= String(time ?? '').slice(0, 40);
+			continue;
+		}
+		if (value === null) {
+			dropped++;
+			badValue ||= String(item.v ?? item.value ?? '').slice(0, 40);
+			continue;
+		}
 		const unit = String(item.u ?? item.unit ?? (typeof item.v === 'string' ? item.v : ''));
 		if (kind === 'active_energy' && /kj/i.test(unit)) value = value / 4.184;
 		const [low, high] = RANGE[kind as HealthKind];
 		if (value < low || value > high) continue;
 		samples.push({ kind: kind as HealthKind, at, value: Math.round(value * 10) / 10 });
 	}
-	return samples;
+
+	const notes: string[] = [];
+	if (dateOnly)
+		notes.push(
+			`The times had no time of day (like “${dateOnly}”). Tap Start Date in the Text action and turn on Include ISO 8601 Time.`
+		);
+	if (badTime)
+		notes.push(
+			`Couldn’t read the times (like “${badTime}”). Tap Start Date in the Text action, set Date Format to ISO 8601 and turn on Include ISO 8601 Time.`
+		);
+	if (badValue)
+		notes.push(`Couldn’t read the values (like “${badValue}”). Use Repeat Item’s Value.`);
+	if (noBar)
+		notes.push(`Each line needs “ | ” between the time and the value (it sent “${noBar}”).`);
+	if (!raw.length && !noBar)
+		notes.push(
+			'The Shortcut found no readings. In Settings › Health › Data Access & Devices › Shortcuts, allow Heart Rate, Active Energy and Resting Heart Rate.'
+		);
+	if (dropped && samples.length) notes.unshift(`Kept ${samples.length}, left out ${dropped}.`);
+	return { samples, note: notes.length ? notes.join(' ') : null };
 }
+
+/** Just the readings (see checkHealthPost). */
+export const readHealthPost = (body: unknown) => checkHealthPost(body).samples;
 
 export interface WorkoutHeart {
 	average: number | null;
