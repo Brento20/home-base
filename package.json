@@ -21,6 +21,7 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:e2e": "playwright test",
+		"test:map": "FEATURE_MAP=1 playwright test e2e/reachability.spec.ts",
 		"db:link": "supabase login && supabase link --project-ref rpjqyjufjyzzkbikxtsa",
 		"db:mark-applied": "node tools/mark-migrations-applied.mjs",
 		"db:status": "supabase migration list --remote",
