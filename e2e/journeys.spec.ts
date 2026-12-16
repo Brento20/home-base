@@ -75,49 +75,23 @@ test('Today: hero cards, quick add to Shopping, and the feed pages in', async ({
 	expect(errors).toEqual([]);
 });
 
-test('Today: the add bar adds a task (with Undo) or starts a plan', async ({ page }) => {
+test('Today: the + adds anything, and the scores line opens Points', async ({ page }) => {
 	const errors = watchErrors(page);
 	await open(page, '/');
-	const bar = page.locator('#add-bar');
-	await expect(bar).toBeVisible();
-	// The choices only appear, in the dock above the tab bar, once something's typed.
-	const dock = page.locator('.action-dock');
-	await expect(dock).toHaveCount(0);
+	// One + for every kind of thing, top right, as on every tab.
+	await page.getByRole('button', { name: 'New task, plan, dinner, post or note' }).click();
+	const sheet = page.getByRole('dialog');
+	for (const choice of ['Task', 'Plan', 'Dinner', 'Post', 'Note'])
+		await expect(sheet.getByRole('link', { name: new RegExp(`^${choice}\\b`) })).toBeVisible();
+	await sheet.getByRole('link', { name: /^Task\b/ }).click();
+	await expect(page).toHaveURL(/\/lists\/tasks\/new$/);
 
-	// Return adds it as a task, for anyone, with no date, and stays on Today.
-	await bar.fill(`Oil the gate ${run}`);
-	await expect(
-		dock.getByRole('button', { name: `Add “Oil the gate ${run}” as a task` })
-	).toBeVisible();
-	await expect(dock.getByRole('link', { name: `Make “Oil the gate ${run}” a plan` })).toBeVisible();
-	// The clear button empties the field (and the dock goes), then it's typed again.
-	await page.getByRole('button', { name: 'Clear' }).click();
-	await expect(bar).toHaveValue('');
-	await expect(dock).toHaveCount(0);
-	await bar.fill(`Oil the gate ${run}`);
-	await bar.press('Enter');
-	await expect(page).toHaveURL(/\/$/);
-	const toast = page.locator('.undo-toast');
-	await expect(toast).toContainText(`Added to Tasks: Oil the gate ${run}`);
-	await expect(bar).toHaveValue('');
-	await open(page, '/lists/tasks');
-	await expect(page.getByText(`Oil the gate ${run}`)).toBeVisible();
-
-	// Undo takes it away again.
+	// The week's scores, in words, highest first.
 	await open(page, '/');
-	await bar.fill(`Wash the car ${run}`);
-	await page.getByRole('button', { name: `Add “Wash the car ${run}” as a task` }).click();
-	await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click();
-	await open(page, '/lists/tasks');
-	await expect(page.getByText(`Oil the gate ${run}`)).toBeVisible();
-	await expect(page.getByText(`Wash the car ${run}`)).toHaveCount(0);
-
-	// Plan carries the words to New plan.
-	await open(page, '/');
-	await bar.fill(`Picnic ${run}`);
-	await page.getByRole('link', { name: `Make “Picnic ${run}” a plan` }).click();
-	await expect(page).toHaveURL(/\/plans\/new\?text=/);
-	await expect(page.locator('#plan-title')).toHaveValue(`Picnic ${run}`);
+	const scores = page.getByRole('link', { name: /^Scores this week:/ });
+	await expect(scores).toContainText(/\w+ \d+, \w+ \d+/);
+	await scores.click();
+	await expect(page).toHaveURL(/\/points$/);
 	expect(errors).toEqual([]);
 });
 

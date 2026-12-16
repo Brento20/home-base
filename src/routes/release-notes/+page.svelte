@@ -120,6 +120,11 @@
 				A + at the top right of every tab, in the same place, for adding whatever that tab is about.
 			</li>
 			<li>
+				<strong>A tidier top to Today.</strong> The date and the + share the top, the day’s line reads
+				as a neat two lines, and the week’s scores sit under it in words: “CJ 2, you 1”. The New task
+				or plan field has gone; the + does that now, Task first.
+			</li>
+			<li>
 				Calmer screens: cards are quieter, and the one thing each screen is about catches the light.
 				Colour is kept for what you can tap and what’s new.
 			</li>

@@ -6,7 +6,6 @@
 	import GettingStarted from '#lib/features/today/GettingStarted.svelte';
 	import ListsGlance from '#lib/features/today/ListsGlance.svelte';
 	import SettleNudge from '#lib/features/today/SettleNudge.svelte';
-	import AddBar from '#lib/features/today/AddBar.svelte';
 	import TodayWeather from '#lib/features/today/TodayWeather.svelte';
 	import WeekSummary from '#lib/features/today/WeekSummary.svelte';
 	import { dayLine, type HeadsUp, type Weather } from '#lib/features/weather/weather.js';
@@ -19,9 +18,8 @@
 	import UndoToast from '#lib/ui/UndoToast.svelte';
 	import type { PageProps } from './$types';
 
-	// The real sections' heights, so placeholders hold their place exactly. Coming up includes
-	// the add bar on top of it (48px, then a 12px gap).
-	const COMING_UP_HEIGHT = 274;
+	// The real sections' heights, so placeholders hold their place exactly.
+	const COMING_UP_HEIGHT = 214;
 	const LISTS_HEIGHT = 219;
 
 	let { data, form }: PageProps = $props();
@@ -99,10 +97,6 @@
 			/>
 		</div>
 	</div>
-	<!-- The week's scores under the date: a tap opens Points. -->
-	<div class="scores">
-		<ScoreAvatars people={data.household.members} scores={today?.scores ?? null} />
-	</div>
 	<!-- Only when it matters (rain on its way, a storm, a hot or gusty day): one quiet line. -->
 	{#if weather?.headsUp}
 		<p class="heads-up">
@@ -116,7 +110,7 @@
 			<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a
 			>{/if}
 	</p>
-	<!-- Its own row under the date and scores, wider than the space beside them: two lines.
+	<!-- Its own row under the date: two lines, balanced.
 	     Gone entirely, gap and all, for anyone who's hidden it (display preferences). -->
 	{#if !display.hideDailySummary}
 		<div class="summary">
@@ -127,27 +121,21 @@
 			{/if}
 		</div>
 	{/if}
+	<!-- The week's scores in words under the day's line: a tap opens Points. -->
+	<ScoreAvatars people={data.household.members} scores={today?.scores ?? null} me={data.me.id} />
 </header>
 
 <div class="stack">
 	<Reveal of={screen} placeholder={[COMING_UP_HEIGHT, LISTS_HEIGHT]} gap={24} label="Loading today">
 		{#snippet children(today)}
 			{#if today.start}<GettingStarted steps={today.start} />{/if}
-			<!-- The add bar sits on the row it adds to, closer than the sections around them. -->
-			<div class="coming">
-				<AddBar
-					values={form && 'addBar' in form ? form.addBar : undefined}
-					errors={form && 'addBarErrors' in form ? form.addBarErrors : undefined}
-					cards={today.comingUp.length > 0 && display.todayCardLayout === 'cards'}
-				/>
-				<ComingUp
-					items={today.comingUp}
-					people={data.household.members}
-					today={data.today}
-					limit={display.todayCardLimit === 'all' ? null : display.todayCardLimit}
-					layout={display.todayCardLayout}
-				/>
-			</div>
+			<ComingUp
+				items={today.comingUp}
+				people={data.household.members}
+				today={data.today}
+				limit={display.todayCardLimit === 'all' ? null : display.todayCardLimit}
+				layout={display.todayCardLayout}
+			/>
 			{#if today.nudge && display.settleNudge}
 				<SettleNudge
 					nudge={today.nudge}
@@ -168,15 +156,6 @@
 		me={data.me.id}
 	/>
 </div>
-
-{#if form && 'added' in form && form.added}
-	<UndoToast
-		key={form.added.id}
-		message="Added to Tasks: {form.added.title}"
-		action="?/undoAdd"
-		fields={{ taskId: form.added.id }}
-	/>
-{/if}
 
 {#if form && 'ticked' in form && form.ticked}
 	<UndoToast
@@ -199,9 +178,11 @@
 		min-width: 0;
 	}
 
-	/* About 80% of a phone's width (the cards' width), and never past the page column. */
+	/* About 80% of a phone's width (the cards' width), its two lines balanced into a neat block
+	   rather than a long line and a stray word. */
 	.summary {
 		width: min(82vw, 100% - 7vw);
+		text-wrap: balance;
 	}
 
 	/* The screen's one big moment: the day, in the largest step, the month a quieter weight. */
@@ -281,16 +262,6 @@
 		flex-direction: column;
 		gap: 24px;
 		margin-top: 24px;
-	}
-
-	.coming {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-
-	.scores {
-		display: flex;
 	}
 
 	.tools {

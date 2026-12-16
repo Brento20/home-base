@@ -1,62 +1,68 @@
 <script lang="ts">
 	import { reform } from '#lib/ui/motion.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import type { Profile, Score } from '#lib/types.js';
+	import { scoreParts } from './score-line.js';
 
 	interface Props {
 		people: Profile[];
-		/** Null while the screen's data is on its way: just the faces, no numbers yet. */
+		/** Null while the screen's data is on its way: just the faces, no words yet. */
 		scores: Score[] | null;
+		/** The person reading, who is "you" in the line. */
+		me: string;
 	}
 
-	let { people, scores }: Props = $props();
+	let { people, scores, me }: Props = $props();
 
-	const weekOf = (id: string) => scores?.find((score) => score.profileId === id)?.thisWeek ?? 0;
-	const label = $derived(
-		`Scores this week: ${people.map((person) => `${person.displayName} ${weekOf(person.id)}`).join(', ')}`
-	);
+	const parts = $derived(scores ? scoreParts(people, scores, me) : null);
+	const words = $derived(parts?.map((part) => `${part.name} ${part.points}`).join(', ') ?? '');
 </script>
 
-<!-- Each avatar with this week's points; tap for the scoreboard. -->
-<a class="score-avatars" href="/points" aria-label={label}>
-	{#each people as person (person.id)}
-		<span class="person">
-			<Avatar {person} size={36} ring />
-			{#if scores}
-				{#key weekOf(person.id)}<span class="points" in:reform>{weekOf(person.id)}</span>{/key}
-			{:else}
-				<span class="points waiting" aria-hidden="true">&nbsp;</span>
-			{/if}
-		</span>
-	{/each}
+<!-- This week's scores in words, highest first, beside the faces: a tap opens the scoreboard. -->
+<a class="score-line" href="/points">
+	<span class="faces" aria-hidden="true">
+		{#each people as person (person.id)}<Avatar {person} size={26} ring />{/each}
+	</span>
+	<span class="visually-hidden">Scores this week: </span>
+	{#if parts}
+		{#key words}
+			<span class="words" in:reform>
+				{#each parts as part, index (part.id)}{index > 0 ? ', ' : ''}<b>{part.name} {part.points}</b
+					>{/each}
+			</span>
+		{/key}
+	{:else}
+		<span class="words waiting" aria-hidden="true">&nbsp;</span>
+	{/if}
+	<Icon name="chevron-right" size={14} />
 </a>
 
 <style>
-	.waiting {
-		visibility: hidden;
-	}
-
-	.score-avatars {
-		display: flex;
+	.score-line {
+		display: inline-flex;
 		align-items: center;
-		gap: 14px;
+		gap: 10px;
 		min-height: var(--tap-target);
-		margin-right: -4px;
-		padding: 0 4px;
-		color: inherit;
+		padding-left: 4px;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
 		text-decoration: none;
 	}
 
-	.person {
+	/* Side by side, each ring clear of the next. */
+	.faces {
 		display: flex;
-		align-items: center;
-		gap: 8px;
+		gap: 10px;
 	}
 
-	.points {
-		min-width: 1ch;
-		font-size: var(--text-body);
+	.words b {
 		font-weight: var(--weight-strong);
 		font-variant-numeric: tabular-nums;
+		color: var(--colour-text);
+	}
+
+	.waiting {
+		min-width: 6em;
 	}
 </style>
