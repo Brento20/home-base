@@ -27,7 +27,7 @@
 			</span>
 		</a>
 		<a class="choice" href="/setup/join">
-			<GlassSurface radius={28} squish />
+			<GlassSurface radius={28} squish lit />
 			<span class="body">
 				<span class="text">
 					<span class="title">Join a home</span>

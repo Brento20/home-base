@@ -50,7 +50,7 @@
 
 <article class="summary">
 	<header class="hero">
-		<GlassSurface radius={28} />
+		<GlassSurface radius={28} lit />
 		<div class="hero-body">
 			<p class="status caption-label" class:overdue class:done={!!task.completedAt}>{status}</p>
 			<h1>{task.title}</h1>

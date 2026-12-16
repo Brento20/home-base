@@ -4,16 +4,18 @@
 
 	interface Props {
 		children: Snippet;
+		/** The full glass, for the screen's hero card (GlassSurface). */
+		lit?: boolean;
 		glow?: boolean;
 		padding?: string;
 	}
 
-	let { children, glow = false, padding = 'var(--space-l)' }: Props = $props();
+	let { children, lit = false, glow = false, padding = 'var(--space-l)' }: Props = $props();
 </script>
 
 <!-- A static glass card. Put a <form> inside it rather than making it the form. -->
 <div class="glass-card" class:glow>
-	<GlassSurface radius={28} {glow} />
+	<GlassSurface radius={28} {lit} {glow} />
 	<div class="content" style:padding>
 		{@render children()}
 	</div>

@@ -64,7 +64,7 @@
 
 <article class="summary">
 	<header class="hero">
-		<GlassSurface radius={28} />
+		<GlassSurface radius={28} lit />
 		<div class="hero-body">
 			{#if motif}<span class="motif"><IconEtching icon={motif} /></span>{/if}
 			{#if daysAway}<p class="days-away">{daysAway}</p>{/if}

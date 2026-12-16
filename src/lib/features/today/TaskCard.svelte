@@ -51,7 +51,7 @@
 </script>
 
 <div class="task-card" class:highlighted class:done>
-	<GlassSurface radius={28} squish />
+	<GlassSurface radius={28} squish lit />
 	<a class="cover" href={taskHref(task)} aria-label={label ?? task.title}></a>
 	<div class="body">
 		{#if motif}<span class="motif"><IconEtching icon={motif} /></span>{/if}

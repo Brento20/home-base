@@ -113,7 +113,7 @@
 		<a href="/money/work">Work expenses</a>
 	</nav>
 {:else}
-	<GlassCard glow={myNet !== 0}>
+	<GlassCard lit glow={myNet !== 0}>
 		<div class="summary">
 			<p class="headline" class:owed={myNet > 0}>{headline}</p>
 			{#if debts.length > 0 && !other}

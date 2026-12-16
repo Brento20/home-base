@@ -79,7 +79,7 @@
 	{#if data.problem}<p class="field-error" role="alert">{data.problem}</p>{/if}
 
 	<section class="hero">
-		<GlassSurface radius={28} />
+		<GlassSurface radius={28} lit />
 		<div class="hero-body">
 			<span class="top-row">
 				<span class="caption-label">Weight</span>

@@ -33,7 +33,7 @@
 </script>
 
 <svelte:element this={href ? 'a' : 'section'} class="hero-card" class:glow {href}>
-	<GlassSurface radius={28} squish={Boolean(href)} {glow} />
+	<GlassSurface radius={28} squish={Boolean(href)} lit {glow} />
 	<div class="body">
 		<span class="motif" aria-hidden="true"><IconEtching icon={motif} /></span>
 		<span class="caption-label eyebrow">{eyebrow}</span>

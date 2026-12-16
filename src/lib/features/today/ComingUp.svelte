@@ -202,7 +202,7 @@
 			<li class="slide slide-more" class:active={active === shown.length}>
 				<span class="slide-glow" aria-hidden="true"></span>
 				<div class="more">
-					<GlassSurface radius={28} squish />
+					<GlassSurface radius={28} squish lit />
 					<span class="more-body">
 						{#if more}
 							<button type="button" class="show-more" onclick={showMore}>Show {more} more</button>

@@ -1,8 +1,15 @@
 <script lang="ts">
 	/**
-	 * The glass body behind a card's content: a smoked, see-through fill, light caught inside
-	 * the top edge, a specular rim drawn in CSS (bright at the top-left, softer at the
-	 * bottom-right), and a soft drop shadow.
+	 * The surface behind a card's content, in two strengths (Apple's rule: glass is for the
+	 * layer that floats over content, so content cards stay quiet and only the one thing each
+	 * screen is about catches the light):
+	 *
+	 * - quiet, the default: a smoked, see-through fill and nothing else. Lists, tiles, posts,
+	 *   forms: the content layer.
+	 * - lit (`lit`, and always with `glow`): the full glass, for a screen's hero card (today's
+	 *   next thing, a session, a plan, a balance): light caught inside the top edge, a specular
+	 *   rim drawn in CSS (bright at the top-left, softer at the bottom-right), and a soft drop
+	 *   shadow. One a screen, as a rule.
 	 *
 	 * No live blur. The backdrop is a soft gradient, so blurring it changed almost nothing you
 	 * could see, while every card's blur had to be redrawn on every frame of scrolling, swiping
@@ -13,7 +20,9 @@
 
 	interface Props {
 		radius: number;
-		/** The warm highlight, reserved for the next event and the leader. */
+		/** The full glass: rim, inner light and shadow. For a screen's hero card. */
+		lit?: boolean;
+		/** The warm highlight, reserved for the next event and the leader. Lit too. */
 		glow?: boolean;
 		/**
 		 * Press feedback for tappable cards: the whole card, glass and content together, grows
@@ -22,7 +31,7 @@
 		squish?: boolean;
 	}
 
-	let { radius, glow = false, squish = false }: Props = $props();
+	let { radius, lit = false, glow = false, squish = false }: Props = $props();
 
 	let slot = $state<HTMLElement>();
 
@@ -103,6 +112,7 @@
 
 <span
 	class="glass-slot"
+	class:lit={lit || glow}
 	class:glow
 	bind:this={slot}
 	style:--surface-radius="{radius}px"
@@ -117,12 +127,16 @@
 		display: block;
 		border-radius: var(--surface-radius);
 		background: var(--glass-body);
-		box-shadow: var(--glass-inner-light), var(--shadow-lift);
+		box-shadow: var(--quiet-shadow);
 		pointer-events: none;
 	}
 
+	.lit {
+		box-shadow: var(--glass-inner-light), var(--shadow-lift);
+	}
+
 	/* The rim: a 1.25px ring whose brightness runs from the top-left light down to the far edge. */
-	.glass-slot::after {
+	.lit::after {
 		content: '';
 		position: absolute;
 		inset: 0;

@@ -30,7 +30,7 @@
 </script>
 
 <a class="hero-card" class:next class:highlighted href="/plans/{plan.id}" aria-label={label}>
-	<GlassSurface radius={28} squish />
+	<GlassSurface radius={28} squish lit />
 	<span class="body">
 		{#if motif}<span class="motif"><IconEtching icon={motif} /></span>{/if}
 		<span class="when caption-label"

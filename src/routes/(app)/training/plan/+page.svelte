@@ -78,7 +78,7 @@
 {:else}
 	<div class="plan">
 		<section class="hero">
-			<GlassSurface radius={28} squish />
+			<GlassSurface radius={28} squish lit />
 			<div class="hero-body">
 				<span class="motif"><IconEtching icon="dumbbell" /></span>
 				<span class="caption-label"
