@@ -34,7 +34,8 @@
 	border: var(--hairline) solid var(--colour-separator-strong);
 	border-radius: 14px;
 	background: var(--colour-well);
-	font-size: var(--text-body);
+	/* Never under 16px, even with the iPhone's text size set small: below that, tapping in zooms. */
+	font-size: max(16px, var(--text-body));
 	line-height: 1.35;
 	color: var(--colour-text);
 	-webkit-appearance: none;

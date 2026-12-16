@@ -15,7 +15,13 @@
 			type="font/woff2"
 			crossorigin
 		/>
-		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<!-- maximum-scale=1 stops the iPhone zooming in when a field is tapped (it does that for text
+		     under 16px, and doesn't zoom back out). Pinching to zoom still works: iOS ignores the
+		     limit for that, for accessibility. -->
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+		/>
 		<meta
 			name="description"
 			content="Plans, chores, lists, money and notes for the people you live with."
