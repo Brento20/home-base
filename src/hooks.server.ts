@@ -53,17 +53,25 @@ setHomeSettingsSource(() => {
  * script that picks the one for the time of day, light or dark, the iPhone status bar to suit,
  * and whether this person has turned the glows down (display preferences).
  */
-function themed(theme: ThemeChoice, home: HomeSettings, display: DisplayPrefs) {
-	const ground = paletteFor(theme, daypartAt())[theme.mode].ground;
+function themed(theme: ThemeChoice, home: HomeSettings, display: DisplayPrefs, request: Request) {
+	// Automatic: the phone's mode where the browser says (a client hint), dark otherwise; the
+	// inline script corrects it from the phone's own setting before anything is drawn.
+	const mode =
+		theme.mode === 'auto'
+			? request.headers.get('sec-ch-prefers-color-scheme') === 'light'
+				? 'light'
+				: 'dark'
+			: theme.mode;
+	const ground = paletteFor(theme, daypartAt())[mode].ground;
 	return {
 		transformPageChunk: ({ html }: { html: string }) =>
 			html
 				.replace('%hb.themecss%', THEME_CSS)
 				// The colours follow the time of day where the home is.
 				.replace('%hb.themescript%', themeScript(home.timeZone))
-				.replaceAll('%hb.mode%', theme.mode)
+				.replaceAll('%hb.mode%', mode)
 				.replace('%hb.ground%', ground)
-				.replace('%hb.statusbar%', theme.mode === 'light' ? 'default' : 'black-translucent')
+				.replace('%hb.statusbar%', mode === 'light' ? 'default' : 'black-translucent')
 				.replace('%hb.glow%', display.reduceGlow ? 'low' : 'full')
 	};
 }
@@ -116,7 +124,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		locals.display = readDisplayCookie(event.cookies.get(DISPLAY_COOKIE));
 		const resolved = await resolve(
 			event,
-			themed(parseTheme(event.cookies.get(THEME_COOKIE)), locals.home, locals.display)
+			themed(
+				parseTheme(event.cookies.get(THEME_COOKIE)),
+				locals.home,
+				locals.display,
+				event.request
+			)
 		);
 		// A saved form's answer carries the data for where you land, so that's one trip (landed.server.ts).
 		const response = await timing.span('landed', () => withLanded(event, resolved));
@@ -212,7 +225,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	let response: Response;
 	try {
 		response = await resolve(event, {
-			...themed(deviceTheme(event, savedTheme), locals.home, locals.display),
+			...themed(deviceTheme(event, savedTheme), locals.home, locals.display, event.request),
 			filterSerializedResponseHeaders: (name) =>
 				name === 'content-range' || name === 'x-supabase-api-version'
 		});

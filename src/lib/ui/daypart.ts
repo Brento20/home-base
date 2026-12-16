@@ -35,3 +35,16 @@ export function currentDaypart(): Daypart {
 export function applyDaypart() {
 	paintTheme(themeFromCookies(document.cookie), currentDaypart());
 }
+
+/**
+ * Automatic follows the phone: when it switches between light and dark (at sunset, say), the
+ * page repaints straight away. A set Light or Dark ignores it.
+ */
+export function followPhoneMode() {
+	const query = matchMedia('(prefers-color-scheme: light)');
+	const change = () => {
+		if (themeFromCookies(document.cookie).mode === 'auto') applyDaypart();
+	};
+	query.addEventListener('change', change);
+	return () => query.removeEventListener('change', change);
+}

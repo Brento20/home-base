@@ -1,7 +1,7 @@
 /**
- * Appearance: light or dark, and which colour theme fills the background in the morning,
- * through the day and in the evening. Each person picks their own, written "dark.tide.dune.ember"
- * and kept in three places:
+ * Appearance: Automatic (light or dark with the iPhone, the default), Light or Dark, and which
+ * colour theme fills the background in the morning, through the day and in the evening. Each
+ * person picks their own, written "auto.tide.dune.ember" and kept in three places:
  * - the `hb-theme` cookie, so the page is right before it's drawn: the server writes the mode
  *   into the page (hooks.server.ts) and the inline script in app.html picks the theme for the
  *   time of day;
@@ -17,6 +17,8 @@
 import type { Daypart } from './daypart.js';
 
 export type Mode = 'dark' | 'light';
+/** What's chosen: a mode, or Automatic, which follows the phone's own setting. */
+export type ModeSetting = Mode | 'auto';
 
 export interface PaletteColours {
 	/** The base the glows sit on. */
@@ -136,15 +138,15 @@ export const PALETTES: Palette[] = [
 ];
 
 export interface ThemeChoice {
-	mode: Mode;
+	mode: ModeSetting;
 	morning: string;
 	day: string;
 	evening: string;
 }
 
-/** What everyone starts with: the app's look before themes existed. */
+/** What everyone starts with: light or dark with the phone, the app's original backgrounds. */
 export const DEFAULT_THEME: ThemeChoice = {
-	mode: 'dark',
+	mode: 'auto',
 	morning: 'tide',
 	day: 'dune',
 	evening: 'ember'
@@ -158,7 +160,7 @@ const isPalette = (id: string | undefined) => PALETTES.some((palette) => palette
 export function parseTheme(value: string | null | undefined): ThemeChoice {
 	const [mode, morning, day, evening] = (value ?? '').split('.');
 	return {
-		mode: mode === 'light' ? 'light' : 'dark',
+		mode: mode === 'light' || mode === 'dark' ? mode : 'auto',
 		morning: isPalette(morning) ? morning : DEFAULT_THEME.morning,
 		day: isPalette(day) ? day : DEFAULT_THEME.day,
 		evening: isPalette(evening) ? evening : DEFAULT_THEME.evening
@@ -167,6 +169,14 @@ export function parseTheme(value: string | null | undefined): ThemeChoice {
 
 export const serialiseTheme = (theme: ThemeChoice) =>
 	[theme.mode, theme.morning, theme.day, theme.evening].join('.');
+
+/** Whether the phone is set to light (prefers-color-scheme), in the browser. */
+export const phonePrefersLight = () =>
+	typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: light)').matches;
+
+/** The mode to draw in: the one chosen, or the phone's for Automatic. */
+export const resolveMode = (setting: ModeSetting, prefersLight = phonePrefersLight()): Mode =>
+	setting === 'auto' ? (prefersLight ? 'light' : 'dark') : setting;
 
 export function paletteFor(theme: ThemeChoice, daypart: Daypart) {
 	return PALETTES.find((palette) => palette.id === theme[daypart]) ?? PALETTES[0];
@@ -208,13 +218,12 @@ export function saveTheme(theme: ThemeChoice, daypart: Daypart) {
 export function paintTheme(theme: ThemeChoice, daypart: Daypart) {
 	const root = document.documentElement;
 	const palette = paletteFor(theme, daypart);
-	root.dataset.mode = theme.mode;
+	const mode = resolveMode(theme.mode);
+	root.dataset.mode = mode;
 	root.dataset.palette = palette.id;
 	root.dataset.daypart = daypart;
-	document
-		.querySelector('meta[name="theme-color"]')
-		?.setAttribute('content', palette[theme.mode].ground);
-	document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme.mode);
+	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', palette[mode].ground);
+	document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', mode);
 }
 
 /** Reads the theme from a Cookie header or document.cookie. */
@@ -235,7 +244,7 @@ export function themeScript(timeZone: string) {
 			{ dark: palette.dark.ground, light: palette.light.ground }
 		])
 	);
-	return `(function(){try{var G=${JSON.stringify(grounds)},D=${JSON.stringify(DEFAULT_THEME)};var m=document.cookie.match(/(?:^|;\\s*)${THEME_COOKIE}=([^;]*)/);var s=m?m[1]:'';if(!s){try{s=localStorage.getItem('${THEME_COOKIE}')||'';if(s)document.cookie='${THEME_COOKIE}='+s+'; path=/; max-age=${THEME_MAX_AGE}; samesite=lax'}catch(e){}}else{try{localStorage.setItem('${THEME_COOKIE}',s)}catch(e){}}var v=s.split('.');var t={mode:v[0]==='light'?'light':'dark',morning:G[v[1]]?v[1]:D.morning,day:G[v[2]]?v[2]:D.day,evening:G[v[3]]?v[3]:D.evening};var q=new URLSearchParams(location.search).get('daypart');var h=Number(new Intl.DateTimeFormat('en-AU',{hour:'numeric',hourCycle:'h23',timeZone:${JSON.stringify(timeZone)}}).format(new Date()));var p=h>=5&&h<11?'morning':h>=11&&h<17?'day':'evening';if(q==='morning'||q==='day'||q==='evening')p=q;var r=document.documentElement;r.dataset.daypart=p;r.dataset.mode=t.mode;r.dataset.palette=t[p];var c=document.querySelector('meta[name="theme-color"]');if(c)c.setAttribute('content',G[t[p]][t.mode]);}catch(e){}})();`;
+	return `(function(){try{var G=${JSON.stringify(grounds)},D=${JSON.stringify(DEFAULT_THEME)};var m=document.cookie.match(/(?:^|;\\s*)${THEME_COOKIE}=([^;]*)/);var s=m?m[1]:'';if(!s){try{s=localStorage.getItem('${THEME_COOKIE}')||'';if(s)document.cookie='${THEME_COOKIE}='+s+'; path=/; max-age=${THEME_MAX_AGE}; samesite=lax'}catch(e){}}else{try{localStorage.setItem('${THEME_COOKIE}',s)}catch(e){}}var v=s.split('.');var t={mode:v[0]==='light'||v[0]==='dark'?v[0]:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'),morning:G[v[1]]?v[1]:D.morning,day:G[v[2]]?v[2]:D.day,evening:G[v[3]]?v[3]:D.evening};var q=new URLSearchParams(location.search).get('daypart');var h=Number(new Intl.DateTimeFormat('en-AU',{hour:'numeric',hourCycle:'h23',timeZone:${JSON.stringify(timeZone)}}).format(new Date()));var p=h>=5&&h<11?'morning':h>=11&&h<17?'day':'evening';if(q==='morning'||q==='day'||q==='evening')p=q;var r=document.documentElement;r.dataset.daypart=p;r.dataset.mode=t.mode;r.dataset.palette=t[p];var c=document.querySelector('meta[name="theme-color"]');if(c)c.setAttribute('content',G[t[p]][t.mode]);var k=document.querySelector('meta[name="color-scheme"]');if(k)k.setAttribute('content',t.mode);}catch(e){}})();`;
 }
 
 /** Every palette in both modes, as CSS: `:root[data-mode][data-palette]` blocks. */

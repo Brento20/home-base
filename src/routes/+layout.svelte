@@ -8,7 +8,7 @@
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import { markHydrated } from '#lib/copy/pick.js';
-	import { applyDaypart } from '#lib/ui/daypart.js';
+	import { applyDaypart, followPhoneMode } from '#lib/ui/daypart.js';
 	import AppStatus from '#lib/ui/AppStatus.svelte';
 	import { drift } from '#lib/ui/backdrop-drift.js';
 	import { listenForHaptics } from '#lib/ui/haptics.js';
@@ -43,12 +43,14 @@
 		const removePress = installPress();
 		const stopHaptics = listenForHaptics();
 		const stopTextSize = watchTextSize();
+		const stopFollowing = followPhoneMode();
 		const timer = setInterval(applyDaypart, 5 * 60 * 1000);
 		return () => {
 			clearInterval(timer);
 			removePress();
 			stopHaptics();
 			stopTextSize();
+			stopFollowing();
 		};
 	});
 </script>

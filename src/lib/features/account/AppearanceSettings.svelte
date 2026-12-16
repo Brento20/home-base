@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
-	 * Appearance, on Edit your profile, laid out like the iPhone's Settings: Light or Dark as two
-	 * little screens with a tick underneath, then a grouped list with a row for each part of the
+	 * Appearance, laid out like the iPhone's Settings: Automatic, Light or Dark as three little
+	 * screens with a tick underneath (Automatic, the default, is half of each and follows the
+	 * phone), then a grouped list with a row for each part of the
 	 * day. A row shows the theme it wears; tapping it opens a sheet of themes to pick from. Every
 	 * pick saves at once (theme.ts) and repaints, showing that part of the day while you choose;
 	 * leaving the page puts the real time back.
@@ -13,9 +14,12 @@
 	import {
 		DEFAULT_THEME,
 		PALETTES,
+		phonePrefersLight,
+		resolveMode,
 		saveTheme,
 		themeFromCookies,
 		type Mode,
+		type ModeSetting,
 		type Palette,
 		type ThemeChoice
 	} from '#lib/ui/theme.js';
@@ -27,6 +31,14 @@
 	];
 
 	let theme = $state<ThemeChoice>({ ...DEFAULT_THEME });
+	// The phone's own setting, for what Automatic shows now.
+	let prefersLight = $state(false);
+	const shown = $derived(resolveMode(theme.mode, prefersLight));
+	const MODES: { value: ModeSetting; name: string }[] = [
+		{ value: 'auto', name: 'Automatic' },
+		{ value: 'light', name: 'Light' },
+		{ value: 'dark', name: 'Dark' }
+	];
 	let now = $state<Daypart>('evening');
 	// The part of the day whose sheet is open, if any.
 	let picking = $state<Daypart | null>(null);
@@ -34,6 +46,11 @@
 	onMount(() => {
 		theme = themeFromCookies(document.cookie);
 		now = currentDaypart();
+		prefersLight = phonePrefersLight();
+		const query = matchMedia('(prefers-color-scheme: light)');
+		const change = () => (prefersLight = query.matches);
+		query.addEventListener('change', change);
+		return () => query.removeEventListener('change', change);
 	});
 
 	// Leaving the page puts the real time of day back.
@@ -44,7 +61,7 @@
 	const paletteOf = (id: string) => PALETTES.find((palette) => palette.id === id) ?? PALETTES[0];
 	const partOf = (key: Daypart) => PARTS.find((part) => part.key === key)!;
 
-	function setMode(mode: Mode) {
+	function setMode(mode: ModeSetting) {
 		theme = { ...theme, mode };
 		saveTheme(theme, picking ?? now);
 	}
@@ -79,30 +96,49 @@
 	<h2 id="appearance-heading" class="section-label caption-label">Appearance</h2>
 
 	<div class="modes" role="radiogroup" aria-label="Light or dark">
-		{#each ['light', 'dark'] as const as mode (mode)}
-			<label class="mode" class:on={theme.mode === mode}>
+		{#each MODES as mode (mode.value)}
+			<label class="mode" class:on={theme.mode === mode.value}>
 				<input
 					class="hidden-input"
 					type="radio"
 					name="appearance-mode"
-					value={mode}
-					checked={theme.mode === mode}
-					onchange={() => setMode(mode)}
+					value={mode.value}
+					checked={theme.mode === mode.value}
+					onchange={() => setMode(mode.value)}
 				/>
-				<span class="mode-preview" style={swatch(ember, mode)} aria-hidden="true">
-					<span class="mini-card" class:light={mode === 'light'}>
-						<span class="mini-line long"></span>
-						<span class="mini-line"></span>
+				{#if mode.value === 'auto'}
+					<!-- Half light, half dark, split on the diagonal: it's whichever the phone is. -->
+					<span class="mode-preview split" aria-hidden="true">
+						<span class="half" style={swatch(ember, 'light')}
+							><span class="mini-card light"
+								><span class="mini-line long"></span><span class="mini-line"></span></span
+							></span
+						>
+						<span class="half dark" style={swatch(ember, 'dark')}
+							><span class="mini-card"
+								><span class="mini-line long"></span><span class="mini-line"></span></span
+							></span
+						>
 					</span>
-				</span>
-				<span class="mode-name">{mode === 'dark' ? 'Dark' : 'Light'}</span>
+				{:else}
+					<span class="mode-preview" style={swatch(ember, mode.value)} aria-hidden="true">
+						<span class="mini-card" class:light={mode.value === 'light'}>
+							<span class="mini-line long"></span>
+							<span class="mini-line"></span>
+						</span>
+					</span>
+				{/if}
+				<span class="mode-name">{mode.name}</span>
 				<!-- The tick under each, as in the iPhone's Display settings. -->
 				<span class="tick" aria-hidden="true"
-					>{#if theme.mode === mode}<Icon name="check" size={14} />{/if}</span
+					>{#if theme.mode === mode.value}<Icon name="check" size={14} />{/if}</span
 				>
 			</label>
 		{/each}
 	</div>
+	{#if theme.mode === 'auto'}
+		<p class="footnote">Light or dark with your iPhone: {shown} right now.</p>
+	{/if}
 
 	<h3 class="section-label caption-label">Background through the day</h3>
 	<ul class="group">
@@ -123,7 +159,7 @@
 						<span class="row-hours">{part.hours}</span>
 					</span>
 					<span class="row-value">
-						<span class="dot" style={swatch(palette, theme.mode)}></span>
+						<span class="dot" style={swatch(palette, shown)}></span>
 						{palette.name}
 					</span>
 					<Icon name="chevron" size={16} />
@@ -152,7 +188,7 @@
 						checked={theme[part] === palette.id}
 						onchange={() => pick(palette.id)}
 					/>
-					<span class="swatch-colour" style={swatch(palette, theme.mode)} aria-hidden="true"></span>
+					<span class="swatch-colour" style={swatch(palette, shown)} aria-hidden="true"></span>
 					<span class="swatch-name">{palette.name}</span>
 				</label>
 			{/each}
@@ -177,12 +213,29 @@
 		margin-top: var(--space-xl);
 	}
 
-	/* Light or Dark: two little screens side by side. */
+	/* Automatic, Light or Dark: three little screens side by side. */
 	.modes {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: var(--space-l);
-		padding: 0 var(--space-m);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--space-m);
+		padding: 0 var(--space-s);
+	}
+
+	/* Automatic: the light screen, with the dark one over its lower right half. */
+	.split {
+		position: relative;
+		overflow: hidden;
+	}
+
+	.half {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+	}
+
+	.half.dark {
+		clip-path: polygon(100% 0, 100% 100%, 0 100%);
 	}
 
 	.mode {
