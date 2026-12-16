@@ -14,6 +14,7 @@
 	import { listenForHaptics } from '#lib/ui/haptics.js';
 	import { usePageTransitions } from '#lib/ui/page-transitions.js';
 	import { installPress } from '#lib/ui/press.js';
+	import { watchTextSize } from '#lib/ui/text-size.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -41,11 +42,13 @@
 		applyDaypart();
 		const removePress = installPress();
 		const stopHaptics = listenForHaptics();
+		const stopTextSize = watchTextSize();
 		const timer = setInterval(applyDaypart, 5 * 60 * 1000);
 		return () => {
 			clearInterval(timer);
 			removePress();
 			stopHaptics();
+			stopTextSize();
 		};
 	});
 </script>

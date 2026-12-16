@@ -141,7 +141,7 @@
 
 	.week {
 		margin-top: 12px;
-		font-size: 3rem;
+		font-size: min(2.8235rem, 64px);
 		line-height: 1;
 		font-weight: var(--weight-display-xl);
 		letter-spacing: var(--tracking-display-xl);

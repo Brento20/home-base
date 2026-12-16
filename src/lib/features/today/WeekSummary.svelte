@@ -135,4 +135,10 @@
 			animation: none;
 		}
 	}
+
+	/* Larger Text: room for more of the line before it folds. */
+	:global([data-text-size='large']) .line:not(.open .line) {
+		-webkit-line-clamp: 4;
+		line-clamp: 4;
+	}
 </style>

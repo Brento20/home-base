@@ -262,4 +262,10 @@
 		flex-direction: column;
 		gap: 12px;
 	}
+
+	/* Larger Text: the date takes the whole width, the scores go under it. */
+	:global([data-text-size='large']) .heading {
+		flex-direction: column;
+		gap: var(--space-s);
+	}
 </style>

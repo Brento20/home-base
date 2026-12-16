@@ -157,7 +157,7 @@
 	}
 
 	.full .message {
-		font-size: 1.1875rem;
+		font-size: 1.1176rem;
 	}
 
 	.clamped {

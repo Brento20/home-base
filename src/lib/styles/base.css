@@ -17,6 +17,21 @@
 	src: url('/fonts/bricolage-display.woff2') format('woff2-variations');
 }
 
+/*
+ * 1rem is the phone's body text size. On an iPhone (WebKit) -apple-system-body gives the size
+ * chosen in Settings › Display & Brightness › Text Size, and Larger Text in Accessibility; it
+ * changes live. Elsewhere 106.25% of the browser's own size: 17px by default.
+ */
+html {
+	font-size: 106.25%;
+}
+
+@supports (font: -apple-system-body) {
+	html {
+		font: -apple-system-body;
+	}
+}
+
 html {
 	background: var(--colour-ground);
 	color-scheme: dark;
@@ -454,4 +469,16 @@ summary,
 [style*='--ring-colour'],
 .ring {
 	--ring-ink: color-mix(in oklab, var(--ring-colour), #000 var(--ring-deepen));
+}
+
+/*
+ * Larger Text (data-text-size="large", text-size.ts): words wrap rather than being cut off with
+ * an ellipsis. These are the one-line spots across the app: a name, a detail line, a preview.
+ * Wrapping beats truncating once text is big: people chose the size to read it.
+ */
+:root[data-text-size='large']
+	:is(.one-line, .grouped-sub, .detail, .meta, .network, .count, .state, .title, .name, .message) {
+	overflow: visible;
+	white-space: normal;
+	text-overflow: clip;
 }

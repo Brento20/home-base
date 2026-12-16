@@ -52,7 +52,7 @@
 
 	h1 {
 		margin-top: var(--space-m);
-		font-size: clamp(2.125rem, 9vw, 2.75rem);
+		font-size: clamp(2rem, 9vw, 2.5882rem);
 		line-height: 1.06;
 		font-weight: var(--weight-display-xl);
 		letter-spacing: var(--tracking-display-xl);

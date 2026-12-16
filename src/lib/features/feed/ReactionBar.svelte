@@ -132,7 +132,7 @@
 	}
 
 	.emoji {
-		font-size: 1rem;
+		font-size: 0.9412rem;
 		line-height: 1;
 		transition:
 			opacity var(--duration-quick) var(--ease-out),

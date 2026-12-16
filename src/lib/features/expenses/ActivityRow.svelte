@@ -199,4 +199,16 @@
 		color: var(--colour-text-faint);
 		vertical-align: -1px;
 	}
+
+	/* Larger Text: the share drops under the words, lined up with them. */
+	:global([data-text-size='large']) .row {
+		flex-wrap: wrap;
+	}
+
+	:global([data-text-size='large']) .part {
+		max-width: none;
+		flex-basis: 100%;
+		padding-left: 56px;
+		text-align: left;
+	}
 </style>

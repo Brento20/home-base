@@ -178,7 +178,7 @@
 
 	.label {
 		display: block;
-		font-size: 1rem;
+		font-size: 0.9412rem;
 		font-weight: var(--weight-medium);
 	}
 
@@ -190,5 +190,19 @@
 		color: var(--colour-text-muted);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* Larger Text: one tile a row, as tall as its words need. */
+	:global([data-text-size='large']) .shortcuts {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	:global([data-text-size='large']) .tile {
+		height: auto;
+		min-height: 64px;
+	}
+
+	:global([data-text-size='large']) .tile-body {
+		padding: 12px 14px;
 	}
 </style>

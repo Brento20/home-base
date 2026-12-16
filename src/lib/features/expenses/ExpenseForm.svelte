@@ -771,7 +771,7 @@
 
 	.total .currency {
 		left: 16px;
-		font-size: 1.25rem;
+		font-size: 1.1765rem;
 	}
 
 	.result {
