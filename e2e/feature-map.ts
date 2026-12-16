@@ -259,17 +259,24 @@ export interface MapSetting {
 	/** Text that must show on the page: the setting's or action's name. */
 	label: string;
 	kind: 'setting' | 'action' | 'link';
+	/** A button to tap first, whose sheet holds it (its accessible name starts with this). */
+	opens?: string;
 }
 
 const at =
-	(page: string, section: string, kind: MapSetting['kind'] = 'setting') =>
+	(page: string, section: string, kind: MapSetting['kind'] = 'setting', opens?: string) =>
 	(...labels: string[]): MapSetting[] =>
-		labels.map((label) => ({ page, section, label, kind }));
+		labels.map((label) => ({ page, section, label, kind, ...(opens ? { opens } : {}) }));
 
 export const SETTINGS: MapSetting[] = [
 	...at('/profile/preferences', 'Notifications', 'action')('Turn on notifications'),
 	...at('/profile/preferences', 'Connected apps', 'link')('Apple Calendar', 'Apple Health', 'Hevy'),
-	...at('/profile/preferences', 'Appearance')('Light', 'Dark', 'Background through the day'),
+	...at('/profile/preferences', 'Appearance')(
+		'Automatic',
+		'Light',
+		'Dark',
+		'Background through the day'
+	),
 	...at('/profile/preferences', 'Calmer screens')('Reduce glow effects', 'Steady placeholders'),
 	...at('/profile/preferences', 'Today')('Daily summary', 'Cards shown', 'Layout'),
 	...at('/profile/preferences', 'Just for fun')('Snow globe', 'Skinny dip'),
@@ -294,12 +301,20 @@ export const SETTINGS: MapSetting[] = [
 	...at('/profile', 'Friends', 'action')('Send request', 'Make a friend link'),
 	...at('/profile', 'You', 'link')('Preferences', 'Details and account', 'Manage friends'),
 	...at('/home/sitter', 'House-sitter link', 'action')('Make a sitter link'),
-	...at('/home', 'Help and privacy', 'link')(
+	// Moved in the redesign: from the foot of Home into the You sheet (Home › your face).
+	...at('/home', 'You sheet: help and privacy', 'link', 'You')(
 		'Send feedback or ask for help',
 		'Privacy',
 		'Release notes',
 		'Download my data',
 		'Delete my account'
 	),
-	...at('/home', 'Settings', 'link')('You & friends', 'House-sitter link', 'Home settings')
+	...at('/home', 'You sheet', 'link', 'You')(
+		'You & friends',
+		'Preferences',
+		'Details and account',
+		'House-sitter link',
+		'Home settings'
+	),
+	...at('/home', 'Header', 'link')('Notifications')
 ];

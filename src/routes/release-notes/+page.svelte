@@ -97,6 +97,35 @@
 		</ul>
 	</section>
 
+	<section id="version-1-6">
+		<h2>Version 1.6 · 16 December 2026</h2>
+		<h3>Changed</h3>
+		<ul>
+			<li>
+				<strong>Your text size.</strong> home base now follows the text size you’ve set on your iPhone
+				(Settings › Display &amp; Brightness › Text Size, and Larger Text). At the bigger sizes, words
+				wrap rather than getting cut off. Small grey text is a little darker, so it’s easier to read.
+			</li>
+			<li>
+				<strong>Light or dark, automatically.</strong> Appearance has a new Automatic setting, and it’s
+				the default: home base goes light or dark with your iPhone. Light and Dark are still there if
+				you’d rather pick.
+			</li>
+			<li>
+				<strong>Home is about the house.</strong> Jobs, house info and notes, with what’s new in one row
+				and a bell for every notification. Tap your face for your account: profile, friends, preferences,
+				home settings, the house-sitter link, help and privacy, and your data.
+			</li>
+			<li>
+				A + at the top right of every tab, in the same place, for adding whatever that tab is about.
+			</li>
+			<li>
+				Calmer screens: cards are quieter, and the one thing each screen is about catches the light.
+				Colour is kept for what you can tap and what’s new.
+			</li>
+		</ul>
+	</section>
+
 	<section id="version-1-5">
 		<h2>Version 1.5 · 16 December 2026</h2>
 		<h3>New</h3>
