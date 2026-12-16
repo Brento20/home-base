@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { forgetData, staleDomains } from '#lib/data/client.js';
+	import { staleDomains } from '#lib/data/client.js';
+	import YouSheet from '#lib/features/account/YouSheet.svelte';
 	import { pick } from '#lib/copy/pick.js';
 	import { EMPTY } from '#lib/copy/voice.js';
 	import ChoreRoster from '#lib/features/home/ChoreRoster.svelte';
@@ -7,7 +8,8 @@
 	import WifiCard from '#lib/features/home/WifiCard.svelte';
 	import { contactsFrom, otherNotes, wifiFrom } from '#lib/features/home/house-info.js';
 	import NoteCard from '#lib/features/notes/NoteCard.svelte';
-	import NotificationList from '#lib/features/notifications/NotificationList.svelte';
+	import { describeNotification } from '#lib/features/notifications/describe.js';
+	import { homeSettings } from '#lib/home.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -35,17 +37,30 @@
 	const contacts = $derived(contactsFrom(allNotes));
 	const notes = $derived(otherNotes(allNotes, wifi, contacts));
 
-	const FEEDBACK = 'brenton.weaver@gmail.com';
-
 	// You, for the account button (top right, as in the App Store and Photos).
 	const me = $derived(
 		data.household.members.find((member) => member.id === data.me.id) ?? data.household.members[0]
 	);
 	const requests = $derived(data.requestsWaiting ?? 0);
 
-	// The notification centre: the newest few, then the rest on /notifications.
-	const SHOWN = 4;
+	// What's new, in one row: who it's from and the newest, then the lot on /notifications.
 	const notifications = $derived(screen.current?.notifications ?? []);
+	const newest = $derived(
+		notifications[0] ? describeNotification(notifications[0], homeSettings().timeZone) : null
+	);
+	// Up to three faces, one each, newest first.
+	const faces = $derived(
+		[...new Map(notifications.map((item) => [item.actorId ?? item.id, item])).values()]
+			.slice(0, 3)
+			.map((item) => ({
+				id: item.actorId ?? item.id,
+				displayName: item.actorName,
+				initials: item.actorInitials,
+				accentColour: item.actorColour,
+				avatarUrl: null
+			}))
+	);
+	let youOpen = $state(false);
 
 	// Once you've had a moment to look, they're seen: the Home tab's dot and the app icon's
 	// count clear. The dots on the rows stay for this visit, so you can see what was new.
@@ -67,24 +82,46 @@
 </svelte:head>
 
 <!--
-	Your face, top right, opens You & friends (your profile, friends and preferences), with a dot
-	when a friend request is waiting: the iOS account button. Who lives here shows in the jobs
-	below, so there's no separate row of faces.
+	Home is the house: what's new in a row, this week's jobs, house info and notes. The bell, top
+	right, opens every notification (a dot while some are unseen); your face opens the You sheet
+	(your profile and friends, preferences, home settings, help and your data), with a dot while a
+	friend request waits: the iOS account button.
 -->
-<PageHeader title={data.household.name}>
+<PageHeader title="Home">
 	{#snippet action()}
-		<a
-			class="me"
-			href="/profile"
-			aria-label={requests
-				? `You & friends: ${requests} friend ${requests === 1 ? 'request' : 'requests'} waiting`
-				: 'You & friends'}
-		>
-			<Avatar person={me} size={36} ring />
-			{#if requests}<span class="dot" aria-hidden="true"></span>{/if}
-		</a>
+		<div class="tools">
+			<a
+				class="tool"
+				href="/notifications"
+				aria-label={data.unread ? `Notifications: ${data.unread} new` : 'Notifications'}
+			>
+				<Icon name="notification" size={22} />
+				{#if data.unread}<span class="dot" aria-hidden="true"></span>{/if}
+			</a>
+			<button
+				type="button"
+				class="me"
+				aria-haspopup="dialog"
+				aria-label={requests
+					? `You: ${requests} friend ${requests === 1 ? 'request' : 'requests'} waiting`
+					: 'You'}
+				onclick={() => (youOpen = true)}
+			>
+				<Avatar person={me} size={36} ring />
+				{#if requests}<span class="dot" aria-hidden="true"></span>{/if}
+			</button>
+		</div>
 	{/snippet}
 </PageHeader>
+<p class="household">{data.household.name}</p>
+
+<YouSheet
+	open={youOpen}
+	onclose={() => (youOpen = false)}
+	{me}
+	{requests}
+	sampleMode={data.sampleMode}
+/>
 
 <Reveal
 	of={screen}
@@ -97,20 +134,20 @@
 	label="Loading home"
 >
 	{#snippet children(home)}
-		<section aria-labelledby="new-heading">
-			<div class="section-heading-row">
-				<h2 id="new-heading" class="section-label section-heading">What’s new</h2>
-				{#if notifications.length}<a class="section-heading-link" href="/notifications">See all</a
-					>{/if}
-			</div>
-			{#if notifications.length === 0}
-				<p class="empty">
-					All quiet. Friend requests, postcards, replies and invites will show up here.
-				</p>
-			{:else}
-				<NotificationList items={notifications.slice(0, SHOWN)} />
-			{/if}
-		</section>
+		{#if newest}
+			<a class="news" href="/notifications" aria-label="What’s new: {newest.title}. See all">
+				{#if faces.length}
+					<span class="faces" aria-hidden="true">
+						{#each faces as face (face.id)}<Avatar person={face} size={30} />{/each}
+					</span>
+				{/if}
+				<span class="news-text">
+					{#if data.unread}<strong>{data.unread} new</strong> ·
+					{/if}{newest.title}
+				</span>
+				<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+			</a>
+		{/if}
 
 		<section aria-labelledby="jobs-heading">
 			<div class="section-heading-row">
@@ -176,90 +213,71 @@
 	{/snippet}
 </Reveal>
 
-<section class="help" aria-labelledby="help-heading">
-	<h2 id="help-heading" class="group-title">Help &amp; privacy</h2>
-	<ul class="grouped">
-		<li>
-			<a
-				class="grouped-row"
-				href="mailto:{FEEDBACK}?subject={encodeURIComponent('home base feedback')}"
-				><span class="grouped-label">Send feedback or ask for help</span><span
-					class="grouped-chevron"><Icon name="chevron" size={16} /></span
-				></a
-			>
-		</li>
-		<li>
-			<a class="grouped-row" href="/privacy"
-				><span class="grouped-label">Privacy</span><span class="grouped-chevron"
-					><Icon name="chevron" size={16} /></span
-				></a
-			>
-		</li>
-		<li>
-			<a class="grouped-row" href="/release-notes"
-				><span class="grouped-label">Release notes</span><span class="grouped-chevron"
-					><Icon name="chevron" size={16} /></span
-				></a
-			>
-		</li>
-		<li>
-			<a class="grouped-row" href="/account/export" download data-sveltekit-reload
-				><span class="grouped-label">Download my data</span><span class="grouped-chevron"
-					><Icon name="chevron" size={16} /></span
-				></a
-			>
-		</li>
-		<li>
-			<a
-				class="grouped-row"
-				href="mailto:{FEEDBACK}?subject={encodeURIComponent(
-					'Delete my home base account'
-				)}&body={encodeURIComponent(
-					'Please delete my home base account. I’m writing from the email address I signed up with.'
-				)}"
-				><span class="grouped-label">Delete my account</span><span class="grouped-chevron"
-					><Icon name="chevron" size={16} /></span
-				></a
-			>
-		</li>
-	</ul>
-	<p class="group-note">Deleting your account is done by email for now, within 30 days.</p>
-</section>
-
-<ul class="grouped more" aria-label="Account">
-	<li>
-		<a class="grouped-row" href="/profile"
-			><span class="grouped-label">You &amp; friends</span><span class="grouped-chevron"
-				><Icon name="chevron" size={16} /></span
-			></a
-		>
-	</li>
-	<li>
-		<a class="grouped-row" href="/home/sitter"
-			><span class="grouped-label">House-sitter link</span><span class="grouped-chevron"
-				><Icon name="chevron" size={16} /></span
-			></a
-		>
-	</li>
-	<li>
-		<a class="grouped-row" href="/home/settings"
-			><span class="grouped-label">Home settings</span><span class="grouped-chevron"
-				><Icon name="chevron" size={16} /></span
-			></a
-		>
-	</li>
-	{#if !data.sampleMode}
-		<li>
-			<form method="POST" action="/logout" onsubmit={() => forgetData({ onPhone: true })}>
-				<button class="grouped-row danger">Sign out</button>
-			</form>
-		</li>
-	{/if}
-</ul>
-
 <style>
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.household {
+		margin: -6px 0 0;
+		color: var(--colour-text-muted);
+	}
+
+	/* The bell: a glass circle the size of a tap. */
+	.tool {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: var(--tap-target);
+		height: var(--tap-target);
+		border-radius: 50%;
+		background: var(--colour-fill);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
+		color: var(--colour-text);
+	}
+
+	/* What's new: one row, the faces it's from and the newest line. */
+	.news {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 56px;
+		margin-top: var(--space-l);
+		padding: 10px 14px;
+		border-radius: var(--radius-tile);
+		background: var(--colour-fill);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.faces {
+		display: flex;
+		flex: none;
+	}
+
+	.faces > :global(*:not(:first-child)) {
+		margin-left: -8px;
+	}
+
+	.news-text {
+		flex: 1;
+		min-width: 0;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	.news-text strong {
+		color: var(--colour-text);
+	}
+
 	/* The account button: a 44px target around your 36px face, with the request dot. */
 	.me {
+		padding: 0;
+		border: 0;
+		background: none;
 		position: relative;
 		display: grid;
 		place-items: center;
@@ -345,17 +363,5 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-	}
-
-	.help {
-		margin-top: var(--space-2xl);
-	}
-
-	.more {
-		margin-top: var(--space-xl);
-	}
-
-	.more form {
-		margin: 0;
 	}
 </style>

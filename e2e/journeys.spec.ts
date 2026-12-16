@@ -35,6 +35,15 @@ async function recordFormFields(page: Page) {
 const sentFields = (page: Page) =>
 	page.evaluate(() => (window as unknown as { sentFields?: string[][] }).sentFields ?? []);
 
+/** Home › your face: the You sheet (profile, preferences, home settings, help, your data). */
+async function openYou(page: Page) {
+	await open(page, '/home');
+	await page.getByRole('button', { name: /^You\b/ }).click();
+	const sheet = page.getByRole('dialog', { name: 'You' });
+	await expect(sheet).toBeVisible();
+	return sheet;
+}
+
 /** Fails the test on any uncaught error in the page. */
 function watchErrors(page: Page) {
 	const errors: string[] = [];
@@ -619,15 +628,13 @@ test('Invite links: make one, open it, revoke it', async ({ page, context }) => 
 
 test('Help & privacy: privacy page, release notes, data download, leaving', async ({ page }) => {
 	const errors = watchErrors(page);
-	await open(page, '/home');
-	await page.getByRole('link', { name: 'Privacy' }).click();
+	await (await openYou(page)).getByRole('link', { name: 'Privacy' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy');
 	await expect(page.getByText('No ads, no analytics, no trackers.')).toBeVisible();
 	await expect(page.getByRole('cell', { name: 'hb-theme' })).toBeVisible();
 
 	// Release notes sit under Privacy, with the Home Screen guide and the version's notes.
-	await open(page, '/home');
-	await page.getByRole('link', { name: 'Release notes' }).click();
+	await (await openYou(page)).getByRole('link', { name: 'Release notes' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Release notes');
 	await expect(
 		page.getByRole('heading', { name: 'Add home base to your Home Screen' })
@@ -637,10 +644,10 @@ test('Help & privacy: privacy page, release notes, data download, leaving', asyn
 	await page.getByRole('link', { name: 'Home', exact: true }).first().click();
 	await expect(page).toHaveURL(/\/home$/);
 
-	await open(page, '/home');
+	const you = await openYou(page);
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
-		page.getByRole('link', { name: 'Download my data' }).click()
+		you.getByRole('link', { name: 'Download my data' }).click()
 	]);
 	expect(download.suggestedFilename()).toMatch(/^home-base-\d{4}-\d{2}-\d{2}\.json$/);
 	const file = JSON.parse(
@@ -772,12 +779,8 @@ test('Friends and postcards: profile, friends, a friend link, a postcard and a r
 	context
 }) => {
 	const errors = watchErrors(page);
-	// Your face, top right on the Home tab, opens You & friends.
-	await open(page, '/home');
-	await page
-		.getByRole('link', { name: /^You & friends/ })
-		.first()
-		.click();
+	// Your face, top right on the Home tab, opens the You sheet; your card there, You & friends.
+	await (await openYou(page)).getByRole('link', { name: /^You & friends/ }).click();
 	await expect(page).toHaveURL(/\/profile$/);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('You & friends');
 	await expect(page.locator('.friend', { hasText: 'Sam' })).toContainText('The Terrace');
@@ -870,8 +873,7 @@ test('House-sitter link: pick what to share, open it signed out, stop it', async
 	browser
 }) => {
 	const errors = watchErrors(page);
-	await open(page, '/home');
-	await page.getByRole('link', { name: 'House-sitter link' }).click();
+	await (await openYou(page)).getByRole('link', { name: 'House-sitter link' }).click();
 	await page.getByLabel('Who it’s for').fill(`Sam ${run}`);
 	await page.getByLabel('A message for them').fill('Feed Pickles twice a day.');
 	await page.getByRole('checkbox', { name: /Wifi/ }).check();
@@ -1308,15 +1310,13 @@ test('Friend requests: a dot on Home, accept one, send by code, send from a prof
 	// Jo asked to be friends: a dot on the Home tab, and the request at the top of your profile.
 	await open(page, '/home');
 	const jo = page.locator('.request', { hasText: 'Jo' });
-	if (await page.getByRole('img', { name: /friend request/ }).count()) {
-		await page
-			.getByRole('link', { name: /^You & friends/ })
-			.first()
-			.click();
+	if (await page.getByRole('button', { name: /friend request/ }).count()) {
+		await (await openYou(page)).getByRole('link', { name: /^You & friends/ }).click();
 		await expect(jo).toContainText('The Terrace');
 		await jo.getByRole('button', { name: 'Accept' }).click();
 		await expect(page.locator('.friend', { hasText: 'Jo' })).toBeVisible();
-		await expect(page.getByRole('img', { name: /friend request/ })).toHaveCount(0);
+		await open(page, '/home');
+		await expect(page.getByRole('button', { name: /friend request/ })).toHaveCount(0);
 	}
 
 	// Their code, typed loosely: lower case, no dash.
@@ -1413,15 +1413,13 @@ test('Notifications: what’s new on Home, the full list, and turning them on fo
 	page
 }) => {
 	const errors = watchErrors(page);
+	// Home: what's new in one row, and a bell; both open the full list.
 	await open(page, '/home');
-	const centre = page.locator('section', {
-		has: page.getByRole('heading', { name: 'What’s new' })
-	});
-	await expect(centre.getByText('Chris loved your post')).toBeVisible();
-	await expect(centre.getByRole('button', { name: 'Accept' })).toBeVisible();
-
-	await centre.getByRole('link', { name: 'See all' }).click();
+	await expect(page.getByRole('link', { name: /^Notifications/ })).toBeVisible();
+	await page.getByRole('link', { name: /^What’s new: Chris loved your post/ }).click();
 	await expect(page.getByRole('heading', { name: 'Notifications', level: 1 })).toBeVisible();
+	await expect(page.getByText('Chris loved your post')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Accept' }).first()).toBeVisible();
 	await expect(page.getByText('Chris added Groceries')).toBeVisible();
 
 	// Tapping one goes where it's about.
