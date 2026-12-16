@@ -57,7 +57,7 @@ textarea.field-input {
 }
 
 .field-input[aria-invalid='true'] {
-	border-color: var(--colour-accent);
+	border-color: var(--colour-danger);
 }
 
 /* iOS renders date and time inputs with its own picker; keep them the same height. */
@@ -70,7 +70,7 @@ textarea.field-input {
 
 .field-error {
 	font-size: var(--text-caption);
-	color: var(--colour-accent);
+	color: var(--colour-danger);
 }
 
 .field-row {
@@ -240,7 +240,7 @@ legend.field-label {
 
 .form-message {
 	font-size: var(--text-small);
-	color: var(--colour-accent);
+	color: var(--colour-danger);
 }
 
 .form-success {

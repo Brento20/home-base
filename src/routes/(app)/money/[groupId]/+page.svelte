@@ -227,7 +227,7 @@
 	}
 
 	.headline.owed {
-		color: var(--colour-accent);
+		color: var(--colour-text);
 	}
 
 	.debts {

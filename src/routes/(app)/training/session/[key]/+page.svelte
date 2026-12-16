@@ -215,7 +215,7 @@
 	.cue {
 		margin: 2px 0 0;
 		font-size: var(--text-caption);
-		color: var(--colour-accent);
+		color: var(--colour-text-muted);
 	}
 
 	.toggle {

@@ -309,7 +309,7 @@
 		font-size: var(--text-caption);
 		font-weight: var(--weight-medium);
 		letter-spacing: var(--tracking-label);
-		color: var(--colour-accent);
+		color: var(--colour-text-muted);
 	}
 
 	h1 {

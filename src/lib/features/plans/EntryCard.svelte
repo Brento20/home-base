@@ -88,7 +88,7 @@
 		grid-column: 1;
 		align-items: center;
 		gap: 6px;
-		color: var(--colour-accent);
+		color: var(--colour-text-muted);
 	}
 
 	.when.dinner {

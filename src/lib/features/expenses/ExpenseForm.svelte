@@ -787,7 +787,7 @@
 	}
 
 	.result .problem {
-		color: var(--colour-accent);
+		color: var(--colour-danger);
 	}
 
 	.result .hint {
