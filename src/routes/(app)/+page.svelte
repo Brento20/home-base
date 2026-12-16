@@ -11,6 +11,7 @@
 	import WeekSummary from '#lib/features/today/WeekSummary.svelte';
 	import { dayLine, type HeadsUp, type Weather } from '#lib/features/weather/weather.js';
 	import Icon from '#lib/ui/Icon.svelte';
+	import NewButton from '#lib/ui/NewButton.svelte';
 	import { displayPrefs } from '#lib/display.svelte.js';
 	import { formatTodayHeading } from '#lib/time.js';
 	import { kept } from '#lib/ui/kept.svelte.js';
@@ -75,6 +76,31 @@
 				/></span
 			>
 		</h1>
+		<div class="tools">
+			<NewButton
+				label="New task, plan, dinner, post or note"
+				choices={[
+					{
+						label: 'Task',
+						sub: 'A job for anyone, or someone',
+						icon: 'task',
+						href: '/lists/tasks/new'
+					},
+					{ label: 'Plan', sub: 'Something on a day', icon: 'calendar', href: '/plans/new' },
+					{ label: 'Dinner', sub: 'Plan this week’s dinners', icon: 'utensils', href: '/dinner' },
+					{ label: 'Post', sub: 'An update for the home feed', icon: 'post', href: '/feed/new' },
+					{
+						label: 'Note',
+						sub: 'For the house: codes, how-tos',
+						icon: 'note',
+						href: '/home/notes/new'
+					}
+				]}
+			/>
+		</div>
+	</div>
+	<!-- The week's scores under the date: a tap opens Points. -->
+	<div class="scores">
 		<ScoreAvatars people={data.household.members} scores={today?.scores ?? null} />
 	</div>
 	<!-- Only when it matters (rain on its way, a storm, a hot or gusty day): one quiet line. -->
@@ -263,9 +289,14 @@
 		gap: 12px;
 	}
 
-	/* Larger Text: the date takes the whole width, the scores go under it. */
-	:global([data-text-size='large']) .heading {
-		flex-direction: column;
+	.scores {
+		display: flex;
+	}
+
+	.tools {
+		display: flex;
+		flex: none;
+		align-items: center;
 		gap: var(--space-s);
 	}
 </style>

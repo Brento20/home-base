@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { staleDomains } from '#lib/data/client.js';
 	import YouSheet from '#lib/features/account/YouSheet.svelte';
+	import NewButton from '#lib/ui/NewButton.svelte';
 	import { pick } from '#lib/copy/pick.js';
 	import { EMPTY } from '#lib/copy/voice.js';
 	import ChoreRoster from '#lib/features/home/ChoreRoster.svelte';
@@ -90,6 +91,35 @@
 <PageHeader title="Home">
 	{#snippet action()}
 		<div class="tools">
+			<NewButton
+				label="New note, contact or task"
+				choices={[
+					{
+						label: 'Note',
+						sub: 'For the house: codes, how-tos',
+						icon: 'note',
+						href: '/home/notes/new'
+					},
+					{
+						label: 'Contact',
+						sub: 'A plumber, the agent',
+						icon: 'call',
+						href: '/home/notes/new?template=contact'
+					},
+					{
+						label: 'Wi-Fi',
+						sub: 'Shared as a QR code',
+						icon: 'wifi',
+						href: '/home/notes/new?template=wifi'
+					},
+					{
+						label: 'Task',
+						sub: 'A job for anyone, or someone',
+						icon: 'task',
+						href: '/lists/tasks/new'
+					}
+				]}
+			/>
 			<a
 				class="tool"
 				href="/notifications"
@@ -142,8 +172,7 @@
 					</span>
 				{/if}
 				<span class="news-text">
-					{#if data.unread}<strong>{data.unread} new</strong> ·
-					{/if}{newest.title}
+					{#if data.unread}<strong>{data.unread} new</strong>&nbsp;·&#32;{/if}{newest.title}
 				</span>
 				<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
 			</a>
