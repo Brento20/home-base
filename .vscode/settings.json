@@ -1,0 +1,16 @@
+{
+	"files.watcherExclude": {
+		"**/.svelte-kit/output/**": true,
+		"**/.svelte-kit/cloudflare/**": true,
+		"**/.svelte-kit/cloudflare-tmp/**": true,
+		"**/.wrangler/**": true,
+		"**/test-results/**": true,
+		"**/playwright-report/**": true
+	},
+	"search.exclude": {
+		"**/.svelte-kit": true,
+		"**/.wrangler": true,
+		"**/test-results": true,
+		"**/playwright-report": true
+	}
+}
