@@ -127,8 +127,9 @@
 			<li>
 				<strong>Small touches.</strong> Switches squash under your finger. A slow Save, a send to Hevy
 				or a photo upload fills its button as it goes. The ⋯ menu on a post grows out of the ⋯, and giving
-				a reaction makes it pop. Picking one of a row of options slides the highlight across. Tapping
-				into a search brings in Cancel, and an armed Delete shows the seconds you have left to tap again.
+				a reaction makes it pop. In Display’s settings, picking an option slides the highlight across.
+				Tapping into a search brings in Cancel, and an armed Delete shows the seconds you have left to
+				tap again.
 			</li>
 			<li>
 				Calmer screens: cards are quieter, and the one thing each screen is about catches the light.

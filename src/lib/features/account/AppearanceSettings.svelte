@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { glideMark } from '#lib/ui/glide-mark.js';
 	/**
 	 * Appearance, laid out like the iPhone's Settings: Automatic, Light or Dark as three little
 	 * screens with a tick underneath (Automatic, the default, is half of each and follows the
@@ -96,16 +95,7 @@
 <section class="appearance" aria-labelledby="appearance-heading">
 	<h2 id="appearance-heading" class="section-label caption-label">Appearance</h2>
 
-	<div
-		class="modes"
-		role="radiogroup"
-		aria-label="Light or dark"
-		{@attach glideMark(
-			MODES.findIndex((mode) => mode.value === theme.mode),
-			'.tick'
-		)}
-	>
-		<span class="glide-mark tick-mark" aria-hidden="true"></span>
+	<div class="modes" role="radiogroup" aria-label="Light or dark">
 		{#each MODES as mode (mode.value)}
 			<label class="mode" class:on={theme.mode === mode.value}>
 				<input
@@ -225,7 +215,6 @@
 
 	/* Automatic, Light or Dark: three little screens side by side. */
 	.modes {
-		position: relative;
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--space-m);
@@ -322,37 +311,9 @@
 		color: var(--colour-on-accent);
 	}
 
-	/* The filled tick is one mark that glides to the chosen tile's tick (glideMark); the check
-	   sits on top of it. */
-	.tick-mark {
-		border-radius: 50%;
-		background: var(--colour-accent);
-	}
-
-	.mode {
-		z-index: 1;
-	}
-
 	.mode.on .tick {
+		background: var(--colour-accent);
 		box-shadow: none;
-	}
-
-	/* The check lands as the mark arrives. */
-	.tick :global(svg) {
-		animation: tick-in 260ms var(--ease-out) 180ms both;
-	}
-
-	@keyframes tick-in {
-		from {
-			opacity: 0;
-			transform: scale(0.6);
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.tick :global(svg) {
-			animation: none;
-		}
 	}
 
 	/* A grouped list, as in Settings: one card, rows split by hairlines. */

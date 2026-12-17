@@ -95,7 +95,8 @@ legend.field-label {
 
 /*
  * Pill glide (src/lib/ui/glide-mark.ts): the chosen choice's highlight is one mark under the
- * row that springs to the new choice. Each group styles its mark's look; this is the motion.
+ * row that springs to the new choice. Only for choices on one shared track (a segmented
+ * control); separate pills or tiles just switch. Each group styles its mark; this is the motion.
  */
 .glide-mark {
 	position: absolute;
@@ -149,27 +150,6 @@ legend.field-label {
 	border-color: var(--colour-accent-edge);
 	background: var(--colour-accent-soft);
 	color: var(--colour-text);
-}
-
-/* With a glide mark (the expense split), the mark is the chosen pill's fill and edge. */
-.choice-pills:has(> .glide-mark) {
-	position: relative;
-}
-
-.choice-pills > .glide-mark {
-	border: var(--hairline) solid var(--colour-accent-edge);
-	border-radius: var(--radius-pill);
-	background: var(--colour-accent-soft);
-	box-sizing: border-box;
-}
-
-.choice-pills:has(> .glide-mark) > .choice-pill {
-	z-index: 1;
-}
-
-.choice-pills:has(> .glide-mark) > .choice-pill:has(input:checked) {
-	border-color: transparent;
-	background: none;
 }
 
 .choice-pill:has(input:focus-visible) {
