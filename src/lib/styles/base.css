@@ -328,6 +328,35 @@ html[data-nav] [data-still='plus'] {
 	animation-timing-function: var(--ease-out);
 }
 
+/*
+ * Going to a screen from a link in an open sheet (the You sheet): the sheet gets its own layer
+ * and slides down and away as it would on close, over the new screen coming in. The screen
+ * that was under the sheet is never shown bare, as it would be for a moment otherwise (the
+ * sheet and its dimming live in the top layer, which the new screen covers at once).
+ */
+html[data-nav] dialog.sheet[open] .panel {
+	view-transition-name: sheet;
+}
+
+::view-transition-group(sheet) {
+	animation: none;
+}
+
+::view-transition-old(sheet) {
+	animation: sheet-away var(--duration-sheet) var(--ease-drawer) both;
+}
+
+html[data-from-sheet]::view-transition-old(page) {
+	animation: none;
+	opacity: 0;
+}
+
+@keyframes sheet-away {
+	to {
+		transform: translateY(100%);
+	}
+}
+
 ::view-transition-group(tab-bar),
 ::view-transition-group(fade-bottom),
 ::view-transition-group(fade-top),
@@ -432,6 +461,10 @@ html[data-nav='pop'] {
 	::view-transition-group(page),
 	::view-transition-group(page-plus) {
 		animation-duration: 0s;
+	}
+
+	::view-transition-old(sheet) {
+		animation: page-fade-out 120ms ease both;
 	}
 
 	::view-transition-old(page) {

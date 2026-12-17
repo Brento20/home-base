@@ -41,6 +41,9 @@ export function usePageTransitions() {
 
 		const root = document.documentElement;
 		root.dataset.nav = directionFor(from.url.pathname, to.url.pathname);
+		// Leaving from a link in an open sheet (the You sheet): the sheet slides away over the new
+		// screen, and the screen under it never shows on its own (base.css).
+		if (document.querySelector('dialog.sheet[open]')) root.dataset.fromSheet = '';
 		// Where the old screen sits in the window: above the top if you'd scrolled down.
 		const oldTop = document.querySelector('[data-page]')?.getBoundingClientRect().top ?? 0;
 
@@ -67,6 +70,7 @@ export function usePageTransitions() {
 				.catch(() => {})
 				.finally(() => {
 					delete root.dataset.nav;
+					delete root.dataset.fromSheet;
 					root.style.removeProperty('--page-shift');
 				});
 		});
@@ -85,9 +89,14 @@ export function usePageTransitions() {
 
 /**
  * The parts of a screen that step in one by one. A main stack or form steps in by its children;
- * a Reveal wrapper (display: contents, so it has no box to animate) by whatever it holds.
+ * a Reveal wrapper (display: contents, so it has no box to animate) by whatever it holds. The
+ * screen's + (data-still="plus") never steps in: it held still through the page change, so the
+ * section around it steps in by its other parts and the + stays where it is.
  */
 function sectionsOf(element: Element): Element[] {
+	if (element.matches('[data-still="plus"]')) return [];
+	if (element.querySelector('[data-still="plus"]'))
+		return [...element.children].flatMap(sectionsOf);
 	if (element.classList.contains('reveal')) return [...element.children].flatMap(sectionsOf);
 	if (element.matches('.stack, .form-stack, [data-view-content]'))
 		return [...element.children].flatMap((child) =>
