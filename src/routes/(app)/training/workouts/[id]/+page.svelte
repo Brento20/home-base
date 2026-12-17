@@ -133,8 +133,8 @@
 		{#if !compared}
 			<div><StatTile label="Sets" value={summary.sets.now} small /></div>
 		{/if}
-		{#each summary.bests as best (best.templateId)}
-			<div class="full">
+		{#each summary.bests as best, index (best.templateId)}
+			<div class="full best" style:--i={index}>
 				<StatTile
 					label={best.title}
 					value={number(best.weightKg)}
@@ -253,6 +253,34 @@
 
 	.tiles > div {
 		display: grid;
+	}
+
+	/* The one celebration here: new bests rise into place one after another, just after the
+	   page lands, the gaps shrinking as they go. Decoration only; they're there to tap at once.
+	   Reduce Motion: they fade in together. */
+	.best {
+		animation: best-in 320ms var(--ease-out) both;
+		animation-delay: calc(140ms + sqrt(var(--i)) * 70ms);
+	}
+
+	@keyframes best-in {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+
+	@keyframes best-fade {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.best {
+			animation-name: best-fade;
+			animation-delay: 140ms;
+		}
 	}
 
 	.wide {

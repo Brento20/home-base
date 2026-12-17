@@ -730,6 +730,29 @@
 		background: var(--colour-well);
 	}
 
+	/* Switching to Exact amounts or Percent brings a box into each row: it settles in from a
+	   touch smaller rather than popping in. Reduce Motion: the fade alone. */
+	.mini {
+		transition:
+			opacity var(--duration-quick) var(--ease-out),
+			transform var(--duration-quick) var(--ease-out);
+	}
+
+	@starting-style {
+		.mini {
+			opacity: 0;
+			transform: scale(0.96);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		@starting-style {
+			.mini {
+				transform: none;
+			}
+		}
+	}
+
 	.mini:focus-within {
 		border-color: var(--colour-accent-edge);
 		box-shadow: 0 0 0 3px var(--colour-accent-soft);

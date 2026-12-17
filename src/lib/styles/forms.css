@@ -342,6 +342,35 @@ legend.field-label {
 	color: var(--colour-danger);
 }
 
+/*
+ * A problem under a field or a form arrives rather than popping in: it drops 4px into place
+ * as it fades up (@starting-style, so it plays whenever one appears). Reduce Motion: the fade
+ * alone.
+ */
+.field-error,
+.form-message {
+	transition:
+		opacity var(--duration-quick) var(--ease-out),
+		transform var(--duration-quick) var(--ease-out);
+}
+
+@starting-style {
+	.field-error,
+	.form-message {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	@starting-style {
+		.field-error,
+		.form-message {
+			transform: none;
+		}
+	}
+}
+
 .form-success {
 	font-size: var(--text-small);
 	color: var(--colour-text);
