@@ -99,6 +99,19 @@
 
 	<section id="version-1-6">
 		<h2>Version 1.6 · 16 December 2026</h2>
+		<h3>New</h3>
+		<ul>
+			<li>
+				<strong>Screenshot to plan.</strong> On New plan, add a screenshot of a ticket, an invite or a
+				booking (or paste one you’ve copied) and the day, time, place and booking details fill themselves
+				in, ready to check.
+			</li>
+			<li>
+				Three more expense categories: Entertainment, Night out and Repayment, so less ends up in
+				Other.
+			</li>
+			<li>Lamb and goat join the proteins in Plan dinner.</li>
+		</ul>
 		<h3>Changed</h3>
 		<ul>
 			<li>

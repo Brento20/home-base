@@ -273,8 +273,13 @@ export function findRecipeData(html: string): Record<string, unknown> | null {
 /** Words that tag a recipe's protein, checked against ingredient names. */
 const PROTEIN_WORDS: Record<(typeof PROTEIN_OPTIONS)[number], RegExp> = {
 	chicken: /\bchicken\b(?!\s+(stock|broth|bouillon|powder|salt))/i,
-	beef: /\b(beef|steak|brisket|mince(?!d)|veal)\b(?!\s+(stock|broth))/i,
+	// Plain "mince" is beef; lamb, pork, chicken, turkey or goat mince is that meat's.
+	beef: /\b(beef|steak|brisket|(?<!\b(lamb|pork|chicken|turkey|goat)\s)mince(?!d)|veal)\b(?!\s+(stock|broth))/i,
 	pork: /\b(pork|bacon|ham|pancetta|prosciutto|chorizo|sausages?)\b/i,
+	// Lamb shanks, lamb mince, a leg of lamb (mutton and hogget are lamb grown up); goat, or
+	// cabrito. Not lamb's lettuce, goat's cheese or goat milk.
+	lamb: /\b(lamb|mutton|hogget)\b(?!['’]?s?\s+(stock|broth|lettuce))/i,
+	goat: /\b(goat|cabrito)\b(?!['’]?s?\s+(cheese|milk|curd|feta|yoghurt|yogurt|stock))/i,
 	turkey: /\bturkey\b/i,
 	fish: /\b(fish|salmon|tuna|cod|snapper|barramundi|trout|basa|ling|mackerel|sardines?|anchov(y|ies))\b(?!\s+sauce)/i,
 	shellfish: /\b(prawns?|shrimp|scallops?|mussels?|clams?|crab|lobster|squid|calamari|octopus)\b/i,

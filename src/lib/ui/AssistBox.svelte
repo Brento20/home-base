@@ -13,8 +13,9 @@
 	 *
 	 * The page's action returns `{ assist: 'filled', ... }` or `{ assist: 'failed', ... }`;
 	 * pass that as `outcome`, and the real form's selector as `target`. `photo`: 'optional' adds
-	 * a photo button, 'only' is a single "Scan a receipt" style button that sends as soon as a
-	 * photo is chosen.
+	 * a photo button (`photoLabel` names it: "Screenshot" on New plan), 'only' is a single "Scan a
+	 * receipt" style button that sends as soon as a photo is chosen. With photos on, pasting a
+	 * picture into the box (a copied screenshot) adds it the same way.
 	 */
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -37,6 +38,8 @@
 		placeholder?: string;
 		multiline?: boolean;
 		photo?: 'none' | 'optional' | 'only';
+		/** The optional photo button's name, e.g. "Screenshot". */
+		photoLabel?: string;
 		submitLabel: string;
 		/** What it says while working on typed text, e.g. "Reading your recipe…". */
 		busyLabel: string;
@@ -69,6 +72,7 @@
 		placeholder,
 		multiline = false,
 		photo = 'none',
+		photoLabel = 'Photo',
 		submitLabel,
 		busyLabel,
 		photoBusyLabel = 'Reading your photo…',
@@ -156,7 +160,21 @@
 	onMount(() => clearTimers);
 
 	async function choose(event: Event) {
-		const file = (event.currentTarget as HTMLInputElement).files?.[0];
+		await take((event.currentTarget as HTMLInputElement).files?.[0]);
+	}
+
+	/** A picture pasted into the box (a copied screenshot) is added as the photo. */
+	function pasted(event: ClipboardEvent) {
+		if (photo === 'none' || busy) return;
+		const file = [...(event.clipboardData?.files ?? [])].find((item) =>
+			item.type.startsWith('image/')
+		);
+		if (!file) return;
+		event.preventDefault();
+		void take(file);
+	}
+
+	async function take(file: File | undefined) {
 		photoProblem = false;
 		chosen = null;
 		if (!file) return;
@@ -214,6 +232,7 @@
 					aria-label={label}
 					{placeholder}
 					bind:value={text}
+					onpaste={pasted}
 					maxlength="20000"></textarea>
 			{:else}
 				<input
@@ -221,6 +240,7 @@
 					aria-label={label}
 					{placeholder}
 					bind:value={text}
+					onpaste={pasted}
 					autocomplete="off"
 					maxlength="300"
 				/>
@@ -237,13 +257,17 @@
 				class:has={chosen}
 				class:ai-busy={busy && photo === 'only'}
 				class:tucked={busy && photo === 'optional'}
-				aria-label={busy && photo === 'optional' ? (chosen ? 'Photo added' : 'Photo') : undefined}
+				aria-label={busy && photo === 'optional'
+					? chosen
+						? `${photoLabel} added`
+						: photoLabel
+					: undefined}
 			>
 				<Icon name="camera" size={18} />
 				<span class="text"
 					>{#if photo === 'only'}{busy ? working : submitLabel}{:else}{chosen
-							? 'Photo added'
-							: 'Photo'}{/if}</span
+							? `${photoLabel} added`
+							: photoLabel}{/if}</span
 				>
 				<input
 					class="visually-hidden"

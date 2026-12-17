@@ -1,6 +1,8 @@
 /**
- * The categories an expense can be tagged with. Keys match the database check constraint in
- * supabase/migrations/20261118000000_expenses.sql; colours come from the chart tokens.
+ * The categories an expense can be tagged with. Keys match the database check constraints
+ * (latest: supabase/migrations/20261224000000_expense_categories.sql); colours come from the
+ * chart tokens. Every place a category shows, its name shows beside its colour: with twelve,
+ * colour alone can't tell them apart for everyone.
  */
 export const CATEGORIES = [
 	{ key: 'rent', label: 'Rent', colour: 'var(--chart-1)' },
@@ -11,6 +13,9 @@ export const CATEGORIES = [
 	{ key: 'events', label: 'Events', colour: 'var(--chart-6)' },
 	{ key: 'transport', label: 'Transport', colour: 'var(--chart-7)' },
 	{ key: 'household', label: 'Household', colour: 'var(--chart-8)' },
+	{ key: 'entertainment', label: 'Entertainment', colour: 'var(--chart-9)' },
+	{ key: 'night_out', label: 'Night out', colour: 'var(--chart-10)' },
+	{ key: 'repayment', label: 'Repayment', colour: 'var(--chart-11)' },
 	{ key: 'other', label: 'Other', colour: 'var(--chart-other)' }
 ] as const;
 
@@ -29,6 +34,21 @@ export const categoryColour = (key: string) => byKey.get(key)?.colour ?? 'var(--
  * keeps what it had. Earlier lists win: "Uber Eats" is eating out before "Uber" is transport.
  */
 const CATEGORY_WORDS: [CategoryKey, string[]][] = [
+	// First, so "Paying Chris back for dinner" is a repayment, not eating out.
+	[
+		'repayment',
+		[
+			'repayment',
+			'repay',
+			'repaid',
+			'pay back',
+			'paying back',
+			'paid back',
+			'payback',
+			'loan',
+			'iou'
+		]
+	],
 	[
 		'eating_out',
 		[
@@ -53,11 +73,27 @@ const CATEGORY_WORDS: [CategoryKey, string[]][] = [
 			'ramen',
 			'thai',
 			'burgers',
+			'yum cha',
+			'kebab'
+		]
+	],
+	// After eating out, so "Pub lunch" is lunch; "Drinks at the pub" is a night out.
+	[
+		'night_out',
+		[
+			'night out',
 			'pub',
 			'bar',
 			'drinks',
-			'yum cha',
-			'kebab'
+			'beers',
+			'cocktails',
+			'wine bar',
+			'club',
+			'clubbing',
+			'nightclub',
+			'karaoke',
+			'bottle shop',
+			'bottlo'
 		]
 	],
 	['rent', ['rent', 'bond', 'lease']],
@@ -116,11 +152,10 @@ const CATEGORY_WORDS: [CategoryKey, string[]][] = [
 			'bakery'
 		]
 	],
+	// Before events, so "Concert tickets" is entertainment.
 	[
-		'events',
+		'entertainment',
 		[
-			'tickets',
-			'ticket',
 			'concert',
 			'gig',
 			'movie',
@@ -128,16 +163,21 @@ const CATEGORY_WORDS: [CategoryKey, string[]][] = [
 			'cinema',
 			'theatre',
 			'show',
-			'festival',
-			'party',
-			'birthday',
-			'present',
-			'gift',
-			'wedding',
+			'comedy',
+			'netflix',
+			'spotify',
+			'stan',
+			'binge',
+			'disney',
+			'streaming',
+			'games',
+			'bowling',
+			'arcade',
 			'museum',
 			'zoo'
 		]
 	],
+	['events', ['tickets', 'ticket', 'festival', 'party', 'birthday', 'present', 'gift', 'wedding']],
 	[
 		'transport',
 		[
@@ -195,6 +235,8 @@ const wordsOf = (text: string) =>
 export function guessCategory(text: string): CategoryKey | null {
 	const words = wordsOf(text);
 	if (words.trim() === '') return null;
+	// "Paying Chris back", "paid Sam back for the tickets": a name can sit inside the phrase.
+	if (/ (pay|paying|paid|pays) (\S+ ){0,3}back /.test(words)) return 'repayment';
 	for (const [key, phrases] of CATEGORY_WORDS) {
 		if (phrases.some((phrase) => words.includes(` ${wordsOf(phrase).trim()} `))) return key;
 	}

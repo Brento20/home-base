@@ -211,6 +211,11 @@
 	--chart-6: #0ca30c;
 	--chart-7: #9085e9;
 	--chart-8: #e66767;
+	/* Added with Entertainment, Night out and Repayment: in the same lightness band as 1 to 8,
+	   and as far from them and each other as twelve colours allow. Names always sit beside them. */
+	--chart-9: #1089a0;
+	--chart-10: #d762d5;
+	--chart-11: #7d8118;
 	--chart-other: #8d8a86;
 
 	/* Motion */

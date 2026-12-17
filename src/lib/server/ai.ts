@@ -21,7 +21,7 @@ const SHARP_MODEL = 'claude-sonnet-5-5';
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
-type ContentBlock =
+export type ContentBlock =
 	| { type: 'text'; text: string }
 	| { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
 

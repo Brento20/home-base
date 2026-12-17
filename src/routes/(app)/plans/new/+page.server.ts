@@ -3,7 +3,7 @@ import { getPost } from '#lib/features/feed/feed.server.js';
 import { draftFromPost } from '#lib/features/feed/plan-draft.js';
 import { createPlan, parsePlanForm } from '#lib/features/plans/plans.server.js';
 import { readPlan } from '#lib/features/plans/quick.server.js';
-import { aiConfigured } from '#lib/server/ai.js';
+import { aiConfigured, imageBlock } from '#lib/server/ai.js';
 import { isValidDateISO, todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -33,15 +33,16 @@ export const actions: Actions = {
 		redirect(303, `/plans/${id}`);
 	},
 
-	/** "Describe it": fills the form from a sentence, or says to fill it in by hand. */
+	/** "Describe it": fills the form from a sentence or a screenshot, or says to fill it in by hand. */
 	describe: async ({ request }) => {
 		const form = await request.formData();
 		const text = String(form.get('text') ?? '')
 			.trim()
 			.slice(0, 300);
 		const postId = String(form.get('postId') ?? '') || null;
-		if (!aiConfigured || !text) return { assist: 'failed' as const, postId };
-		const values = await readPlan(text, todayISO());
+		const screenshot = await imageBlock(form.get('photo'));
+		if (!aiConfigured || (!text && !screenshot)) return { assist: 'failed' as const, postId };
+		const values = await readPlan(text, todayISO(), screenshot);
 		if (!values) return { assist: 'failed' as const, postId };
 		return { assist: 'filled' as const, values, postId };
 	}

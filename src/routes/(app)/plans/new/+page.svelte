@@ -49,10 +49,13 @@
 	<AssistBox
 		action="?/describe"
 		target=".plan-form"
-		label="Say it how you’d text it, and the day, time and place fill themselves in."
+		label="Say it how you’d text it, or add a screenshot of a ticket, invite or booking. The day, time and place fill themselves in."
 		placeholder="Dinner with Sam at Fratelli, Saturday 7"
+		photo="optional"
+		photoLabel="Screenshot"
 		submitLabel="Fill it in"
 		busyLabel="Working out when and where…"
+		photoBusyLabel="Reading the screenshot…"
 		outcome={form && 'assist' in form ? form.assist : null}
 		focusOnFail="#plan-title"
 		initial={data.text}
