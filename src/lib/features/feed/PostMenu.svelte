@@ -5,6 +5,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
+	import { foldAway } from '#lib/ui/motion.js';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	interface Props {
@@ -51,8 +52,14 @@
 	</button>
 
 	{#if open}
-		<div class="menu" role="menu">
-			<a class="item" role="menuitem" href="/plans/new?post={postId}" onclick={close}>
+		<div class="menu" role="menu" out:foldAway>
+			<a
+				class="item"
+				style="--i: 0"
+				role="menuitem"
+				href="/plans/new?post={postId}"
+				onclick={close}
+			>
 				<Icon name="plans" size={18} /> Create event
 			</a>
 			{#if mine}
@@ -65,6 +72,7 @@
 				>
 					<button
 						class="item danger"
+						style="--i: 1"
 						role="menuitem"
 						onclick={(event) => {
 							if (armed) return;
@@ -116,14 +124,19 @@
 			var(--shadow-lift);
 		-webkit-backdrop-filter: var(--glass-blur);
 		backdrop-filter: var(--glass-blur);
-		transform-origin: top right;
-		animation: menu-in var(--duration-settle) var(--spring-soft);
+		/* Origin-aware: it grows out of the ⋯ that opened it (the trigger's centre, just above
+		   the menu's top right) and folds back into it (foldAway). */
+		transform-origin: calc(100% - 16px) -22px;
+		animation: menu-in 460ms var(--spring-soft);
 	}
 
 	@keyframes menu-in {
 		from {
 			opacity: 0;
-			transform: scale(0.94);
+			transform: scale(0.35);
+		}
+		35% {
+			opacity: 1;
 		}
 	}
 
@@ -146,6 +159,16 @@
 		font-size: var(--text-small);
 		text-align: left;
 		text-decoration: none;
+		/* Each row settles in just after the menu, one after the other. */
+		animation: item-in 320ms var(--ease-out) both;
+		animation-delay: calc(80ms + var(--i, 0) * 45ms);
+	}
+
+	@keyframes item-in {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
 	}
 
 	.item:global([data-pressed]) {
@@ -162,7 +185,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.menu {
+		.menu,
+		.item {
 			animation: none;
 		}
 	}

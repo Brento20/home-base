@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { working } from './working.js';
 	/**
 	 * A long form's save button, docked above the tab bar (ActionDock) so it's always in reach
 	 * instead of waiting at the foot of the form, and riding on the keyboard while you type, the
@@ -22,7 +23,7 @@
 </script>
 
 <ActionDock lift={keyboard.current}>
-	<button class="button-primary act save" disabled={saving || disabled}>
+	<button class="button-primary act save" disabled={saving || disabled} {@attach working(saving)}>
 		{saving ? busyLabel : label}
 	</button>
 </ActionDock>

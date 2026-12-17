@@ -93,6 +93,32 @@ legend.field-label {
 	margin-top: 4px;
 }
 
+/*
+ * Pill glide (src/lib/ui/glide-mark.ts): the chosen choice's highlight is one mark under the
+ * row that springs to the new choice. Each group styles its mark's look; this is the motion.
+ */
+.glide-mark {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 0;
+	pointer-events: none;
+}
+
+.glide-mark[data-placed] {
+	transition:
+		transform 460ms var(--spring-soft),
+		width 460ms var(--spring-soft),
+		height 460ms var(--spring-soft),
+		opacity var(--duration-quick) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.glide-mark[data-placed] {
+		transition: none;
+	}
+}
+
 /* Radio choices drawn as a row of pills. */
 .choice-pills {
 	display: flex;
@@ -125,6 +151,27 @@ legend.field-label {
 	color: var(--colour-text);
 }
 
+/* With a glide mark (the expense split), the mark is the chosen pill's fill and edge. */
+.choice-pills:has(> .glide-mark) {
+	position: relative;
+}
+
+.choice-pills > .glide-mark {
+	border: var(--hairline) solid var(--colour-accent-edge);
+	border-radius: var(--radius-pill);
+	background: var(--colour-accent-soft);
+	box-sizing: border-box;
+}
+
+.choice-pills:has(> .glide-mark) > .choice-pill {
+	z-index: 1;
+}
+
+.choice-pills:has(> .glide-mark) > .choice-pill:has(input:checked) {
+	border-color: transparent;
+	background: none;
+}
+
 .choice-pill:has(input:focus-visible) {
 	outline: 2px solid var(--colour-accent);
 	outline-offset: 2px;
@@ -149,6 +196,77 @@ legend.field-label {
 
 .button-primary:disabled {
 	opacity: 0.6;
+}
+
+/*
+ * Button to progress (src/lib/ui/working.ts): a slow job's fill sweeps across the button behind
+ * its label, easing toward the end, then runs out and fades when it's done. A button that's
+ * working stays at full strength, though it can't be pressed again.
+ */
+[data-working],
+[data-work-done] {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+}
+
+[data-working]:disabled {
+	opacity: 1;
+}
+
+[data-working]::before,
+[data-work-done]::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: color-mix(in oklab, currentColor 20%, transparent);
+	transform-origin: left;
+	pointer-events: none;
+}
+
+[data-working]::before {
+	animation: work-fill 14s cubic-bezier(0.08, 0.75, 0.2, 1) 300ms both;
+}
+
+[data-work-done]::before {
+	animation: work-done 650ms var(--ease-out) both;
+}
+
+@keyframes work-fill {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(0.92);
+	}
+}
+
+@keyframes work-done {
+	from {
+		transform: scaleX(0.6);
+	}
+	45% {
+		transform: scaleX(1);
+		opacity: 1;
+	}
+	to {
+		transform: scaleX(1);
+		opacity: 0;
+	}
+}
+
+/* With Reduce Motion: a steady tint while it works, and no sweep. */
+@media (prefers-reduced-motion: reduce) {
+	[data-working]::before {
+		animation: none;
+		transform: none;
+	}
+
+	[data-work-done]::before {
+		display: none;
+	}
 }
 
 .button-quiet {

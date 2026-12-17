@@ -19,6 +19,8 @@
 
 	// Two taps instead of a browser confirm dialog: the first arms it, the second deletes.
 	let armed = $state(false);
+	// How long it stays armed. The draining fill behind "Tap again to delete" shows it running out.
+	const ARMED_MS = 4000;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	function arm(event: MouseEvent) {
@@ -26,12 +28,18 @@
 		event.preventDefault();
 		armed = true;
 		clearTimeout(timer);
-		timer = setTimeout(() => (armed = false), 4000);
+		timer = setTimeout(() => (armed = false), ARMED_MS);
 	}
 </script>
 
 <form class="confirm-delete" method="POST" {action} use:enhance={saveForm}>
-	<button class="delete" class:armed onclick={arm} aria-live="polite">
+	<button
+		class="delete"
+		class:armed
+		onclick={arm}
+		aria-live="polite"
+		style:--armed-ms="{ARMED_MS}ms"
+	>
 		{armed ? confirmLabel : label}
 	</button>
 </form>
@@ -44,17 +52,55 @@
 	}
 
 	.delete {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
 		min-height: var(--tap-target);
 		padding: 0 4px;
 		border: 0;
+		border-radius: var(--radius-pill);
 		background: none;
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
-		transition: color var(--duration-quick) var(--ease-out);
+		transition:
+			color var(--duration-quick) var(--ease-out),
+			padding var(--duration-settle) var(--spring-soft),
+			background-color var(--duration-quick) var(--ease-out);
 	}
 
+	/* Armed: red, in a pill whose fill drains away over the seconds you have to tap again. When
+	   it's empty the button goes back to how it was. */
 	.armed {
-		color: var(--colour-accent);
+		padding: 0 16px;
+		background: color-mix(in srgb, var(--colour-danger) 10%, transparent);
+		color: var(--colour-danger);
 		font-weight: var(--weight-medium);
+	}
+
+	.armed::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		background: color-mix(in srgb, var(--colour-danger) 16%, transparent);
+		transform-origin: left;
+		animation: drain var(--armed-ms) linear both;
+	}
+
+	@keyframes drain {
+		to {
+			transform: scaleX(0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.delete {
+			transition: none;
+		}
+
+		.armed::before {
+			animation: none;
+			opacity: 0;
+		}
 	}
 </style>

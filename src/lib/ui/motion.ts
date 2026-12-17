@@ -62,6 +62,19 @@ export function reform(_node: Element) {
 	};
 }
 
+/**
+ * A menu folding back into the button that opened it (its transform-origin, set in its CSS):
+ * the way out of an origin-aware menu, quicker than the way in.
+ */
+export function foldAway(_node: Element) {
+	if (reduced()) return still;
+	return {
+		duration: 170,
+		easing: cubicOut,
+		css: (t: number) => `opacity: ${t}; transform: scale(${0.55 + 0.45 * t})`
+	};
+}
+
 /** A small pop when `signature` (whatever describes the item) changes after it first shows. */
 export const changed: Action<HTMLElement, string> = (node, signature) => {
 	let last = signature;
@@ -77,3 +90,31 @@ export const changed: Action<HTMLElement, string> = (node, signature) => {
 		}
 	};
 };
+
+/**
+ * The reaction pop, played from the tap that gives one (not from data changing, so a refresh or
+ * the save's reply can't set it off again): the `.pop` inside swells past full size and settles,
+ * and the `.burst` ring inside flares out and fades. Reduce Motion: no pop.
+ */
+export function popGiven(node: Element) {
+	if (reduced()) return;
+	const swell = node.querySelector('.pop');
+	const ring = node.querySelector('.burst');
+	for (const part of [swell, ring]) part?.getAnimations().forEach((running) => running.cancel());
+	swell?.animate(
+		[
+			{ transform: 'scale(1) rotate(0deg)' },
+			{ transform: 'scale(1.55) rotate(-8deg)', offset: 0.35 },
+			{ transform: 'scale(0.92) rotate(3deg)', offset: 0.7 },
+			{ transform: 'scale(1) rotate(0deg)' }
+		],
+		{ duration: 560, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' }
+	);
+	ring?.animate(
+		[
+			{ transform: 'translate(-50%, -50%) scale(0.3)', opacity: 0.9 },
+			{ transform: 'translate(-50%, -50%) scale(1.5)', opacity: 0 }
+		],
+		{ duration: 520, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+	);
+}

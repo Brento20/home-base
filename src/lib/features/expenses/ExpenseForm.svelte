@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { glideMark } from '#lib/ui/glide-mark.js';
 	import { PLACEHOLDERS } from '#lib/copy/voice.js';
 	import { placeholderReel } from '#lib/ui/placeholder-reel.js';
 	/**
@@ -266,7 +267,13 @@
 
 		<fieldset class="field">
 			<legend class="field-label">How it’s divided</legend>
-			<div class="choice-pills" role="radiogroup" aria-label="How it’s divided">
+			<div
+				class="choice-pills"
+				role="radiogroup"
+				aria-label="How it’s divided"
+				{@attach glideMark(SPLIT_METHODS.findIndex((option) => option.key === method))}
+			>
+				<span class="glide-mark" aria-hidden="true"></span>
 				{#each SPLIT_METHODS as option (option.key)}
 					<label class="choice-pill">
 						<input

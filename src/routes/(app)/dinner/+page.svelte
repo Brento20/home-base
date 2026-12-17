@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SearchCancel from '#lib/ui/SearchCancel.svelte';
 	import { pick } from '#lib/copy/pick.js';
 	import { EMPTY, HEADINGS, RECIPE_SEARCH } from '#lib/copy/voice.js';
 	import DinnerPrompt from '#lib/features/recipes/DinnerPrompt.svelte';
@@ -53,6 +54,9 @@
 			moreOpen = saved.moreOpen;
 		}
 	};
+
+	// Searching: the field has the keyboard, or holds a search. Cancel shows while it does.
+	let searching = $state(false);
 </script>
 
 <svelte:head>
@@ -87,29 +91,40 @@
 {/if}
 
 <div class="finder">
-	<label class="search">
-		<Icon name="search" size={20} />
-		<span class="visually-hidden">Search recipes by dish or ingredient</span>
-		<input
-			class="field-input"
-			type="search"
-			enterkeyhint="search"
-			autocomplete="off"
-			bind:value={filters.query}
-			placeholder={RECIPE_SEARCH[0]}
-			use:placeholderReel={RECIPE_SEARCH}
+	<div class="search-row">
+		<label class="search">
+			<Icon name="search" size={20} />
+			<span class="visually-hidden">Search recipes by dish or ingredient</span>
+			<input
+				class="field-input"
+				type="search"
+				enterkeyhint="search"
+				autocomplete="off"
+				bind:value={filters.query}
+				onfocus={() => (searching = true)}
+				onblur={() => (searching = !!filters.query)}
+				placeholder={RECIPE_SEARCH[0]}
+				use:placeholderReel={RECIPE_SEARCH}
+			/>
+			{#if filters.query}
+				<button
+					type="button"
+					class="clear"
+					aria-label="Clear search"
+					onclick={() => (filters.query = '')}
+				>
+					<Icon name="close" size={16} />
+				</button>
+			{/if}
+		</label>
+		<SearchCancel
+			shown={searching}
+			oncancel={() => {
+				filters.query = '';
+				searching = false;
+			}}
 		/>
-		{#if filters.query}
-			<button
-				type="button"
-				class="clear"
-				aria-label="Clear search"
-				onclick={() => (filters.query = '')}
-			>
-				<Icon name="close" size={16} />
-			</button>
-		{/if}
-	</label>
+	</div>
 
 	<div class="chips quick" role="group" aria-label="Filters">
 		{#each QUICK_CHIPS as [key, label] (key)}

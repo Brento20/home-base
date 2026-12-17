@@ -151,7 +151,9 @@
 	border-radius: 50%;
 	background: #fff;
 	box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
-	transition: transform var(--duration-settle) var(--ease-spring);
+	transition:
+		transform var(--duration-settle) var(--ease-spring),
+		width var(--duration-settle) var(--ease-spring);
 }
 
 input:checked + .switch {
@@ -160,6 +162,16 @@ input:checked + .switch {
 
 input:checked + .switch::after {
 	transform: translateX(20px);
+}
+
+/* The squash: under the finger the knob stretches toward the middle, as on iOS, then springs
+   back to round as it slides across. (The row is what press.ts marks pressed.) */
+.switch-row[data-pressed] .switch::after {
+	width: 30px;
+}
+
+.switch-row[data-pressed] input:checked + .switch::after {
+	transform: translateX(14px);
 }
 
 /* A switch for something not out yet: shown, but faded and not for pressing. */

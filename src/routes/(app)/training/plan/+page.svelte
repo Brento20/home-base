@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { working } from '#lib/ui/working.js';
 	/**
 	 * The plan, at a glance first: a hero card with the block's name, then a body lit up where the
 	 * work goes with a two-line summary, then a glass card a session. Open a card for its
@@ -171,7 +172,9 @@
 							placeholder={TRAINING.change[0]}
 							use:placeholderReel={TRAINING.change}
 						/>
-						<button class="button-secondary" disabled={busy}>Plan again</button>
+						<button class="button-secondary" disabled={busy} {@attach working(redoing.busy)}
+							>Plan again</button
+						>
 					</div>
 					<p class="hint">Or leave it blank for a fresh take.</p>
 				</form>
@@ -202,7 +205,7 @@
 	{#if data.which === 'draft'}
 		<ActionDock>
 			<form method="POST" action="?/start" class="grow" use:enhance={starting.enhance}>
-				<button class="button-primary act" disabled={busy}>
+				<button class="button-primary act" disabled={busy} {@attach working(starting.busy)}>
 					{starting.busy ? 'Sending to Hevy…' : 'Start · send to Hevy'}
 				</button>
 			</form>

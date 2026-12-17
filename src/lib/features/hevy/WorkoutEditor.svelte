@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SearchCancel from '#lib/ui/SearchCancel.svelte';
 	/**
 	 * Building or changing a workout: its name, then each exercise with its sets (weight, reps or
 	 * a range like 8–12, or time), rest and a note, in the order they're done. Exercises come from
@@ -47,6 +48,8 @@
 		untrack(() => structuredClone($state.snapshot(workout?.exercises) ?? []))
 	);
 	let search = $state('');
+	// The search has the keyboard or holds a search: Cancel shows beside it.
+	let searching = $state(false);
 
 	const RESTS = [30, 45, 60, 90, 120, 150, 180, 240];
 	const restLabel = (seconds: number) =>
@@ -314,23 +317,37 @@
 
 	{#if exercises.length < EXERCISES_MAX}
 		<div class="add">
-			<label class="field">
-				<span class="field-label">{exercises.length ? 'Add an exercise' : 'Add exercises'}</span>
-				<input
-					class="field-input"
-					type="search"
-					bind:value={search}
-					placeholder="Search your Hevy exercises"
-					autocomplete="off"
-					enterkeyhint="search"
-					onkeydown={(event) => {
-						if (event.key === 'Enter') {
-							event.preventDefault();
-							if (matches[0]) add(matches[0]);
-						}
-					}}
-				/>
-			</label>
+			<div class="field">
+				<label class="field-label" for="exercise-search"
+					>{exercises.length ? 'Add an exercise' : 'Add exercises'}</label
+				>
+				<div class="search-row">
+					<input
+						id="exercise-search"
+						class="field-input"
+						type="search"
+						bind:value={search}
+						onfocus={() => (searching = true)}
+						onblur={() => (searching = !!search)}
+						placeholder="Search your Hevy exercises"
+						autocomplete="off"
+						enterkeyhint="search"
+						onkeydown={(event) => {
+							if (event.key === 'Enter') {
+								event.preventDefault();
+								if (matches[0]) add(matches[0]);
+							}
+						}}
+					/>
+					<SearchCancel
+						shown={searching}
+						oncancel={() => {
+							search = '';
+							searching = false;
+						}}
+					/>
+				</div>
+			</div>
 			{#if matches.length}
 				<ul class="grouped matches" aria-label="Exercises">
 					{#each matches as match (match.id)}

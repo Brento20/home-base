@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { working } from '#lib/ui/working.js';
 	/**
 	 * A button that picks a photo and saves it straight away, with no form to fill: the phone's
 	 * own picker (Take Photo, Photo Library) opens, the photo is shrunk in the browser
@@ -77,7 +78,7 @@
 	class="photo-upload"
 	use:enhance={uploading.enhance}
 >
-	<label class="{className} pick" aria-label={label} aria-busy={busy}>
+	<label class="{className} pick" aria-label={label} aria-busy={busy} {@attach working(busy)}>
 		{@render children()}
 		<input
 			bind:this={input}

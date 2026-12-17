@@ -9,6 +9,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
+	import { popGiven } from '#lib/ui/motion.js';
 	import type { FeedPost, FeedReaction, Profile } from '#lib/types.js';
 	import { isReaction, summariseReactions } from './reactions.js';
 
@@ -71,8 +72,12 @@
 			value={reaction.mine ? 'none' : reaction.key}
 			aria-pressed={reaction.mine}
 			aria-label={reaction.count > 0 ? `${reaction.label}: ${reaction.who}` : reaction.label}
+			onclick={(event) => {
+				if (!reaction.mine) popGiven(event.currentTarget);
+			}}
 		>
-			<span class="emoji" aria-hidden="true">{reaction.emoji}</span>
+			<span class="burst" aria-hidden="true"></span>
+			<span class="emoji pop" aria-hidden="true">{reaction.emoji}</span>
 			{#if reaction.count > 0}<span class="count" aria-hidden="true">{reaction.count}</span>{/if}
 		</button>
 	{/each}
@@ -141,5 +146,24 @@
 
 	.count {
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* The pop when you give one (popGiven): the emoji swells and settles, and this ring flares
+	   out from behind it. At rest it's invisible. */
+	.emoji {
+		display: inline-block;
+	}
+
+	.burst {
+		position: absolute;
+		top: 50%;
+		left: 19px;
+		width: 34px;
+		height: 34px;
+		border: 2px solid var(--colour-accent);
+		border-radius: 50%;
+		opacity: 0;
+		transform: translate(-50%, -50%);
+		pointer-events: none;
 	}
 </style>

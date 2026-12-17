@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { glideMark } from '#lib/ui/glide-mark.js';
 	/**
 	 * Display preferences on Preferences: a few independent ways to make home base calmer to look
 	 * at, just for you. Appearance (glow, placeholders) and Today (summary line, how many cards,
@@ -209,7 +210,13 @@
 			<span class="grouped-label" id="limit-label"
 				>Cards shown<span class="grouped-sub">The rest are a tap away</span></span
 			>
-			<div class="segmented" role="radiogroup" aria-labelledby="limit-label">
+			<div
+				class="segmented"
+				role="radiogroup"
+				aria-labelledby="limit-label"
+				{@attach glideMark(LIMITS.findIndex((option) => option.value === prefs.todayCardLimit))}
+			>
+				<span class="glide-mark" aria-hidden="true"></span>
 				{#each LIMITS as option (option.value)}
 					<label class:on={prefs.todayCardLimit === option.value}>
 						<input
@@ -228,7 +235,13 @@
 			<span class="grouped-label" id="layout-label"
 				>Layout<span class="grouped-sub">Big cards to swipe, or a compact list</span></span
 			>
-			<div class="segmented" role="radiogroup" aria-labelledby="layout-label">
+			<div
+				class="segmented"
+				role="radiogroup"
+				aria-labelledby="layout-label"
+				{@attach glideMark(prefs.todayCardLayout === 'list' ? 1 : 0)}
+			>
+				<span class="glide-mark" aria-hidden="true"></span>
 				{#each [{ value: 'cards', label: 'Cards' }, { value: 'list', label: 'List' }] as const as option (option.value)}
 					<label class:on={prefs.todayCardLayout === option.value}>
 						<input
@@ -290,7 +303,15 @@
 						>Time of day goes from night to day, golden 7 to 9 and 5 to 7</span
 					></span
 				>
-				<div class="segmented" role="radiogroup" aria-labelledby="pool-time-label">
+				<div
+					class="segmented"
+					role="radiogroup"
+					aria-labelledby="pool-time-label"
+					{@attach glideMark(
+						POOL_TIMES_SHOWN.findIndex((option) => option.value === prefs.poolTime)
+					)}
+				>
+					<span class="glide-mark" aria-hidden="true"></span>
 					{#each POOL_TIMES_SHOWN as option (option.value)}
 						<label class:on={prefs.poolTime === option.value}>
 							<input
@@ -344,7 +365,13 @@
 					>A gentle note on Today once you owe more than this</span
 				></span
 			>
-			<div class="segmented" role="radiogroup" aria-labelledby="nudge-label">
+			<div
+				class="segmented"
+				role="radiogroup"
+				aria-labelledby="nudge-label"
+				{@attach glideMark(NUDGES.findIndex((option) => option.value === prefs.settleNudge))}
+			>
+				<span class="glide-mark" aria-hidden="true"></span>
 				{#each NUDGES as option (option.value)}
 					<label class:on={prefs.settleNudge === option.value}>
 						<input
@@ -397,6 +424,7 @@
 
 	/* iOS's segmented control: equal segments on a well, the chosen one raised. */
 	.segmented {
+		position: relative;
 		display: grid;
 		grid-auto-columns: 1fr;
 		grid-auto-flow: column;
@@ -421,13 +449,22 @@
 			color var(--duration-quick) var(--ease-out);
 	}
 
-	/* The chosen segment: raised and lit, clear in light and dark. */
-	.segmented label.on {
+	/* The chosen segment: raised and lit, clear in light and dark. One mark glides between the
+	   segments (glideMark) and the chosen label's text comes up over it. */
+	.segmented .glide-mark {
+		border-radius: 10px;
 		background: var(--colour-fill-stronger);
-		color: var(--colour-text);
 		box-shadow:
 			inset 0 0 0 var(--hairline) var(--colour-separator-strong),
 			0 1px 4px rgb(0 0 0 / 0.18);
+	}
+
+	.segmented label {
+		z-index: 1;
+	}
+
+	.segmented label.on {
+		color: var(--colour-text);
 	}
 
 	.segmented label:has(input:focus-visible) {
