@@ -69,9 +69,9 @@ export function reform(_node: Element) {
 export function foldAway(_node: Element) {
 	if (reduced()) return still;
 	return {
-		duration: 170,
+		duration: 250,
 		easing: cubicOut,
-		css: (t: number) => `opacity: ${t}; transform: scale(${0.55 + 0.45 * t})`
+		css: (t: number) => `opacity: ${t}; transform: scale(${0.95 + 0.05 * t})`
 	};
 }
 

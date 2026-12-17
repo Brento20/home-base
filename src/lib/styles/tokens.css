@@ -353,6 +353,13 @@
 	--duration-press: 110ms;
 	--duration-release: 620ms;
 	--ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+	/* Something moving across the screen (a highlight sliding to a new choice). */
+	--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+	/* The iOS sheet curve: in and out of the bottom edge the same way. */
+	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+	/* The top of each recommended range: menus 150 to 250ms, sheets 200 to 500ms. */
+	--duration-menu: 250ms;
+	--duration-sheet: 500ms;
 	--duration-quick: 180ms;
 	--duration-settle: 280ms;
 }

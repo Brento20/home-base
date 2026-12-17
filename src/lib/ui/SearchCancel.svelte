@@ -58,8 +58,8 @@
 		white-space: nowrap;
 		opacity: 0;
 		transition:
-			max-width 440ms var(--spring-soft),
-			margin-left 440ms var(--spring-soft),
+			max-width 250ms var(--ease-out),
+			margin-left 250ms var(--ease-out),
 			opacity var(--duration-quick) var(--ease-out);
 	}
 

@@ -108,9 +108,9 @@ legend.field-label {
 
 .glide-mark[data-placed] {
 	transition:
-		transform 460ms var(--spring-soft),
-		width 460ms var(--spring-soft),
-		height 460ms var(--spring-soft),
+		transform 250ms var(--ease-in-out),
+		width 250ms var(--ease-in-out),
+		height 250ms var(--ease-in-out),
 		opacity var(--duration-quick) var(--ease-out);
 }
 

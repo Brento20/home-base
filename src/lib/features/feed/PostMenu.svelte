@@ -127,16 +127,13 @@
 		/* Origin-aware: it grows out of the ⋯ that opened it (the trigger's centre, just above
 		   the menu's top right) and folds back into it (foldAway). */
 		transform-origin: calc(100% - 16px) -22px;
-		animation: menu-in 460ms var(--spring-soft);
+		animation: menu-in var(--duration-menu) var(--ease-out);
 	}
 
 	@keyframes menu-in {
 		from {
 			opacity: 0;
-			transform: scale(0.35);
-		}
-		35% {
-			opacity: 1;
+			transform: scale(0.95);
 		}
 	}
 
@@ -160,8 +157,8 @@
 		text-align: left;
 		text-decoration: none;
 		/* Each row settles in just after the menu, one after the other. */
-		animation: item-in 320ms var(--ease-out) both;
-		animation-delay: calc(80ms + var(--i, 0) * 45ms);
+		animation: item-in 200ms var(--ease-out) both;
+		animation-delay: calc(40ms + var(--i, 0) * 40ms);
 	}
 
 	@keyframes item-in {

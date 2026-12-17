@@ -18,6 +18,8 @@
 
 	let dialog = $state<HTMLDialogElement>();
 	let closing = $state(false);
+	// --duration-sheet (tokens.css): how long the close plays before the dialog really closes.
+	const SHEET_MS = 500;
 	const id = `sheet-${Math.random().toString(36).slice(2, 8)}`;
 
 	$effect(() => {
@@ -33,7 +35,7 @@
 					dialog?.close();
 					closing = false;
 				},
-				reduced ? 0 : 220
+				reduced ? 0 : SHEET_MS
 			);
 		}
 	});
@@ -77,7 +79,7 @@
 
 	.sheet::backdrop {
 		background: var(--surface-scrim);
-		animation: fade-in 260ms var(--ease-out);
+		animation: fade-in var(--duration-sheet) var(--ease-drawer);
 	}
 
 	.panel {
@@ -90,15 +92,17 @@
 		box-shadow:
 			inset 0 1px 0 var(--edge-light),
 			0 -20px 60px -20px var(--shadow-colour);
-		animation: sheet-in 380ms cubic-bezier(0.22, 1, 0.36, 1);
+		animation: sheet-in var(--duration-sheet) var(--ease-drawer);
 	}
 
+	/* It leaves the way it came: down through the bottom edge on the same curve, the dimming
+	   fading with it, so the two read as one surface. */
 	.closing .panel {
-		animation: sheet-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+		animation: sheet-out var(--duration-sheet) var(--ease-drawer) forwards;
 	}
 
 	.closing::backdrop {
-		animation: dim-out 220ms ease forwards;
+		animation: dim-out var(--duration-sheet) var(--ease-drawer) forwards;
 	}
 
 	header {
