@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	NO_FILTERS,
 	describeIngredient,
+	filterRecipes,
 	formatQuantity,
 	ingredientLine,
 	parseIngredientLine,
@@ -94,5 +96,31 @@ describe('scaleIngredients', () => {
 		const recipe = { baseServings: 2, ingredients: [parseIngredientLine('80-100 g noodles')!] };
 		const doubled = scaleIngredients(recipe as never, 4)[0];
 		expect([doubled.quantity, doubled.quantityMax]).toEqual([160, 200]);
+	});
+});
+
+describe('filterRecipes', () => {
+	const recipe = (id: string, title: string) =>
+		({ id, title, searchText: title.toLowerCase(), proteins: [], totalMinutes: 40 }) as never;
+	const recipes = [recipe('a', 'Dal'), recipe('b', 'Laksa'), recipe('c', 'Ragu')];
+
+	it('keeps only what someone is keen to try', () => {
+		const keen = { b: ['chris'], c: [] };
+		const ids = filterRecipes(recipes, { ...NO_FILTERS, keen: true }, {}, keen).map((r) => r.id);
+		expect(ids).toEqual(['b']);
+	});
+
+	it('ignores who is keen when the filter is off', () => {
+		expect(filterRecipes(recipes, NO_FILTERS, {}, { b: ['chris'] })).toHaveLength(3);
+	});
+
+	it('combines keen with favourites', () => {
+		const ids = filterRecipes(
+			recipes,
+			{ ...NO_FILTERS, keen: true, favourites: true },
+			{ a: 5, b: 5 },
+			{ b: ['chris'], c: ['brenton'] }
+		).map((r) => r.id);
+		expect(ids).toEqual(['b']);
 	});
 });

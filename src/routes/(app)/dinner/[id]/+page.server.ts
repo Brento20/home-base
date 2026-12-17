@@ -5,11 +5,13 @@ import { parseScheduleForm, scheduleDinner } from '#lib/features/recipes/dinners
 import {
 	createShoppingList,
 	deleteRecipe,
+	getInterests,
 	getRecipe,
 	getRecipeRatings,
 	parseShoppingForm,
 	parseStars,
-	rateRecipe
+	rateRecipe,
+	setKeen
 } from '#lib/features/recipes/recipes.server.js';
 import {
 	getRecipePhotoUrl,
@@ -21,12 +23,13 @@ import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _read = (async ({ locals, params }) => {
-	const [recipe, ratings, photoUrl] = await Promise.all([
+	const [recipe, ratings, photoUrl, interests] = await Promise.all([
 		getRecipe(locals, params.id),
 		getRecipeRatings(locals, params.id),
-		getRecipePhotoUrl(locals, params.id)
+		getRecipePhotoUrl(locals, params.id),
+		getInterests(locals)
 	]);
-	return { recipe, ratings, photoUrl, today: todayISO() };
+	return { recipe, ratings, photoUrl, keen: interests[params.id] ?? [], today: todayISO() };
 }) satisfies PageServerLoad;
 
 export const actions: Actions = {
@@ -35,6 +38,14 @@ export const actions: Actions = {
 		if (!stars) return fail(400, { message: 'Pick from one to five stars.' });
 		await rateRecipe(locals, params.id, stars);
 		return { rated: stars };
+	},
+
+	/** Keen to try: mark or unmark it, for making some other night. */
+	keen: async ({ request, locals, params }) => {
+		await getRecipe(locals, params.id);
+		const keen = (await request.formData()).get('keen') === 'yes';
+		await setKeen(locals, params.id, keen);
+		return { keen };
 	},
 
 	shop: async ({ request, locals, params }) => {

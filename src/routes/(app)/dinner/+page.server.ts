@@ -9,6 +9,7 @@ import {
 	skipDinner
 } from '#lib/features/recipes/dinners.server.js';
 import {
+	getInterests,
 	getMyStars,
 	listRecipeSummaries,
 	parseStars,
@@ -18,9 +19,13 @@ import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _read = (async ({ locals }) => {
-	const [recipes, myStars] = await Promise.all([listRecipeSummaries(locals), getMyStars(locals)]);
+	const [recipes, myStars, keen] = await Promise.all([
+		listRecipeSummaries(locals),
+		getMyStars(locals),
+		getInterests(locals)
+	]);
 	const prompt = await getDinnerPrompt(locals, myStars);
-	return { recipes, myStars, prompt, today: todayISO() };
+	return { recipes, myStars, keen, prompt, today: todayISO() };
 }) satisfies PageServerLoad;
 
 const taskIdFrom = (form: FormData) => String(form.get('taskId') ?? '');

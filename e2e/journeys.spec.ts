@@ -1330,7 +1330,7 @@ test('Friend requests: a dot on Home, accept one, send by code, send from a prof
 	expect(errors).toEqual([]);
 });
 
-test('Recipe photos: add one to a library recipe, see it in the list, then remove it', async ({
+test('Recipe photos: add one to a library recipe, see it on its shelf, then remove it', async ({
 	page
 }) => {
 	const errors = watchErrors(page);
@@ -1342,7 +1342,8 @@ test('Recipe photos: add one to a library recipe, see it in the list, then remov
 			'base64'
 		)
 	};
-	await open(page, '/dinner/recipe_003');
+	// Thai green curry is on the sample Keen to try shelf, where tiles show their photos.
+	await open(page, '/dinner/recipe_031');
 	await expect(page.locator('.hero')).toHaveCount(0);
 	// The camera button opens the phone's own picker; the photo saves as soon as it's picked,
 	// with a small copy beside it for the list's thumbnail (src/lib/photo-sizes.ts).
@@ -1352,14 +1353,45 @@ test('Recipe photos: add one to a library recipe, see it in the list, then remov
 	await expect(page.locator('.hero img')).toBeVisible();
 
 	await open(page, '/dinner');
-	const row = page.locator('.recipe-row[href="/dinner/recipe_003"]');
-	await expect(row.locator('img.thumb')).toBeVisible();
+	const tile = page.locator('.tile[href="/dinner/recipe_031"]');
+	await expect(tile.locator('img')).toBeVisible();
 
-	await row.click();
+	await tile.click();
 	await page.getByRole('button', { name: 'Photo', exact: true }).click();
 	await page.getByRole('button', { name: 'Remove photo' }).click();
 	await page.getByRole('button', { name: 'Tap again to remove it' }).click();
 	await expect(page.locator('.hero')).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test('Keen to try: mark a recipe, find it on its shelf and under its chip, then unmark it', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/dinner');
+	const shelf = page.getByRole('region', { name: 'Keen to try' });
+	await expect(shelf.locator('.tile[href="/dinner/recipe_008"]')).toHaveCount(0);
+
+	await open(page, '/dinner/recipe_008');
+	const keen = page.getByRole('button', { name: 'Keen to try' });
+	await expect(keen).toHaveAttribute('aria-pressed', 'false');
+	await keen.click();
+	await expect(keen).toHaveAttribute('aria-pressed', 'true');
+
+	await open(page, '/dinner');
+	await expect(shelf.locator('.tile[href="/dinner/recipe_008"]')).toBeVisible();
+	// Chris is keen on the curry too, so his face is on its tile.
+	await expect(shelf.locator('.tile[href="/dinner/recipe_031"]')).toContainText(/Chris/);
+
+	// The chip narrows the A to Z to what anyone's keen on; the shelves step aside.
+	await page.getByRole('button', { name: 'Keen to try', exact: true }).click();
+	await expect(shelf).toHaveCount(0);
+	await expect(page.locator('.recipe-row')).toHaveCount(4);
+	await expect(page.locator('.recipe-row[href="/dinner/recipe_008"]')).toBeVisible();
+
+	await open(page, '/dinner/recipe_008');
+	await keen.click();
+	await expect(keen).toHaveAttribute('aria-pressed', 'false');
 	expect(errors).toEqual([]);
 });
 

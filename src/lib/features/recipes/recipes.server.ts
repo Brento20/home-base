@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { getHouseholdId, myId } from '#lib/features/household/household.server.js';
 import { addListItems, createList } from '#lib/features/lists/lists.server.js';
 import { dbError } from '#lib/server/db.js';
-import { sampleHomeRecipes, sampleRatings } from '#lib/server/sample-data.js';
+import { sampleHomeRecipes, sampleInterests, sampleRatings } from '#lib/server/sample-data.js';
 import type { FieldErrors } from '#lib/types.js';
 import { checkInRecipe } from './dinners.server.js';
 import { listRecipePhotos, removeRecipePhoto } from './recipe-photos.server.js';
@@ -322,6 +322,8 @@ export async function deleteRecipe(locals: App.Locals, id: string) {
 		await removeRecipePhoto(locals, id);
 		for (let i = sampleRatings.length - 1; i >= 0; i--)
 			if (sampleRatings[i].recipeId === id) sampleRatings.splice(i, 1);
+		for (let i = sampleInterests.length - 1; i >= 0; i--)
+			if (sampleInterests[i].recipeId === id) sampleInterests.splice(i, 1);
 		return;
 	}
 	if (!UUID.test(id)) error(404, 'Only recipes added at home can be deleted.');
@@ -400,6 +402,7 @@ export async function rateRecipe(
 		const existing = sampleRatings.find((r) => r.recipeId === recipeId && r.profileId === me);
 		if (existing) existing.stars = stars;
 		else sampleRatings.push({ recipeId, profileId: me, stars });
+		await setKeen(locals, recipeId, false);
 		await checkInRecipe(locals, recipeId, taskId);
 		return;
 	}
@@ -412,7 +415,59 @@ export async function rateRecipe(
 			{ onConflict: 'household_id,recipe_id,profile_id' }
 		);
 	if (upsertError) dbError(upsertError);
+	// You've made it now, so it's off your Keen to try.
+	await setKeen(locals, recipeId, false);
 	await checkInRecipe(locals, recipeId, taskId);
+}
+
+// Keen to try ---------------------------------------------------------------------------------
+
+/** Who's keen to try which recipes: recipe id → profile ids, the earliest first. */
+export async function getInterests(locals: App.Locals): Promise<Record<string, string[]>> {
+	const { supabase } = locals;
+	const rows = supabase
+		? await (async () => {
+				const householdId = await getHouseholdId(locals);
+				const { data, error: readError } = await supabase
+					.from('recipe_interests')
+					.select('recipe_id, profile_id')
+					.eq('household_id', householdId)
+					.order('created_at');
+				if (readError) dbError(readError);
+				return (data ?? []).map((row) => ({ recipeId: row.recipe_id, profileId: row.profile_id }));
+			})()
+		: sampleInterests;
+	const keen: Record<string, string[]> = {};
+	for (const { recipeId, profileId } of rows) (keen[recipeId] ??= []).push(profileId);
+	return keen;
+}
+
+/** Marks or unmarks you as keen to try a recipe. Doing it twice does nothing more. */
+export async function setKeen(locals: App.Locals, recipeId: string, keen: boolean) {
+	const me = myId(locals);
+	const { supabase } = locals;
+	if (!supabase) {
+		const at = sampleInterests.findIndex((i) => i.recipeId === recipeId && i.profileId === me);
+		if (keen && at < 0) sampleInterests.push({ recipeId, profileId: me });
+		if (!keen && at >= 0) sampleInterests.splice(at, 1);
+		return;
+	}
+
+	const householdId = await getHouseholdId(locals);
+	const { error: writeError } = keen
+		? await supabase
+				.from('recipe_interests')
+				.upsert(
+					{ household_id: householdId, recipe_id: recipeId, profile_id: me },
+					{ onConflict: 'household_id,recipe_id,profile_id', ignoreDuplicates: true }
+				)
+		: await supabase
+				.from('recipe_interests')
+				.delete()
+				.eq('household_id', householdId)
+				.eq('recipe_id', recipeId)
+				.eq('profile_id', me);
+	if (writeError) dbError(writeError);
 }
 
 // Shopping lists ------------------------------------------------------------------------------

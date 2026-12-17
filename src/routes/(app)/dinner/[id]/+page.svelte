@@ -2,6 +2,7 @@
 	import IngredientList from '#lib/features/recipes/IngredientList.svelte';
 	import MethodSteps from '#lib/features/recipes/MethodSteps.svelte';
 	import NutritionGrid from '#lib/features/recipes/NutritionGrid.svelte';
+	import KeenToggle from '#lib/features/recipes/KeenToggle.svelte';
 	import RecipeRatings from '#lib/features/recipes/RecipeRatings.svelte';
 	import {
 		cuisineLabel,
@@ -182,6 +183,7 @@
 				<dd>{formatMinutes(recipe.totalMinutes)}</dd>
 			</div>
 		</dl>
+		<KeenToggle keen={data.keen} people={data.household.members} meId={data.me.id} />
 	</section>
 
 	<section aria-labelledby="ingredients">

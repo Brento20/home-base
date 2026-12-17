@@ -254,6 +254,14 @@ export const sampleRatings: { recipeId: string; profileId: string; stars: number
 	{ recipeId: 'recipe_037', profileId: chris.id, stars: 5 }
 ];
 
+/** Who's keen to try what (Plan dinner's Keen to try shelf), the earliest first. */
+export const sampleInterests: { recipeId: string; profileId: string }[] = [
+	{ recipeId: 'recipe_031', profileId: chris.id },
+	{ recipeId: 'recipe_031', profileId: brenton.id },
+	{ recipeId: 'recipe_028', profileId: chris.id },
+	{ recipeId: 'recipe_034', profileId: brenton.id }
+];
+
 /** `${taskId}:${profileId}` for each "How was it?" answered. */
 export const sampleCheckins = new Set<string>();
 

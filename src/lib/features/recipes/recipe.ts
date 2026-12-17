@@ -284,6 +284,8 @@ export interface RecipeFilters {
 	vegetarian: boolean;
 	vegan: boolean;
 	favourites: boolean;
+	/** Recipes someone in the home is keen to try. */
+	keen: boolean;
 	cuisine: string | null;
 	protein: string | null;
 }
@@ -294,6 +296,7 @@ export const NO_FILTERS: RecipeFilters = {
 	vegetarian: false,
 	vegan: false,
 	favourites: false,
+	keen: false,
 	cuisine: null,
 	protein: null
 };
@@ -312,7 +315,8 @@ export const DEFAULT_DINNER_TIME = '19:00';
 export function filterRecipes(
 	recipes: RecipeSummary[],
 	filters: RecipeFilters,
-	myStars: Record<string, number>
+	myStars: Record<string, number>,
+	keen: Record<string, string[]> = {}
 ) {
 	const words = filters.query.toLowerCase().split(/\s+/).filter(Boolean);
 	return recipes.filter(
@@ -322,6 +326,7 @@ export function filterRecipes(
 			(!filters.vegetarian || recipe.isVegetarian) &&
 			(!filters.vegan || recipe.isVegan) &&
 			(!filters.favourites || (myStars[recipe.id] ?? 0) >= FAVOURITE_STARS) &&
+			(!filters.keen || (keen[recipe.id]?.length ?? 0) > 0) &&
 			(!filters.cuisine || recipe.cuisine === filters.cuisine) &&
 			(!filters.protein || recipe.proteins.includes(filters.protein))
 	);

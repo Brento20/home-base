@@ -111,6 +111,16 @@
 				Other.
 			</li>
 			<li>Lamb and goat join the proteins in Plan dinner.</li>
+			<li>
+				<strong>Keen to try.</strong> See a recipe you’d like to make another night? Tap Keen to try on
+				it. It waits on its own shelf in Plan dinner with your face on it, so you can see what you’re
+				both keen on. Rating it once you’ve made it takes it off.
+			</li>
+			<li>
+				Plan dinner’s list is easier to get through: your favourites and what you’re keen to try sit
+				on shelves at the top, and the full list below is one line a recipe, A to Z. Search and
+				filters work as before.
+			</li>
 		</ul>
 		<h3>Changed</h3>
 		<ul>

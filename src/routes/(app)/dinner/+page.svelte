@@ -3,7 +3,8 @@
 	import { pick } from '#lib/copy/pick.js';
 	import { EMPTY, HEADINGS, RECIPE_SEARCH } from '#lib/copy/voice.js';
 	import DinnerPrompt from '#lib/features/recipes/DinnerPrompt.svelte';
-	import RecipeCard from '#lib/features/recipes/RecipeCard.svelte';
+	import RecipeRow from '#lib/features/recipes/RecipeRow.svelte';
+	import RecipeShelf from '#lib/features/recipes/RecipeShelf.svelte';
 	import {
 		FAVOURITE_STARS,
 		filterOptions,
@@ -27,13 +28,14 @@
 	let filters = $state<RecipeFilters>({ ...NO_FILTERS });
 	let moreOpen = $state(false);
 
-	const results = $derived(filterRecipes(data.recipes, filters, data.myStars));
+	const results = $derived(filterRecipes(data.recipes, filters, data.myStars, data.keen));
 	const options = $derived(filterOptions(data.recipes));
 	const filtering = $derived(
 		filters.quick ||
 			filters.vegetarian ||
 			filters.vegan ||
 			filters.favourites ||
+			filters.keen ||
 			filters.cuisine !== null ||
 			filters.protein !== null
 	);
@@ -43,8 +45,45 @@
 		['quick', 'Under 30 min'],
 		['vegetarian', 'Vegetarian'],
 		['vegan', 'Vegan'],
-		['favourites', 'Favourites']
+		['favourites', 'Favourites'],
+		['keen', 'Keen to try']
 	] as const;
+
+	// The shelves above the A to Z, while you're not searching or filtering: your five-star
+	// recipes, and what anyone's keen to try (most people keen first, then whoever said so first).
+	const SHELF_MAX = 12;
+	const favourites = $derived(
+		data.recipes.filter((recipe) => (data.myStars[recipe.id] ?? 0) >= FAVOURITE_STARS)
+	);
+	const keenOrder = $derived(
+		Object.keys(data.keen).sort((a, b) => data.keen[b].length - data.keen[a].length)
+	);
+	const keenRecipes = $derived(
+		keenOrder.flatMap((id) => data.recipes.find((recipe) => recipe.id === id) ?? [])
+	);
+	const keenFaces = $derived(
+		Object.fromEntries(
+			Object.entries(data.keen).map(([id, who]) => [
+				id,
+				who.flatMap((profileId) => data.household.members.find((p) => p.id === profileId) ?? [])
+			])
+		)
+	);
+	const shelves = $derived(!filters.query && !filtering);
+
+	// The A to Z under its letters (a number or symbol files under #), once the list is long
+	// enough to need them; a handful of matches is one short list.
+	const LETTERS_FROM = 12;
+	const lettered = $derived.by(() => {
+		const groups: { letter: string; recipes: typeof results }[] = [];
+		for (const recipe of [...results].sort((a, b) => a.title.localeCompare(b.title))) {
+			const first = recipe.title.charAt(0).toUpperCase();
+			const letter = results.length < LETTERS_FROM ? '' : /[A-Z]/.test(first) ? first : '#';
+			if (groups.at(-1)?.letter !== letter) groups.push({ letter, recipes: [] });
+			groups.at(-1)!.recipes.push(recipe);
+		}
+		return groups;
+	});
 
 	// Coming back from a recipe keeps your search and filters.
 	export const snapshot: Snapshot<{ filters: RecipeFilters; moreOpen: boolean }> = {
@@ -135,6 +174,7 @@
 				onclick={() => (filters[key] = !filters[key])}
 			>
 				{#if key === 'favourites'}<Icon name="star" size={14} filled={filters.favourites} />{/if}
+				{#if key === 'keen'}<Icon name="bookmark" size={14} filled={filters.keen} />{/if}
 				{label}
 			</button>
 		{/each}
@@ -186,6 +226,31 @@
 	{/if}
 </div>
 
+{#if shelves}
+	<div class="shelves">
+		{#if favourites.length}
+			<RecipeShelf
+				title="Your favourites"
+				recipes={favourites.slice(0, SHELF_MAX)}
+				onseeall={() => (filters.favourites = true)}
+			/>
+		{/if}
+		{#if keenRecipes.length}
+			<RecipeShelf
+				title="Keen to try"
+				recipes={keenRecipes.slice(0, SHELF_MAX)}
+				faces={keenFaces}
+				onseeall={() => (filters.keen = true)}
+			/>
+		{:else}
+			<p class="keen-hint">
+				<Icon name="bookmark" size={16} />
+				See something you’d like to make another night? Tap Keen to try on it and it’ll wait here.
+			</p>
+		{/if}
+	</div>
+{/if}
+
 <p class="count" aria-live="polite">
 	{#if filters.query || filtering}
 		{results.length}
@@ -205,11 +270,16 @@
 </p>
 
 {#if results.length}
-	<ul class="recipes">
-		{#each results as recipe (recipe.id)}
-			<li><RecipeCard {recipe} stars={data.myStars[recipe.id] ?? null} /></li>
-		{/each}
-	</ul>
+	{#each lettered as group (group.letter)}
+		<div class="letter">
+			{#if group.letter}<div class="mark" aria-hidden="true">{group.letter}</div>{/if}
+			<ul class="recipes">
+				{#each group.recipes as recipe (recipe.id)}
+					<li><RecipeRow {recipe} /></li>
+				{/each}
+			</ul>
+		</div>
+	{/each}
 {:else}
 	<p class="empty">
 		{filters.favourites && !Object.values(data.myStars).some((stars) => stars >= FAVOURITE_STARS)
@@ -378,6 +448,36 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	.shelves {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-l);
+		margin-top: var(--space-l);
+	}
+
+	.keen-hint {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		margin: 0;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	.keen-hint :global(svg) {
+		flex: none;
+		margin-top: 2px;
+		color: var(--colour-accent);
+	}
+
+	/* Each letter of the A to Z: a small accent letter, then its rows. */
+	.letter .mark {
+		margin: var(--space-m) 0 0;
+		font-size: var(--text-caption);
+		font-weight: var(--weight-strong);
+		color: var(--colour-accent);
 	}
 
 	.empty {
