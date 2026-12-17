@@ -64,7 +64,6 @@
 		box-shadow:
 			inset 0 0 0 var(--hairline) var(--colour-separator),
 			var(--glass-highlight);
-		transition: box-shadow var(--highlight-speed) var(--ease-out);
 	}
 
 	/* The plan's drawing, etched into the glass in the corner, clear of the edges. */
@@ -91,15 +90,12 @@
 		z-index: -1;
 		border-radius: inherit;
 		background: linear-gradient(180deg, var(--colour-accent-soft), transparent 70%);
+		/* The warm edge comes with the wash, on this one layer that fades: animating the card's
+		   own shadow would redraw the whole lit card every frame of a swipe. */
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
 		opacity: 0;
 		transition: opacity var(--highlight-speed) var(--ease-out);
 		pointer-events: none;
-	}
-
-	.highlighted .body {
-		box-shadow:
-			inset 0 0 0 var(--hairline) var(--colour-accent-separator),
-			var(--glass-highlight);
 	}
 
 	.highlighted .body::before {

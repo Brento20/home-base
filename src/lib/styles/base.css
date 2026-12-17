@@ -313,6 +313,21 @@ html[data-nav] [data-still='action-fade'] {
 	view-transition-name: action-fade;
 }
 
+/*
+ * The + at a screen's top right (RoundButton, NewButton; one a screen) is in the same place on
+ * nearly every screen, so it holds still through a page change instead of sliding off with the
+ * page and back on with the next. Going to a screen without one, it fades where it is; to one
+ * where it sits a little higher or lower, it glides there.
+ */
+html[data-nav] [data-still='plus'] {
+	view-transition-name: page-plus;
+}
+
+::view-transition-group(page-plus) {
+	animation-duration: 200ms;
+	animation-timing-function: var(--ease-out);
+}
+
 ::view-transition-group(tab-bar),
 ::view-transition-group(fade-bottom),
 ::view-transition-group(fade-top),
@@ -414,7 +429,8 @@ html[data-nav='pop'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	::view-transition-group(page) {
+	::view-transition-group(page),
+	::view-transition-group(page-plus) {
 		animation-duration: 0s;
 	}
 

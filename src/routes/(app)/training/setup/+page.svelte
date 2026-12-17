@@ -132,7 +132,7 @@
 		aria-valuemax={STEPS.length}
 		aria-valuenow={step + 1}
 	>
-		<span style:width="{((step + 1) / STEPS.length) * 100}%"></span>
+		<span style:transform="scaleX({(step + 1) / STEPS.length})"></span>
 	</div>
 {/if}
 
@@ -360,7 +360,10 @@
 		height: 100%;
 		border-radius: inherit;
 		background: var(--colour-accent);
-		transition: width var(--duration-settle) var(--ease-out);
+		/* Full width, stretched from the left edge: the same look as growing its width, without
+		   re-measuring the bar every frame. */
+		transform-origin: left;
+		transition: transform var(--duration-settle) var(--ease-out);
 	}
 
 	.setup {

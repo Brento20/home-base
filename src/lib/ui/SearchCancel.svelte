@@ -42,6 +42,9 @@
 		min-width: 0;
 	}
 
+	/* Cheap on purpose: the field makes room in one step (no width animating, so the row isn't
+	   re-measured every frame while the keyboard opens), and Cancel slides and fades in on the
+	   compositor. Leaving, it fades first and only then gives the room back. */
 	.search-cancel {
 		flex: none;
 		max-width: 0;
@@ -57,16 +60,24 @@
 		font-weight: var(--weight-medium);
 		white-space: nowrap;
 		opacity: 0;
+		transform: translateX(12px);
 		transition:
-			max-width 250ms var(--ease-out),
-			margin-left 250ms var(--ease-out),
-			opacity var(--duration-quick) var(--ease-out);
+			opacity 200ms var(--ease-out),
+			transform 250ms var(--ease-out),
+			max-width 0s 250ms,
+			margin-left 0s 250ms;
 	}
 
 	.search-cancel.shown {
 		max-width: 6em;
 		margin-left: 14px;
 		opacity: 1;
+		transform: none;
+		transition:
+			opacity 200ms var(--ease-out),
+			transform 250ms var(--ease-out),
+			max-width 0s,
+			margin-left 0s;
 	}
 
 	.search-cancel:global([data-pressed]) {
@@ -74,8 +85,10 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.search-cancel {
-			transition: none;
+		.search-cancel,
+		.search-cancel.shown {
+			transform: none;
+			transition: opacity 200ms var(--ease-out);
 		}
 	}
 </style>

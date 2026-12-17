@@ -127,7 +127,23 @@
 		text-align: left;
 		-webkit-touch-callout: none;
 		user-select: none;
-		transition: box-shadow var(--duration-settle) var(--ease-out);
+	}
+
+	/* The lit tile's glow lives on its own layer and fades in and out, rather than animating the
+	   big soft shadow itself, which would redraw the tile every frame while Today loads. */
+	.tile::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: 0 14px 40px -14px color-mix(in srgb, var(--colour-accent) 55%, transparent);
+		opacity: 0;
+		transition: opacity var(--duration-settle) var(--ease-out);
+		pointer-events: none;
+	}
+
+	.on::before {
+		opacity: 1;
 	}
 
 	.tile-body {
@@ -145,10 +161,6 @@
 
 	.tile:global([data-pressed]) .tile-body {
 		background-color: var(--colour-press);
-	}
-
-	.on {
-		box-shadow: 0 14px 40px -14px color-mix(in srgb, var(--colour-accent) 55%, transparent);
 	}
 
 	.on .tile-body {

@@ -57,16 +57,25 @@
 		box-shadow:
 			inset 0 0 0 var(--hairline) var(--colour-separator),
 			var(--glass-highlight);
-		transition:
-			box-shadow var(--duration-settle) var(--ease-out),
-			background-color var(--duration-settle) var(--ease-out);
 	}
 
-	.picked .body {
+	/* Picked: a warm wash and edge, on one layer that fades in (the card's own shadow and
+	   background don't animate, so nothing is redrawn every frame). */
+	.body::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
 		background: linear-gradient(160deg, var(--colour-accent-soft), transparent 75%);
-		box-shadow:
-			inset 0 0 0 1px var(--colour-accent-separator),
-			var(--glass-highlight);
+		box-shadow: inset 0 0 0 1px var(--colour-accent-separator);
+		opacity: 0;
+		transition: opacity var(--duration-settle) var(--ease-out);
+		pointer-events: none;
+	}
+
+	.picked .body::before {
+		opacity: 1;
 	}
 
 	.choice:has(input:focus-visible) .body {

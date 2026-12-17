@@ -66,6 +66,11 @@
 					onclick={() => show(photo)}
 				>
 					<img src={photo.url} alt={hidden ? '' : label(photo, index)} loading="lazy" />
+					{#if data.note.isSecret}
+						<!-- The blurred copy over a secret note's photo. Show fades it away (the blur
+						     itself never animates: a 22px blur redrawn every frame stutters in Safari). -->
+						<img class="cover" src={photo.url} alt="" aria-hidden="true" loading="lazy" />
+					{/if}
 				</button>
 			</li>
 		{/each}
@@ -128,6 +133,7 @@
 
 	/* On white, so a QR code has the quiet margin a scanner needs, whatever the theme. */
 	.frame {
+		position: relative;
 		display: block;
 		width: 100%;
 		padding: 14px;
@@ -146,15 +152,32 @@
 		max-height: 70vh;
 		object-fit: contain;
 		border-radius: calc(var(--radius-tile) - 14px);
-		transition: filter var(--duration-settle) var(--ease-out);
+		transition: opacity var(--duration-settle) var(--ease-out);
+	}
+
+	/* Hidden: the photo itself is out of sight, and its blurred copy sits exactly over it. Show
+	   crossfades the two (opacity only, so the compositor does it). */
+	.frame img.cover {
+		position: absolute;
+		inset: 14px;
+		width: calc(100% - 28px);
+		height: calc(100% - 28px);
+		object-fit: contain;
+		filter: blur(22px) saturate(0.6);
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.frame.hidden img:not(.cover) {
+		opacity: 0;
+	}
+
+	.frame.hidden img.cover {
+		opacity: 1;
 	}
 
 	.frame.hidden {
 		cursor: default;
-	}
-
-	.frame.hidden img {
-		filter: blur(22px) saturate(0.6);
 	}
 
 	.none {

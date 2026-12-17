@@ -37,6 +37,7 @@
 	class="round-accent"
 	aria-label={label}
 	aria-haspopup="dialog"
+	data-still="plus"
 	onclick={() => (open = true)}
 >
 	<Icon name="plus" size={20} />
