@@ -207,6 +207,20 @@ export async function listPastTasks(locals: App.Locals, limit = 100): Promise<Ta
 	return (data ?? []).map(toTask);
 }
 
+/** A plan's own tasks (its reply reminder), done or not, soonest first. */
+export async function listPlanTasks(locals: App.Locals, planId: string): Promise<Task[]> {
+	const { supabase } = locals;
+	if (!supabase) return sampleTasks.filter((task) => task.planId === planId);
+	const { data, error: readError } = await supabase
+		.from('tasks')
+		.select(TASK_COLUMNS)
+		.eq('plan_id', planId)
+		.order('due_on', { nullsFirst: false })
+		.limit(10);
+	if (readError) dbError(readError);
+	return ((data ?? []) as unknown as TaskRow[]).map(toTask);
+}
+
 export async function getTask(locals: App.Locals, id: string): Promise<Task> {
 	const { supabase } = locals;
 	if (!supabase) {
@@ -226,13 +240,19 @@ export async function getTask(locals: App.Locals, id: string): Promise<Task> {
 }
 
 /** Adds a task and gives back its id (for an Undo straight after). */
-export async function createTask(locals: App.Locals, input: TaskInput): Promise<string> {
+export async function createTask(
+	locals: App.Locals,
+	input: TaskInput,
+	/** The plan it's for ("Reply about Sam's party"), shown on the plan. */
+	planId: string | null = null
+): Promise<string> {
 	const { supabase } = locals;
 	if (!supabase) {
 		const id = crypto.randomUUID();
 		sampleTasks.push({
 			id,
 			...input,
+			planId,
 			completedAt: null,
 			completedBy: null,
 			createdBy: sampleProfiles[0].id,
@@ -254,7 +274,8 @@ export async function createTask(locals: App.Locals, input: TaskInput): Promise<
 			notes: input.notes,
 			assignee_id: input.assigneeId,
 			due_on: input.dueOn,
-			repeat: input.repeat
+			repeat: input.repeat,
+			...(planId ? { plan_id: planId } : {})
 		})
 		.select('id')
 		.single();

@@ -31,9 +31,13 @@
 			link: '',
 			surprise: false,
 			revealWhen: 'start' as const,
-			hint: ''
+			hint: '',
+			place: ''
 		}
 	);
+	// After "Fill it in": the rest of what the invite said, the ticket, a link's picture.
+	const read = $derived(form && 'read' in form ? (form.read ?? null) : null);
+	const linkPhoto = $derived(form && 'photo' in form ? (form.photo ?? null) : null);
 </script>
 
 <svelte:head>
@@ -58,13 +62,14 @@
 	<AssistBox
 		action="?/describe"
 		target=".plan-form"
-		label="Say it how you’d text it, or add a screenshot of a ticket, invite or booking. The day, time and place fill themselves in."
+		label="Say it how you’d text it, paste an event’s link, or add a screenshot of a ticket, invite or booking. The day, time and place fill themselves in."
 		placeholder="Dinner with Sam at Fratelli, Saturday 7"
 		photo="optional"
 		photoLabel="Screenshot"
 		submitLabel="Fill it in"
 		busyLabel="Working out when and where…"
 		photoBusyLabel="Reading the screenshot…"
+		linkBusyLabel="Reading the event’s page…"
 		outcome={form && 'assist' in form ? form.assist : null}
 		focusOnFail="#plan-title"
 		initial={data.text}
@@ -81,6 +86,11 @@
 		{postId}
 		canSurprise={others.length > 0 && !postId}
 		{surpriseFor}
+		lookUp={data.lookUp}
+		{read}
+		ticket={form && 'ticket' in form ? (form.ticket ?? null) : null}
+		photo={linkPhoto}
+		adoptPhoto={Boolean(linkPhoto)}
 	/>
 {/key}
 

@@ -187,6 +187,8 @@
 	--glow-event: 0 24px 60px -18px color-mix(in srgb, var(--colour-accent) 45%, transparent);
 	/* Dinners on the Plans calendar: lilac stays distinct from every theme's accent, colour-blind eyes included. */
 	--colour-dinner: #b49cf5;
+	/* A heads-up that isn't an error (two plans at once): amber, with an icon and words beside it. */
+	--colour-caution: #ffb340;
 
 	/* Where the glows sit (the evening's shape until data-daypart says otherwise). They're drawn
 	   on a layer 1.4 times the screen, centred, so they can drift without showing an edge
@@ -421,6 +423,7 @@ html:root[data-glow='low'] {
 	--colour-danger: #b0352a;
 	--colour-veg: #3f7a32;
 	--colour-dinner: #6c50c8;
+	--colour-caution: #9a5600;
 	--ring-deepen: 30%;
 
 	--colour-hairline: rgb(31 24 19 / 0.1);

@@ -10,6 +10,7 @@ import {
 	roughly,
 	type PlaceMatch,
 	type Weather,
+	suburbOf,
 	type WeatherPlace
 } from './weather.js';
 
@@ -209,7 +210,7 @@ export const PLAN_WEATHER_DAYS = 7;
 export async function planForecast(
 	locals: App.Locals,
 	fetchFn: Fetch,
-	plan: Pick<Plan, 'startsAt' | 'allDay' | 'location'>,
+	plan: Pick<Plan, 'startsAt' | 'allDay' | 'location' | 'place'>,
 	today: string
 ): Promise<string | null> {
 	const start = zonedParts(new Date(plan.startsAt));
@@ -220,6 +221,10 @@ export async function planForecast(
 	if (!locals.supabase) return planWeatherLine(hour, hour !== null && hour >= 19 ? 0 : 1, 21, 10);
 	try {
 		const place =
+			// A found place's suburb ("12 Crown St, Surry Hills NSW 2010") beats what was typed.
+			(plan.place?.address
+				? await placeOfPlan(fetchFn, suburbOf(plan.place.address), locals.home.timeZone)
+				: null) ??
 			(await placeOfPlan(fetchFn, plan.location, locals.home.timeZone)) ??
 			(await readHomeWeather(locals)).picked ??
 			(await placeFromZone(fetchFn, locals.home.timeZone));

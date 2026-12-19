@@ -126,6 +126,18 @@
 				the time and your hint, here and in the calendar. When it’s time, they unwrap it.
 			</li>
 			<li>
+				<strong>Places, found for you.</strong> Type where a plan is, or let an invite say, and it’s looked
+				up online: the address, phone, menu and opening hours, for you to add with one tap. The plan then
+				has Directions, Call and Menu buttons, the hours for that day, and on the day, when to leave to
+				get there on time.
+			</li>
+			<li>
+				<strong>Invites that do the rest.</strong> Read an invite, a ticket or an event’s link and everything
+				else it says is offered too: a reminder to reply, the dress code, what you’re bringing, the ticket
+				kept for the door, and its other days as plans of their own. A plan at the same time as another
+				says so as you pick the time.
+			</li>
+			<li>
 				<strong>Keen to try.</strong> See a recipe you’d like to make another night? Tap Keen to try on
 				it. It waits on its own shelf in Plan dinner with your face on it, so you can see what you’re
 				both keen on. Rating it once you’ve made it takes it off.

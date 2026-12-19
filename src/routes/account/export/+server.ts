@@ -26,6 +26,7 @@ const TABLES = [
 	'plans',
 	'plan_surprises',
 	'plan_bring_items',
+	'place_lookups',
 	'dinner_checkins',
 	'recipes',
 	'recipe_ratings',

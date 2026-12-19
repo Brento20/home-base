@@ -1,5 +1,6 @@
 import library from '#lib/features/recipes/library.json';
 import { cookTitle, scaleIngredients, type Recipe } from '#lib/features/recipes/recipe.js';
+import type { Place } from '#lib/features/plans/place.js';
 import type { PublicFields } from '#lib/features/friends/public-profile.js';
 import { nextRecurringDate, type RecurringBill } from '#lib/features/expenses/recurring.js';
 import { addDays, todayISO, zonedToInstant } from '#lib/time.js';
@@ -201,6 +202,13 @@ export const sampleTasks: Task[] = [
 		...task('Change the bed sheets', chris.id, addDays(today, -1), 'weekly'),
 		completedAt: zonedToInstant(addDays(today, -1), '10:05').toISOString(),
 		completedBy: chris.id
+	},
+	// The long lunch's reply reminder, made when the invite was read, and done.
+	{
+		...task('Reply about Long lunch at The Terrace', brenton.id, addDays(today, 1)),
+		completedAt: zonedToInstant(addDays(today, -1), '20:15').toISOString(),
+		completedBy: brenton.id,
+		planId: 'sample-plan-invite'
 	}
 ];
 
@@ -289,7 +297,19 @@ const plan = (
 
 export const samplePlans: Plan[] = [
 	plan('Dinner at home', 0, '19:00', 'Brenton’s cooking'),
-	{ ...plan('Saturday markets', 4, '09:00', '', 'Carriageworks'), vibe: 'chill' },
+	{
+		...plan('Saturday markets', 4, '09:00', '', 'Carriageworks'),
+		vibe: 'chill',
+		place: {
+			name: 'Carriageworks Farmers Market',
+			address: '245 Wilson St, Eveleigh NSW 2015',
+			phone: null,
+			website: 'https://example.com/carriageworks',
+			menu: null,
+			hours: [{ day: 6, opens: '08:00', closes: '13:00' }],
+			source: 'example.com'
+		}
+	},
 	// A surprise you're planning for Chris: you see it all; Chris sees "Surprise" and the hint.
 	{ ...plan('Surprise', 9, null, 'Keep the evening free'), id: 'sample-plan-birthday' },
 	// One Chris planned for you, and its time has come: you see "It's time" and unwrap it.
@@ -397,6 +417,7 @@ export interface SampleSurprise {
 		notes: string;
 		vibe: Plan['vibe'];
 		link: Plan['link'];
+		place?: Plan['place'];
 	} | null;
 }
 
@@ -418,7 +439,16 @@ export const sampleSurprises = new Map<string, SampleSurprise>([
 				location: 'The Oyster Room, Surry Hills',
 				notes: 'Window table at 7. Cake picked up at 4.',
 				vibe: 'celebrate',
-				link: { url: 'https://example.com/oyster-room/booking', title: 'Booking for 2 at 7pm' }
+				link: { url: 'https://example.com/oyster-room/booking', title: 'Booking for 2 at 7pm' },
+				place: {
+					name: 'The Oyster Room',
+					address: '12 Crown St, Surry Hills NSW 2010',
+					phone: '(02) 9000 1234',
+					website: 'https://example.com/oyster-room',
+					menu: 'https://example.com/oyster-room/menu',
+					hours: [1, 2, 3, 4, 5, 6].map((day) => ({ day, opens: '17:30', closes: '23:00' })),
+					source: 'example.com'
+				}
 			}
 		}
 	],
@@ -440,6 +470,32 @@ export const sampleSurprises = new Map<string, SampleSurprise>([
 		}
 	]
 ]);
+
+/** Places "found online" in sample mode, by what was searched (placeKey). */
+const oysterRoom: Place = {
+	name: 'The Oyster Room',
+	address: '12 Crown St, Surry Hills NSW 2010',
+	phone: '(02) 9000 1234',
+	website: 'https://example.com/oyster-room',
+	menu: 'https://example.com/oyster-room/menu',
+	hours: [1, 2, 3, 4, 5, 6].map((day) => ({ day, opens: '17:30', closes: '23:00' })),
+	source: 'example.com'
+};
+const carriageworks: Place = {
+	name: 'Carriageworks Farmers Market',
+	address: '245 Wilson St, Eveleigh NSW 2015',
+	phone: null,
+	website: 'https://example.com/carriageworks',
+	menu: null,
+	hours: [{ day: 6, opens: '08:00', closes: '13:00' }],
+	source: 'example.com'
+};
+export const samplePlaces: Record<string, Place> = {
+	'the oyster room': oysterRoom,
+	'the oyster room surry hills': oysterRoom,
+	carriageworks: carriageworks,
+	'carriageworks eveleigh': carriageworks
+};
 
 /** Plan photos in sample mode, as data URLs. */
 export const samplePlanPhotos = new Map<string, string>();

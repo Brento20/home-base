@@ -307,3 +307,16 @@ export function readPlanForecast(body: unknown, hour: number | null): string | n
 		number(hourly?.precipitation_probability?.[hour])
 	);
 }
+
+/** An address's suburb: its last part, without the state and postcode. */
+export function suburbOf(address: string) {
+	const parts = address
+		.split(',')
+		.map((part) => part.trim())
+		.filter((part) => part && !/^australia$/i.test(part));
+	return (parts.at(-1) ?? '')
+		.replace(/\b(NSW|VIC|QLD|SA|WA|TAS|NT|ACT)\b/g, '')
+		.replace(/\b\d{4}\b/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+}

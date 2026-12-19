@@ -3,6 +3,8 @@ import { getPost } from '#lib/features/feed/feed.server.js';
 import { draftFromPost } from '#lib/features/feed/plan-draft.js';
 import { createPlan, parsePlanForm } from '#lib/features/plans/plans.server.js';
 import { savePlanPhoto } from '#lib/features/plans/plan-photos.server.js';
+import { saveFromInvite, withInviteNotes } from '#lib/features/plans/invite.server.js';
+import { canLookUp } from '#lib/features/plans/place-lookup.server.js';
 import { photoFromForm } from '#lib/features/recipes/recipe-photos.server.js';
 import { readPlan } from '#lib/features/plans/quick.server.js';
 import { aiConfigured, imageBlock } from '#lib/server/ai.js';
@@ -17,9 +19,11 @@ export const _read = (async ({ url, locals }) => {
 
 	// "Create event" on a feed post: start from the post, and keep the link when it's saved.
 	const postId = url.searchParams.get('post');
-	if (!postId) return { date, text, fromPost: null };
+	// Places are looked up online from the form (AI on, or sample mode).
+	const lookUp = canLookUp(locals);
+	if (!postId) return { date, text, fromPost: null, lookUp };
 	const post = await getPost(locals, postId);
-	return { date, text: '', fromPost: { id: post.id, ...draftFromPost(post.body) } };
+	return { date, text: '', fromPost: { id: post.id, ...draftFromPost(post.body) }, lookUp };
 }) satisfies PageServerLoad;
 
 export const actions: Actions = {
@@ -33,8 +37,12 @@ export const actions: Actions = {
 
 		// Checks the post is still there and in this home before linking to it.
 		if (postId) await getPost(locals, postId);
-		const id = await createPlan(locals, input, postId);
-		if (photo) await savePlanPhoto(locals, id, photo);
+		const plan = withInviteNotes(input, form);
+		const id = await createPlan(locals, plan, postId);
+		await Promise.all([
+			photo ? savePlanPhoto(locals, id, photo) : null,
+			saveFromInvite(locals, id, plan, form)
+		]);
 		redirect(303, `/plans/${id}`);
 	},
 
@@ -47,8 +55,21 @@ export const actions: Actions = {
 		const postId = String(form.get('postId') ?? '') || null;
 		const screenshot = await imageBlock(form.get('photo'));
 		if (!aiConfigured || (!text && !screenshot)) return { assist: 'failed' as const, postId };
-		const values = await readPlan(text, todayISO(), screenshot);
-		if (!values) return { assist: 'failed' as const, postId };
-		return { assist: 'filled' as const, values, postId };
+		const read = await readPlan(text, todayISO(), screenshot);
+		if (!read) return { assist: 'failed' as const, postId };
+		// A ticket's screenshot comes back with it, for the form to keep if you'd like.
+		const source = screenshot?.type === 'image' ? screenshot.source : null;
+		const ticket =
+			read.extras.isTicket && source && 'data' in source
+				? `data:${source.media_type};base64,${source.data}`
+				: null;
+		return {
+			assist: 'filled' as const,
+			values: read.values,
+			read: { extras: read.extras, more: read.more, lookup: read.lookup, source: read.source },
+			photo: read.photo,
+			ticket,
+			postId
+		};
 	}
 };

@@ -1,4 +1,5 @@
 /** Limits and the write shape for a plan, shared by the form parser and the calendar import. */
+import type { Place } from './place.js';
 import type { Vibe } from './vibes.js';
 
 export const PLAN_TITLE_MAX = 160;
@@ -30,6 +31,8 @@ export interface PlanInput {
 	linkUrl?: string | null;
 	/** A new surprise, or a change to one: when it reveals itself and the hint. */
 	surprise?: { revealAt: string; hint: string } | null;
+	/** The place as found online, when it was looked up and added. */
+	place?: Place | null;
 }
 
 export type PlanField =
@@ -50,4 +53,18 @@ export interface PlanFormValues {
 	surprise: boolean;
 	revealWhen: RevealWhen;
 	hint: string;
+	/** The found place, as JSON, once it's been added (or '' for none). */
+	place: string;
+}
+
+/** What the invite says beyond the plan, for the form to offer one switch at a time. */
+export interface InviteExtras {
+	/** Reply by this day (YYYY-MM-DD), or ''. */
+	replyBy: string;
+	/** Short things worth knowing on the night: "Smart casual", "Cash only", "Table 12". */
+	notes: string[];
+	/** What you've been asked to bring: "A salad", "Something to drink". */
+	bring: string[];
+	/** It's a ticket, boarding pass or entry QR code: worth keeping to show at the door. */
+	isTicket: boolean;
 }

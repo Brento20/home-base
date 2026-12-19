@@ -1380,10 +1380,11 @@ test('Plan extras: the vibe suggests itself, the screen wears it, and a link com
 	const title = `Anniversary dinner ${run}`;
 	await page.locator('#plan-title').fill(title);
 	// The name gives it away: a date night, picked for you and shown before you save.
-	await expect(page.getByRole('radio', { name: 'Date night' })).toBeChecked();
+	await expect(page.locator('.vibe-chosen')).toContainText('Date night');
 	await expect(page.locator('.suggested')).toHaveText('Picked from “anniversary”');
 	await expect(page.locator('html')).toHaveAttribute('data-vibe', 'date');
 	// Picking one yourself stops the guessing.
+	await page.locator('.vibe-chosen').click();
 	await page.locator('.vibe-option', { hasText: 'Celebrate' }).click();
 	await page.locator('#plan-title').fill(`Anniversary drinks ${run}`);
 	await expect(page.getByRole('radio', { name: 'Celebrate' })).toBeChecked();
@@ -1405,6 +1406,66 @@ test('Plan extras: the vibe suggests itself, the screen wears it, and a link com
 	await expect(page.locator('html')).not.toHaveAttribute('data-vibe', /.+/);
 
 	// Tidy up: sample data is shared by every journey.
+	await deletePlanAt(page, planUrl);
+	expect(errors).toEqual([]);
+});
+
+test('Places: look one up, add it, and the plan gets its buttons, hours and a ticket', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/plans/new');
+	const title = `Oysters ${run}`;
+	await page.locator('#plan-title').fill(title);
+	await page.locator('input[name="startTime"]').fill('21:00');
+	await page.locator('label[for="plan-add-where"]').click();
+	await page.locator('input[name="location"]').fill('The Oyster Room');
+	await page.getByRole('button', { name: 'Look it up' }).click();
+	// Found, but nothing goes on the plan until you say so.
+	const found = page.locator('.found');
+	await expect(found).toContainText('12 Crown St, Surry Hills');
+	await expect(found).toContainText('Phone, menu and hours found');
+	await expect(found).toContainText('From example.com');
+	await found.getByRole('button', { name: 'Add to plan' }).click();
+	await expect(page.locator('.added')).toContainText('The Oyster Room');
+	await page.getByRole('button', { name: 'Lock it in' }).click();
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+	const planUrl = page.url();
+	// Only the buttons this place has, opening Google Maps and the phone.
+	await expect(page.locator('a[href*="google.com/maps/dir/"]')).toHaveCount(1);
+	await expect(page.locator('.action', { hasText: 'Call' })).toHaveAttribute(
+		'href',
+		'tel:0290001234'
+	);
+	await expect(page.locator('.action', { hasText: 'Menu' })).toBeVisible();
+	await expect(page.locator('.place')).toContainText('The Oyster Room');
+	await expect(page.locator('.place-address')).toHaveAttribute('href', /google\.com\/maps\/search/);
+	await expect(page.locator('.place-source')).toHaveText('Found on example.com');
+
+	// A ticket kept with it, shown full size at the door.
+	const png = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+		'base64'
+	);
+	await page
+		.locator('input[name="ticket"]')
+		.setInputFiles({ name: 'ticket.png', mimeType: 'image/png', buffer: png });
+	await page.locator('.action', { hasText: 'Ticket' }).click();
+	const sheet = page.locator('dialog.sheet');
+	await expect(sheet.locator('img')).toBeVisible();
+	await sheet.getByRole('button', { name: 'Take the ticket off' }).click();
+	await expect(page.locator('.action', { hasText: 'Ticket' })).toHaveCount(0);
+
+	// Another plan at the same time gets a heads-up under the time.
+	await open(page, '/plans/new');
+	await page.locator('input[name="startTime"]').fill('21:30');
+	await expect(page.locator('.clash')).toContainText(`Same time as “${title}”, 9:00 pm`);
+
+	// A reply reminder made from an invite shows on its plan.
+	await open(page, '/plans/sample-plan-invite');
+	await expect(page.locator('.plan-tasks')).toContainText('Reply about Long lunch at The Terrace');
+
 	await deletePlanAt(page, planUrl);
 	expect(errors).toEqual([]);
 });

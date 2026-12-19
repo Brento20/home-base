@@ -20,6 +20,7 @@ import { pageTitle, revealAtFor, tidyLink } from './plan-extras.js';
 
 export { pageTitle, revealAtFor, tidyLink };
 import { isVibe, type Vibe } from './vibes.js';
+import { tidyPlace } from './place.js';
 import { forgetPlanPhoto } from './plan-photos.server.js';
 import type { ImportedPlan } from './calendar-import.server.js';
 import {
@@ -85,6 +86,8 @@ interface PlanRow {
 	reveal_at?: string | null;
 	revealed_at?: string | null;
 	unwrapped_by?: string[] | null;
+	place?: unknown;
+	ticket_path?: string | null;
 }
 
 /** A surprise's real details, which only its planner can read (public.plan_surprises). */
@@ -97,12 +100,15 @@ interface SecretRow {
 	link_url: string | null;
 	link_title: string | null;
 	photo_path: string | null;
+	place?: unknown;
+	ticket_path?: string | null;
 }
 
 type Secrets = Map<string, SecretRow>;
 
 const COLUMNS = `id, household_id, title, notes, location, starts_at, ends_at, all_day, post_id,
 	vibe, link_url, link_title, photo_path, surprise_by, reveal_at, revealed_at, unwrapped_by,
+	place, ticket_path,
 	calendar_id, calendar_occurrence, private_to, calendar_sources ( name, colour, home_base ),
 	plan_invites ( household_id, guest_home, host_home, invited_by_name ),
 	plan_responses ( profile_id, response )`;
@@ -134,6 +140,9 @@ async function readSecrets(locals: App.Locals): Promise<Secrets> {
 
 const photoAddress = (planId: string, path: string | null | undefined) =>
 	path ? `/plans/${planId}/photo?v=${path.split('/')[1]?.split('.')[0] ?? ''}` : null;
+
+const ticketAddress = (planId: string, path: string | null | undefined) =>
+	path ? `/plans/${planId}/ticket?v=${path.split('/')[1]?.split('.')[0] ?? ''}` : null;
 
 const linkFrom = (url: string | null | undefined, title: string | null | undefined) =>
 	url ? { url, title: title || null } : null;
@@ -180,7 +189,9 @@ function toPlan(
 		link: secret
 			? linkFrom(secret.link_url, secret.link_title)
 			: linkFrom(row.link_url, row.link_title),
-		photoUrl: photoAddress(row.id, secret ? secret.photo_path : row.photo_path)
+		photoUrl: photoAddress(row.id, secret ? secret.photo_path : row.photo_path),
+		place: tidyPlace(secret ? secret.place : row.place),
+		ticketUrl: ticketAddress(row.id, secret ? secret.ticket_path : row.ticket_path)
 	};
 	if (row.surprise_by) {
 		const mine = row.surprise_by === me;
@@ -224,7 +235,11 @@ function toPlan(
 /** Sample mode: your answer, and which homes were invited, from the sample's own lists. */
 function withSampleGuests(plan: Plan, me: string): Plan {
 	const decorated = withSampleSurprise(
-		{ ...plan, photoUrl: samplePlanPhotos.get(plan.id) ?? plan.photoUrl ?? null },
+		{
+			...plan,
+			photoUrl: samplePlanPhotos.get(plan.id) ?? plan.photoUrl ?? null,
+			ticketUrl: samplePlanPhotos.get(`${plan.id}:ticket`) ?? plan.ticketUrl ?? null
+		},
 		me
 	);
 	const homes = sampleGuestHomes[plan.id];
@@ -251,7 +266,8 @@ function withSampleSurprise(plan: Plan, me: string): Plan {
 					location: secret.location,
 					notes: secret.notes,
 					vibe: secret.vibe,
-					link: secret.link
+					link: secret.link,
+					place: secret.place ?? null
 				}
 			: {}),
 		surprise: {
@@ -291,7 +307,8 @@ export function planToFormValues(plan: Plan): PlanFormValues {
 		link: plan.link?.url ?? '',
 		surprise: Boolean(surprise),
 		revealWhen: surprise ? revealWhenOf(plan, surprise.revealAt) : 'start',
-		hint: surprise?.hint ?? ''
+		hint: surprise?.hint ?? '',
+		place: plan.place ? JSON.stringify(plan.place) : ''
 	};
 }
 
@@ -306,6 +323,16 @@ function revealWhenOf(plan: Plan, revealAt: string | null): RevealWhen {
 				new Date(revealAt).toISOString()
 		) ?? 'start'
 	);
+}
+
+/** The found place the form sends back (JSON), tidied; null for none. */
+function placeFromForm(text: string) {
+	if (!text) return null;
+	try {
+		return tidyPlace(JSON.parse(text));
+	} catch {
+		return null;
+	}
 }
 
 export function parsePlanForm(form: FormData) {
@@ -323,7 +350,8 @@ export function parsePlanForm(form: FormData) {
 		revealWhen: (REVEAL_WHEN as readonly string[]).includes(String(form.get('revealWhen')))
 			? (String(form.get('revealWhen')) as RevealWhen)
 			: 'start',
-		hint: String(form.get('hint') ?? '').trim()
+		hint: String(form.get('hint') ?? '').trim(),
+		place: String(form.get('place') ?? '')
 	};
 	const errors: FieldErrors<PlanField> = {};
 	const linkUrl = tidyLink(values.link);
@@ -371,6 +399,7 @@ export function parsePlanForm(form: FormData) {
 						: null,
 				vibe: isVibe(values.vibe) ? values.vibe : null,
 				linkUrl,
+				place: form.has('place') ? placeFromForm(values.place) : undefined,
 				surprise: values.surprise
 					? {
 							revealAt: revealAtFor(
@@ -512,7 +541,8 @@ const toRow = (input: PlanInput) => ({
 /** The form's extras, for a plan row or a surprise's real details. */
 const extrasOf = (input: PlanInput) => ({
 	vibe: input.vibe ?? null,
-	link_url: input.linkUrl ?? null
+	link_url: input.linkUrl ?? null,
+	...(input.place !== undefined ? { place: input.place } : {})
 });
 
 /** What everyone but the planner sees of a surprise: the time, and the hint as its notes. */
@@ -523,7 +553,8 @@ const maskedRow = (input: PlanInput, hint: string) => ({
 	notes: hint,
 	vibe: null,
 	link_url: null,
-	link_title: null
+	link_title: null,
+	place: null
 });
 
 const secretOf = (input: PlanInput) => ({
@@ -558,6 +589,7 @@ export async function createPlan(
 				notes: surprise.hint,
 				vibe: null,
 				link: null,
+				place: null,
 				postId
 			});
 			sampleSurprises.set(id, {
@@ -570,7 +602,8 @@ export async function createPlan(
 					location: input.location,
 					notes: input.notes,
 					vibe: input.vibe ?? null,
-					link
+					link,
+					place: input.place ?? null
 				}
 			});
 		} else samplePlans.push({ id, ...plain, link, postId });
@@ -653,7 +686,8 @@ export async function updatePlan(
 				location: input.location,
 				notes: input.notes,
 				vibe: input.vibe ?? null,
-				link
+				link,
+				place: input.place === undefined ? (hiddenOne.secret?.place ?? null) : input.place
 			};
 		} else Object.assign(plan, plain, { link });
 		for (const post of sampleFeedPosts) {

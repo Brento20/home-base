@@ -170,3 +170,112 @@ export function todayForPrompt(todayISO: string) {
 	});
 	return `${day} (${todayISO})`;
 }
+
+interface SearchAsk {
+	system: string;
+	content: string;
+	/** At most this many searches ($10 a thousand on the Claude API, so few). */
+	maxUses?: number;
+	/** Where the person roughly is, so "The Oyster Room" means the one near home. */
+	near?: { city?: string; region?: string; country?: string; timezone?: string };
+	maxTokens?: number;
+	timeoutMs?: number;
+}
+
+/**
+ * Asks Claude with web search on (the basic tool, web_search_20250305: no extra setup), and
+ * returns its last text block and the pages it cited, so whatever's shown can say where it
+ * came from. Null if anything goes wrong. A long search can pause (`pause_turn`); the paused
+ * answer is sent back to carry on, twice at most.
+ */
+export async function askWithSearch({
+	system,
+	content,
+	maxUses = 3,
+	near,
+	maxTokens = 2000,
+	timeoutMs = 40_000
+}: SearchAsk): Promise<{ text: string; sources: string[] } | null> {
+	if (!ANTHROPIC_API_KEY) return null;
+	if (!(await aiAllowed())) {
+		console.warn('AI search skipped: over the per-person limit');
+		return null;
+	}
+	const base = (ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '');
+	const tool = {
+		type: 'web_search_20250305',
+		name: 'web_search',
+		max_uses: maxUses,
+		...(near ? { user_location: { type: 'approximate', ...near } } : {})
+	};
+	type Block = {
+		type: string;
+		text?: string;
+		citations?: { url?: string }[];
+		content?: { url?: string }[] | unknown;
+	};
+	const messages: { role: 'user' | 'assistant'; content: string | Block[] }[] = [
+		{ role: 'user', content }
+	];
+	const signal = stopWhen(timeoutMs);
+	try {
+		for (let round = 0; round < 3; round++) {
+			const response = await fetch(`${base}/v1/messages`, {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					'x-api-key': ANTHROPIC_API_KEY,
+					'anthropic-version': '2023-06-01'
+				},
+				body: JSON.stringify({
+					model: FAST_MODEL,
+					max_tokens: maxTokens,
+					system,
+					messages,
+					tools: [tool]
+				}),
+				signal
+			});
+			if (!response.ok) {
+				console.error('[ai] search failed', response.status, (await response.text()).slice(0, 300));
+				return null;
+			}
+			const message = (await response.json()) as { stop_reason?: string; content?: Block[] };
+			const blocks = message.content ?? [];
+			if (message.stop_reason === 'pause_turn') {
+				messages.push({ role: 'assistant', content: blocks });
+				continue;
+			}
+			if (message.stop_reason !== 'end_turn') {
+				console.error('[ai] search stopped early:', message.stop_reason);
+				return null;
+			}
+			const texts = blocks.filter((block) => block.type === 'text' && block.text);
+			const sources = [
+				...new Set(
+					texts.flatMap((block) =>
+						(block.citations ?? []).map((cite) => cite.url ?? '').filter(Boolean)
+					)
+				)
+			];
+			const text = texts.map((block) => block.text).join('');
+			return text ? { text, sources } : null;
+		}
+		return null;
+	} catch (problem) {
+		console.error('[ai] search, no answer:', problem instanceof Error ? problem.message : problem);
+		return null;
+	}
+}
+
+/** The JSON object at the end of a written answer ("…so here it is: {…}"), or null. */
+export function jsonIn<T>(text: string): T | null {
+	const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1];
+	const candidate = fenced ?? text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+	if (!candidate.trim().startsWith('{')) return null;
+	try {
+		return JSON.parse(candidate) as T;
+	} catch {
+		return null;
+	}
+}

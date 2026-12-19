@@ -12,6 +12,8 @@
 		planDay
 	} from '#lib/features/plans/describe.js';
 	import BringList from '#lib/features/plans/BringList.svelte';
+	import PlanPlace from '#lib/features/plans/PlanPlace.svelte';
+	import TaskRow from '#lib/features/tasks/TaskRow.svelte';
 	import { listNames } from '#lib/features/plans/plan-guests.js';
 	import { useVibe } from '#lib/features/plans/use-vibe.svelte.js';
 	import { vibeInfo } from '#lib/features/plans/vibes.js';
@@ -144,9 +146,10 @@
 	const hasGuests = $derived(Boolean(plan.invitedBy) || (plan.guestHomes?.length ?? 0) > 0);
 	const status = (response: string | null) =>
 		response === 'going' ? 'Going' : response === 'not_going' ? 'Not going' : 'Hasn’t replied';
-	const mapsHref = $derived(
-		plan.location ? `https://maps.apple.com/?q=${encodeURIComponent(plan.location)}` : null
-	);
+	// Your home's own plan (not another home's, nor a repeating calendar event): a ticket can go on it.
+	const canEdit = $derived(!plan.invitedBy && !plan.calendar?.repeats && !hiddenForMe);
+	const openTasks = $derived(data.tasks.filter((task) => !task.completedAt));
+	const doneTasks = $derived(data.tasks.filter((task) => task.completedAt));
 </script>
 
 <svelte:head>
@@ -266,6 +269,40 @@
 					</p>{/if}
 			</div>
 		</header>
+
+		<PlanPlace
+			{plan}
+			{day}
+			today={data.today}
+			leaveByOn={data.leaveBy}
+			{canEdit}
+			ticketMessage={form && 'ticketMessage' in form ? form.ticketMessage : null}
+		/>
+
+		{#if data.tasks.length}
+			<section class="plan-tasks" aria-labelledby="plan-tasks-heading">
+				<h2 id="plan-tasks-heading" class="detail-label caption-label">To do</h2>
+				{#if openTasks.length}
+					<ul class="task-rows">
+						{#each openTasks as task (task.id)}
+							<TaskRow
+								{task}
+								people={data.household.members}
+								today={data.today}
+								action="?/taskDone"
+								openHref="/lists/tasks/{task.id}"
+							/>
+						{/each}
+					</ul>
+				{/if}
+				{#each doneTasks as task (task.id)}
+					<p class="task-done">
+						<Icon name="check" size={16} /><span>{task.title}</span>
+						<span class="task-done-note">Done</span>
+					</p>
+				{/each}
+			</section>
+		{/if}
 
 		{#if plan.link}
 			<a class="link-card" href={plan.link.url} target="_blank" rel="noopener noreferrer">
@@ -396,18 +433,6 @@
 			</section>
 		{/if}
 		{#if form?.message}<p class="field-error" role="alert">{form.message}</p>{/if}
-
-		{#if plan.location}
-			<section class="detail" aria-labelledby="where-heading">
-				<h2 id="where-heading" class="detail-label caption-label">Where</h2>
-				<p class="detail-text">{plan.location}</p>
-				{#if mapsHref}
-					<a class="button-quiet maps" href={mapsHref} target="_blank" rel="noopener noreferrer"
-						>Open in Maps</a
-					>
-				{/if}
-			</section>
-		{/if}
 
 		{#if showBring}
 			<BringList
@@ -1014,8 +1039,32 @@
 		white-space: pre-line;
 	}
 
-	.maps {
-		margin-left: -4px;
-		color: var(--colour-accent);
+	.plan-tasks {
+		padding: 0 4px;
+	}
+
+	.task-rows {
+		margin: 0;
+		padding: 0;
+	}
+
+	.task-done {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 36px;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	.task-done :global(svg) {
+		flex: none;
+		color: var(--colour-veg);
+	}
+
+	.task-done-note {
+		margin-left: auto;
+		font-size: var(--text-caption);
+		color: var(--colour-text-faint);
 	}
 </style>

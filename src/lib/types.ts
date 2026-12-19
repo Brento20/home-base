@@ -2,6 +2,7 @@
  * Shapes shared by the server and the pages. Each feature's *.server.ts turns database rows
  * (snake_case) into these (camelCase).
  */
+import type { Place } from '#lib/features/plans/place.js';
 import type { Vibe } from '#lib/features/plans/vibes.js';
 
 export interface Profile {
@@ -123,6 +124,8 @@ export interface Task {
 	createdBy: string | null;
 	/** 'HH:MM' household time, for dinners scheduled at a time. */
 	dueTime: string | null;
+	/** The plan it's for, when it came from one (a reply reminder). */
+	planId?: string | null;
 	/**
 	 * Set for dinners: the recipe it came from, and the dish's name. Lists and the calendar only
 	 * need the name, so that's all they fetch; the cook view gets the whole recipe (CookDinner).
@@ -187,6 +190,10 @@ export interface Plan {
 	photoUrl?: string | null;
 	/** Set on a surprise, revealed or not. */
 	surprise?: PlanSurprise | null;
+	/** Where it is, as found online when it was added (features/plans/place.ts). */
+	place?: Place | null;
+	/** A ticket's screenshot kept with it (/plans/<id>/ticket?v=…), or null. */
+	ticketUrl?: string | null;
 }
 
 /**

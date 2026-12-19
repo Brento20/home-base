@@ -9,6 +9,7 @@ import {
 	readForecast,
 	readMatches,
 	readPlanForecast,
+	suburbOf,
 	skyFor
 } from './weather.js';
 import { forecastFor, forgetKept, placeFromZone, searchPlaces } from './weather.server.js';
@@ -331,5 +332,13 @@ describe('readPlanForecast', () => {
 		).toBe('Cloudy, 24°. Bring an umbrella.');
 		expect(readPlanForecast({}, 19)).toBeNull();
 		expect(readPlanForecast(null, null)).toBeNull();
+	});
+});
+
+describe('suburbOf', () => {
+	it('takes the suburb from an Australian address', () => {
+		expect(suburbOf('12 Crown St, Surry Hills NSW 2010')).toBe('Surry Hills');
+		expect(suburbOf('245 Wilson St, Eveleigh NSW 2015, Australia')).toBe('Eveleigh');
+		expect(suburbOf('Fitzroy VIC 3065')).toBe('Fitzroy');
 	});
 });

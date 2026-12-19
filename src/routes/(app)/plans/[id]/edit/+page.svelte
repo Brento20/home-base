@@ -41,6 +41,8 @@
 	canSurprise={editingSurprise}
 	{editingSurprise}
 	{surpriseFor}
+	lookUp={data.lookUp}
+	planId={data.plan.id}
 />
 
 <ConfirmDelete action="?/delete" label="Delete plan" />

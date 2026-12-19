@@ -7,6 +7,7 @@ import {
 	updatePlan
 } from '#lib/features/plans/plans.server.js';
 import { removePlanPhoto, savePlanPhoto } from '#lib/features/plans/plan-photos.server.js';
+import { canLookUp } from '#lib/features/plans/place-lookup.server.js';
 import { photoFromForm } from '#lib/features/recipes/recipe-photos.server.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -16,7 +17,7 @@ export const _read = (async ({ locals, params }) => {
 	if (plan.invitedBy || plan.calendar?.repeats) redirect(303, `/plans/${plan.id}`);
 	// A surprise someone else is planning for you: nothing to edit (and nothing to see).
 	if (plan.surprise?.hidden && !plan.surprise.mine) redirect(303, `/plans/${plan.id}`);
-	return { plan, values: planToFormValues(plan) };
+	return { plan, values: planToFormValues(plan), lookUp: canLookUp(locals) };
 }) satisfies PageServerLoad;
 
 export const actions: Actions = {

@@ -27,9 +27,13 @@
 		REVEAL_LABELS,
 		REVEAL_WHEN,
 		SURPRISE_HINT_MAX,
+		type InviteExtras,
 		type PlanField,
 		type PlanFormValues
 	} from './plan-input.js';
+	import InviteTray from './InviteTray.svelte';
+	import PlaceFinder from './PlaceFinder.svelte';
+	import { tidyPlace, type Place } from './place.js';
 	import { suggestVibe, VIBES } from './vibes.js';
 	import { useVibe } from './use-vibe.svelte.js';
 
@@ -48,6 +52,16 @@
 		surpriseFor?: string;
 		/** Editing a surprise that's still hidden: switching it off reveals it. */
 		editingSurprise?: boolean;
+		/** Places can be looked up online here. */
+		lookUp?: boolean;
+		/** What an invite said beyond the plan, and what to look up, after "Fill it in". */
+		read?: { extras: InviteExtras; more: PlanFormValues[]; lookup: string } | null;
+		/** The invite's screenshot, when it was a ticket, to keep with the plan. */
+		ticket?: string | null;
+		/** `photo` came from a link and goes with the save, unless it's taken off. */
+		adoptPhoto?: boolean;
+		/** The plan being edited, so it doesn't clash with itself. */
+		planId?: string | null;
 	}
 
 	let {
@@ -59,8 +73,67 @@
 		photo = null,
 		canSurprise = false,
 		surpriseFor = 'everyone else',
-		editingSurprise = false
+		editingSurprise = false,
+		lookUp = false,
+		read = null,
+		ticket = null,
+		adoptPhoto = false,
+		planId = null
 	}: Props = $props();
+
+	// What's in the fields now, read as they change (never written back: see the top).
+	let whereText = $state(untrack(() => values.location));
+	let dateText = $state(untrack(() => values.date));
+	let startText = $state(untrack(() => values.startTime));
+	let endText = $state(untrack(() => values.endTime));
+	let allDayOn = $state(untrack(() => values.allDay));
+	const initialPlace = untrack(() => {
+		try {
+			return values.place ? tidyPlace(JSON.parse(values.place)) : null;
+		} catch {
+			return null;
+		}
+	});
+	const weekday = $derived(
+		/^\d{4}-\d{2}-\d{2}$/.test(dateText) ? new Date(`${dateText}T12:00:00Z`).getUTCDay() : null
+	);
+
+	/** A found place, added: its name goes in Where if Where was left empty. */
+	function placeAdded(place: Place) {
+		if (whereInput && !whereInput.value.trim()) {
+			whereInput.value = place.name;
+			whereText = place.name;
+		}
+	}
+
+	// Another plan at the same time: said under the time, in amber, as a heads-up only.
+	let clash = $state<{ title: string; time: string } | null>(null);
+	$effect(() => {
+		const query = { date: dateText, start: startText, end: endText, allDay: allDayOn };
+		if (query.allDay || !query.date || !query.start) {
+			clash = null;
+			return;
+		}
+		const controller = new AbortController();
+		const wait = setTimeout(async () => {
+			const params = new URLSearchParams({
+				date: query.date,
+				start: query.start,
+				end: query.end,
+				...(planId ? { except: planId } : {})
+			});
+			try {
+				const response = await fetch(`/plans/clash?${params}`, { signal: controller.signal });
+				if (response.ok) clash = ((await response.json()) as { clash: typeof clash }).clash;
+			} catch {
+				// Offline or cancelled: no heads-up is fine.
+			}
+		}, 300);
+		return () => {
+			clearTimeout(wait);
+			controller.abort();
+		};
+	});
 
 	const wherePlaceholder = pick(PLACEHOLDERS.planWhere);
 	const notesPlaceholder = pick(PLACEHOLDERS.planNotes);
@@ -69,6 +142,8 @@
 	const notesOpen = $derived(Boolean(values.notes || errors.notes));
 	const linkOpen = $derived(Boolean(values.link || errors.link));
 	const photoOpen = $derived(Boolean(photo || errors.photo));
+	// A vibe that's been chosen shows as one chip until you want to change it.
+	let vibeCompact = $state(untrack(() => Boolean(values.vibe)));
 	let whereInput = $state<HTMLInputElement>();
 	let notesInput = $state<HTMLTextAreaElement>();
 	let linkInput = $state<HTMLInputElement>();
@@ -85,7 +160,10 @@
 		const suggestion = suggestVibe((event.currentTarget as HTMLInputElement).value);
 		vibe = suggestion?.vibe ?? '';
 		suggestedBy = suggestion?.word ?? null;
-		if (suggestion) vibeOpen = true;
+		if (suggestion) {
+			vibeOpen = true;
+			vibeCompact = true;
+		}
 	}
 
 	function pickVibe(id: string) {
@@ -142,6 +220,7 @@
 			type="date"
 			name="date"
 			defaultValue={values.date}
+			oninput={(event) => (dateText = event.currentTarget.value)}
 			required
 			aria-invalid={errors.date ? 'true' : undefined}
 		/>
@@ -149,7 +228,13 @@
 	</label>
 
 	<label class="switch-line all-day">
-		<input class="hidden-input" type="checkbox" name="allDay" defaultChecked={values.allDay} />
+		<input
+			class="hidden-input"
+			type="checkbox"
+			name="allDay"
+			defaultChecked={values.allDay}
+			onchange={(event) => (allDayOn = event.currentTarget.checked)}
+		/>
 		<span class="switch" aria-hidden="true"></span>
 		All day
 	</label>
@@ -163,6 +248,7 @@
 				type="time"
 				name="startTime"
 				defaultValue={values.startTime}
+				oninput={(event) => (startText = event.currentTarget.value)}
 				aria-invalid={errors.startTime ? 'true' : undefined}
 			/>
 			{#if errors.startTime}<span class="field-error">{errors.startTime}</span>{/if}
@@ -174,24 +260,43 @@
 				type="time"
 				name="endTime"
 				defaultValue={values.endTime}
+				oninput={(event) => (endText = event.currentTarget.value)}
 				aria-invalid={errors.endTime ? 'true' : undefined}
 			/>
 			{#if errors.endTime}<span class="field-error">{errors.endTime}</span>{/if}
 		</label>
 	</div>
 
-	<label class="field extra where">
-		<span class="field-label">Where?</span>
-		<input
-			class="field-input"
-			name="location"
-			defaultValue={values.location}
-			maxlength="200"
-			placeholder={wherePlaceholder}
-			bind:this={whereInput}
+	{#if clash && !allDayOn}
+		<p class="clash" role="status">
+			<Icon name="clock" size={16} />
+			<span>Same time as “{clash.title}”, {clash.time}</span>
+		</p>
+	{/if}
+
+	<div class="field extra where">
+		<label class="field">
+			<span class="field-label">Where?</span>
+			<input
+				class="field-input"
+				name="location"
+				defaultValue={values.location}
+				maxlength="200"
+				placeholder={wherePlaceholder}
+				bind:this={whereInput}
+				oninput={(event) => (whereText = event.currentTarget.value)}
+			/>
+			{#if errors.location}<span class="field-error">{errors.location}</span>{/if}
+		</label>
+		<PlaceFinder
+			initial={initialPlace}
+			where={whereText}
+			enabled={lookUp}
+			auto={read?.lookup ?? ''}
+			{weekday}
+			onadd={placeAdded}
 		/>
-		{#if errors.location}<span class="field-error">{errors.location}</span>{/if}
-	</label>
+	</div>
 
 	<label class="field extra notes">
 		<span class="field-label">Anything to add?</span>
@@ -210,6 +315,7 @@
 		<RecipePhotoField
 			id="plan-photo"
 			current={photo}
+			adopt={adoptPhoto}
 			alt="The plan’s photo"
 			note="A place, a poster, the two of you"
 			error={errors.photo}
@@ -243,7 +349,24 @@
 			Vibe
 			{#if suggestedBy && vibe}<span class="suggested">Picked from “{suggestedBy}”</span>{/if}
 		</legend>
-		<div class="vibes">
+		{#if vibeCompact && vibe}
+			{@const chosen = VIBES.find((option) => option.id === vibe)}
+			{#if chosen}
+				<button
+					class="vibe-chosen"
+					type="button"
+					data-vibe={chosen.id}
+					onclick={() => (vibeCompact = false)}
+				>
+					<span class="vibe-dot small" aria-hidden="true"
+						><Icon name={chosen.icon} size={16} /></span
+					>
+					{chosen.name}
+					<span class="vibe-change">Change</span>
+				</button>
+			{/if}
+		{/if}
+		<div class="vibes" class:tucked={vibeCompact && vibe}>
 			<label class="vibe-option">
 				<input
 					class="hidden-input"
@@ -313,6 +436,10 @@
 				{/if}
 			</p>
 		</div>
+	{/if}
+
+	{#if read}
+		<InviteTray extras={read.extras} more={read.more} {ticket} {surprise} />
 	{/if}
 
 	<!-- No name on these: they only show and hide fields, and aren't sent with the form. -->
@@ -467,6 +594,72 @@
 		display: none;
 	}
 
+	/* Chosen: one chip, the row kept (it's what's sent) but tucked away until Change. */
+	.vibes.tucked {
+		display: none;
+	}
+
+	.vibe-chosen {
+		display: inline-flex;
+		align-items: center;
+		align-self: flex-start;
+		gap: 8px;
+		min-height: var(--tap-target);
+		margin-top: 4px;
+		padding: 4px 16px 4px 6px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: var(--colour-accent-soft);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-edge);
+		font: inherit;
+		font-weight: var(--weight-medium);
+		color: var(--colour-text);
+		cursor: pointer;
+		animation: settle var(--duration-settle) var(--ease-out) both;
+		transition: transform var(--duration-press) var(--ease-out);
+	}
+
+	.vibe-chosen:active {
+		transform: scale(0.97);
+	}
+
+	.vibe-dot.small {
+		width: 32px;
+		height: 32px;
+		background: var(--colour-fill);
+	}
+
+	.vibe-change {
+		margin-left: 4px;
+		font-weight: var(--weight-regular);
+		color: var(--colour-accent);
+	}
+
+	@keyframes settle {
+		from {
+			opacity: 0;
+		}
+	}
+
+	.clash {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		margin-top: calc(-1 * var(--space-s));
+		font-size: var(--text-caption);
+		color: var(--colour-caution);
+		animation: settle var(--duration-settle) var(--ease-out) both;
+	}
+
+	.clash :global(svg) {
+		flex: none;
+		margin-top: 1px;
+	}
+
+	.where {
+		gap: 8px;
+	}
+
 	.vibe-option {
 		position: relative;
 		display: flex;
@@ -545,7 +738,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.vibe-option:active .vibe-dot {
+		.vibe-option:active .vibe-dot,
+		.vibe-chosen:active {
 			transform: none;
 		}
 	}

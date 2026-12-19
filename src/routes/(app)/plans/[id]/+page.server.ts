@@ -14,15 +14,23 @@ import {
 	listBringItems,
 	removeBringItem
 } from '#lib/features/plans/plan-bring.server.js';
+import {
+	removePlanPhoto,
+	savePlanPhoto,
+	ticketFromForm
+} from '#lib/features/plans/plan-photos.server.js';
+import { completeTask, listPlanTasks, reopenTask } from '#lib/features/tasks/tasks.server.js';
+import { routesConfigured } from '#lib/features/plans/routes.server.js';
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _read = (async ({ locals, params }) => {
-	const [plan, guests, friends, bring] = await Promise.all([
+	const [plan, guests, friends, bring, tasks] = await Promise.all([
 		getPlan(locals, params.id),
 		listGuests(locals, params.id),
 		listFriends(locals),
-		listBringItems(locals, params.id)
+		listBringItems(locals, params.id),
+		listPlanTasks(locals, params.id)
 	]);
 	// Friends whose homes this plan could still invite (your own plans; not one day of a repeating
 	// calendar event, nor an Only me event, which is never shared).
@@ -31,7 +39,9 @@ export const _read = (async ({ locals, params }) => {
 		plan.invitedBy || plan.calendar?.repeats || plan.calendar?.onlyYou || plan.surprise?.hidden
 			? []
 			: friends.filter((friend) => friend.homeName && !invited.has(friend.homeName));
-	return { plan, guests, invitable, bring, today: todayISO() };
+	// Leave by needs the drive worked out (Google Routes); sample mode makes one up.
+	const leaveBy = routesConfigured || !locals.supabase;
+	return { plan, guests, invitable, bring, tasks, leaveBy, today: todayISO() };
 }) satisfies PageServerLoad;
 
 const field = async (request: Request, name: string) =>
@@ -89,6 +99,25 @@ export const actions: Actions = {
 
 	bringRemove: async ({ request, locals }) => {
 		await removeBringItem(locals, await field(request, 'item'));
+	},
+
+	/** Keeps a ticket's screenshot with the plan, to show at the door. */
+	ticketAdd: async ({ request, locals, params }) => {
+		const { ticket, problem } = ticketFromForm(await request.formData());
+		if (!ticket || problem) return fail(400, { ticketMessage: problem ?? 'Choose a screenshot.' });
+		await savePlanPhoto(locals, params.id, ticket, 'ticket');
+	},
+
+	ticketRemove: async ({ locals, params }) => {
+		await removePlanPhoto(locals, params.id, 'ticket');
+	},
+
+	/** Ticking off the plan's reply reminder (or un-ticking it). */
+	taskDone: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = String(form.get('taskId') ?? '');
+		if (form.get('done') === 'true') await completeTask(locals, id);
+		else await reopenTask(locals, id);
 	},
 
 	addFriend: async ({ request, locals, params }) => {
