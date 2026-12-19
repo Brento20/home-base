@@ -1,4 +1,4 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, isHttpError, redirect } from '@sveltejs/kit';
 import {
 	deletePlan,
 	getPlan,
@@ -30,8 +30,15 @@ export const actions: Actions = {
 
 		const before = await getPlan(locals, params.id);
 		await updatePlan(locals, params.id, input, before);
-		if (photo) await savePlanPhoto(locals, params.id, photo);
-		else if (form.get('removePhoto') === '1') await removePlanPhoto(locals, params.id);
+		if (photo) {
+			// The rest is saved; a photo that won't go says why under it, to try again.
+			const photoProblem = await savePlanPhoto(locals, params.id, photo).then(
+				() => null,
+				(reason: unknown) =>
+					isHttpError(reason) ? reason.body.message : 'That photo didn’t upload. Try again.'
+			);
+			if (photoProblem) return fail(400, { values, errors: { ...errors, photo: photoProblem } });
+		} else if (form.get('removePhoto') === '1') await removePlanPhoto(locals, params.id);
 		redirect(303, `/plans/${params.id}`);
 	},
 

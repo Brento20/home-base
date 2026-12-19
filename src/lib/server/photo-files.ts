@@ -50,3 +50,18 @@ export async function downloadPhoto(bucket: Bucket, path: string, small: boolean
 	const { data } = await bucket.download(path);
 	return data ?? null;
 }
+
+/**
+ * Why Storage turned a photo down, in words someone can act on (its own message is logged).
+ * `fallback` is the usual "didn't upload, try again".
+ */
+export function uploadProblem(problem: { message?: string } | null, fallback: string): string {
+	const said = problem?.message ?? '';
+	if (/bucket not found/i.test(said))
+		return 'Photos aren’t set up here yet. Run npm run db:push, then try again.';
+	if (/row-level security|unauthori[sz]ed|forbidden/i.test(said))
+		return 'The photo store wouldn’t take it (its permissions). Run npm run db:push, then try again.';
+	if (/maximum allowed size|too large|payload/i.test(said)) return 'That photo is too big.';
+	if (/mime|content type/i.test(said)) return 'That photo type isn’t supported.';
+	return fallback;
+}

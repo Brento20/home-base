@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { getHouseholdId } from '#lib/features/household/household.server.js';
 import { photoExtension, photoProblem, toBase64 } from '#lib/features/feed/photo-rules.js';
 import { dbError } from '#lib/server/db.js';
-import { downloadPhoto, uploadSmall, withSmall } from '#lib/server/photo-files.js';
+import { downloadPhoto, uploadProblem, uploadSmall, withSmall } from '#lib/server/photo-files.js';
 import { samplePlanPhotos } from '#lib/server/sample-data.js';
 
 /**
@@ -86,9 +86,12 @@ export async function savePlanPhoto(
 		console.error('[plan photos] upload', uploadError);
 		error(
 			500,
-			kind === 'ticket'
-				? 'That ticket didn’t save. Try again.'
-				: 'That photo didn’t upload. Try again.'
+			uploadProblem(
+				uploadError,
+				kind === 'ticket'
+					? 'That ticket didn’t save. Try again.'
+					: 'That photo didn’t upload. Try again.'
+			)
 		);
 	}
 	if (kind === 'photo') await uploadSmall(supabase.storage.from(BUCKET), path, photo);

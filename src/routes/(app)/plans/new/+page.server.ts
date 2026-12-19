@@ -1,7 +1,7 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, isHttpError, redirect } from '@sveltejs/kit';
 import { getPost } from '#lib/features/feed/feed.server.js';
 import { draftFromPost } from '#lib/features/feed/plan-draft.js';
-import { createPlan, parsePlanForm } from '#lib/features/plans/plans.server.js';
+import { createPlan, deletePlan, parsePlanForm } from '#lib/features/plans/plans.server.js';
 import { savePlanPhoto } from '#lib/features/plans/plan-photos.server.js';
 import { saveFromInvite, withInviteNotes } from '#lib/features/plans/invite.server.js';
 import { canLookUp } from '#lib/features/plans/place-lookup.server.js';
@@ -39,10 +39,20 @@ export const actions: Actions = {
 		if (postId) await getPost(locals, postId);
 		const plan = withInviteNotes(input, form);
 		const id = await createPlan(locals, plan, postId);
-		await Promise.all([
-			photo ? savePlanPhoto(locals, id, photo) : null,
-			saveFromInvite(locals, id, plan, form)
-		]);
+		// A photo that won't save takes the plan back out, so trying again doesn't make two, and
+		// says why under the photo, with everything typed still there.
+		if (photo) {
+			const photoProblem = await savePlanPhoto(locals, id, photo).then(
+				() => null,
+				(reason: unknown) =>
+					isHttpError(reason) ? reason.body.message : 'That photo didn’t upload. Try again.'
+			);
+			if (photoProblem) {
+				await deletePlan(locals, id);
+				return fail(400, { values, errors: { ...errors, photo: photoProblem }, postId });
+			}
+		}
+		await saveFromInvite(locals, id, plan, form);
 		redirect(303, `/plans/${id}`);
 	},
 
