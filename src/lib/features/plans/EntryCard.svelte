@@ -23,18 +23,31 @@
 		past?: boolean;
 		/** The calendar an event came from, with its colour. */
 		source?: { name: string; colour: string | null; onlyYou: boolean } | null;
+		/** A plan's vibe (or 'surprise'): its label takes the vibe's colour (vibes.ts). */
+		vibe?: string | null;
 	}
 
-	let { href, when, icon, tone = 'plan', title, detail, past = false, source }: Props = $props();
+	let {
+		href,
+		when,
+		icon,
+		tone = 'plan',
+		title,
+		detail,
+		past = false,
+		source,
+		vibe = null
+	}: Props = $props();
 </script>
 
-<a class="entry-card" class:past {href}>
+<a class="entry-card" class:past {href} data-vibe={vibe || undefined}>
 	<GlassSurface radius={22} squish />
 	<span class="body">
 		<span
 			class="when caption-label"
 			class:dinner={tone === 'dinner'}
 			class:workout={tone === 'workout'}
+			class:vibed={vibe}
 		>
 			{#if icon}<Icon name={icon} size={14} />{/if}{when}
 		</span>
@@ -93,6 +106,10 @@
 
 	.when.dinner {
 		color: var(--colour-dinner);
+	}
+
+	.when.vibed {
+		color: var(--colour-accent);
 	}
 
 	.title {

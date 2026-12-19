@@ -23,6 +23,11 @@
 		/** The recipe's own photo was removed here. */
 		removed?: boolean;
 		reading?: boolean;
+		/** What the photo is of, for screen readers ("The dish"), and the line under Add a photo. */
+		alt?: string;
+		note?: string;
+		/** For the label's id, when there's more than one form on the page. */
+		id?: string;
 	}
 
 	let {
@@ -32,8 +37,12 @@
 		photo = $bindable(null),
 		small = $bindable(null),
 		removed = $bindable(false),
-		reading = $bindable(false)
+		reading = $bindable(false),
+		alt = 'The dish',
+		note = 'Or snap one next time you cook it',
+		id = 'recipe-photo'
 	}: Props = $props();
+	const labelId = $derived(`${id}-label`);
 
 	let preview = $state<string | null>(untrack(() => current));
 	let problem = $state<string | null>(null);
@@ -93,10 +102,10 @@
 </script>
 
 <div class="field">
-	<span class="field-label" id="recipe-photo-label">Photo</span>
+	<span class="field-label" id={labelId}>Photo</span>
 	{#if preview}
 		<div class="shot">
-			<img src={preview} alt="The dish" />
+			<img src={preview} {alt} />
 			<div class="tools">
 				<label class="tool">
 					<Icon name="camera" size={16} />
@@ -105,7 +114,7 @@
 						bind:this={input}
 						type="file"
 						accept="image/jpeg,image/png,image/webp,image/heic"
-						aria-labelledby="recipe-photo-label"
+						aria-labelledby={labelId}
 						onchange={choose}
 					/>
 				</label>
@@ -118,12 +127,12 @@
 		<label class="empty">
 			<Icon name="camera" size={28} />
 			<span class="empty-title">{reading ? 'Reading photo…' : 'Add a photo'}</span>
-			<span class="empty-note">Or snap one next time you cook it</span>
+			<span class="empty-note">{note}</span>
 			<input
 				bind:this={input}
 				type="file"
 				accept="image/jpeg,image/png,image/webp,image/heic"
-				aria-labelledby="recipe-photo-label"
+				aria-labelledby={labelId}
 				onchange={choose}
 			/>
 		</label>

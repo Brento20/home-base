@@ -5,8 +5,10 @@ import {
 	headsUpFrom,
 	hourName,
 	placeFromForm,
+	planWeatherLine,
 	readForecast,
 	readMatches,
+	readPlanForecast,
 	skyFor
 } from './weather.js';
 import { forecastFor, forgetKept, placeFromZone, searchPlaces } from './weather.server.js';
@@ -286,5 +288,48 @@ describe('asking Open-Meteo', () => {
 	it('searches by name', async () => {
 		const matches = await searchPlaces(answering({ results: [] }), 'Nowhere', 'Australia/Sydney');
 		expect(matches).toEqual([]);
+	});
+});
+
+describe('planWeatherLine', () => {
+	it('gives the sky and temperature at the plan’s hour, and what to do about it', () => {
+		expect(planWeatherLine(19, 0, 15.6, 5)).toBe('Clear, 16° at 7pm. Bring a layer.');
+		expect(planWeatherLine(13, 0, 29.4, 0)).toBe('Sunny, 29° at 1pm.');
+		expect(planWeatherLine(13, 1, 31, 0)).toBe('Mostly sunny, 31° at 1pm. Find some shade.');
+		expect(planWeatherLine(18, 61, 22, 80)).toBe('Rain, 22° at 6pm. Bring an umbrella.');
+		expect(planWeatherLine(15, 95, 27, 70)).toBe('Storms, 27° at 3pm. Storms about.');
+	});
+
+	it('gives the high for an all-day plan', () => {
+		expect(planWeatherLine(null, 2, 24, 10)).toBe('Partly cloudy, 24°.');
+	});
+});
+
+describe('readPlanForecast', () => {
+	const hourly = {
+		temperature_2m: Array.from({ length: 24 }, (_, hour) => 10 + hour),
+		weather_code: Array.from({ length: 24 }, () => 0),
+		precipitation_probability: Array.from({ length: 24 }, () => 0)
+	};
+
+	it('reads the plan’s hour from a day’s forecast', () => {
+		expect(readPlanForecast({ hourly }, 19)).toBe('Clear, 29° at 7pm.');
+	});
+
+	it('reads the day for an all-day plan, and nothing from a broken answer', () => {
+		expect(
+			readPlanForecast(
+				{
+					daily: {
+						temperature_2m_max: [24],
+						weather_code: [3],
+						precipitation_probability_max: [60]
+					}
+				},
+				null
+			)
+		).toBe('Cloudy, 24°. Bring an umbrella.');
+		expect(readPlanForecast({}, 19)).toBeNull();
+		expect(readPlanForecast(null, null)).toBeNull();
 	});
 });

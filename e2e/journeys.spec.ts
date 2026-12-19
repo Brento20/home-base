@@ -1364,6 +1364,114 @@ test('Recipe photos: add one to a library recipe, see it on its shelf, then remo
 	expect(errors).toEqual([]);
 });
 
+/** Deletes the plan at a plan page's address, from its edit page. */
+async function deletePlanAt(page: Page, planUrl: string) {
+	await open(page, `${new URL(planUrl).pathname}/edit`);
+	await page.getByRole('button', { name: 'Delete plan' }).click();
+	await page.getByRole('button', { name: 'Tap again to delete' }).click();
+	await expect(page).toHaveURL(/\/plans$/);
+}
+
+test('Plan extras: the vibe suggests itself, the screen wears it, and a link comes along', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/plans/new');
+	const title = `Anniversary dinner ${run}`;
+	await page.locator('#plan-title').fill(title);
+	// The name gives it away: a date night, picked for you and shown before you save.
+	await expect(page.getByRole('radio', { name: 'Date night' })).toBeChecked();
+	await expect(page.locator('.suggested')).toHaveText('Picked from “anniversary”');
+	await expect(page.locator('html')).toHaveAttribute('data-vibe', 'date');
+	// Picking one yourself stops the guessing.
+	await page.locator('.vibe-option', { hasText: 'Celebrate' }).click();
+	await page.locator('#plan-title').fill(`Anniversary drinks ${run}`);
+	await expect(page.getByRole('radio', { name: 'Celebrate' })).toBeChecked();
+	await page.locator('label[for="plan-add-link"]').click();
+	await page.locator('input[name="link"]').fill('example.com/booking');
+	await page.getByRole('button', { name: 'Lock it in' }).click();
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Anniversary drinks ${run}`);
+	await expect(page.locator('html')).toHaveAttribute('data-vibe', 'celebrate');
+	await expect(page.locator('.days-away')).toContainText('Celebrate');
+	await expect(page.locator('.link-card')).toHaveAttribute('href', 'https://example.com/booking');
+	// Today's plan is within the week, so its weather shows.
+	await expect(page.locator('.weather')).toContainText('°');
+
+	// Leaving takes the vibe with it.
+	const planUrl = page.url();
+	await page.locator('.top-bar .back').click();
+	await expect(page).toHaveURL(/\/plans$/);
+	await expect(page.locator('html')).not.toHaveAttribute('data-vibe', /.+/);
+
+	// Tidy up: sample data is shared by every journey.
+	await deletePlanAt(page, planUrl);
+	expect(errors).toEqual([]);
+});
+
+test('Who’s bringing what: claim something, take it back, add to the list', async ({ page }) => {
+	const errors = watchErrors(page);
+	await open(page, '/plans/sample-plan-invite');
+	const bring = page.locator('.bring');
+	await expect(bring).toContainText('3 of 5 sorted');
+	const salad = bring.locator('.row', { hasText: 'A salad' });
+	await salad.getByRole('button', { name: 'I’ll bring it' }).click();
+	await expect(salad.locator('.who')).toContainText('You');
+	await expect(bring).toContainText('4 of 5 sorted');
+	// Someone else's claim isn't yours to undo.
+	await expect(bring.locator('.row', { hasText: 'Ice' }).locator('.who')).toBeDisabled();
+	await salad.locator('.who').click();
+	await expect(salad.getByRole('button', { name: 'I’ll bring it' })).toBeVisible();
+
+	const thing = `Ice cream ${run}`;
+	await bring.getByLabel('Something to bring').fill(thing);
+	await bring.getByRole('button', { name: 'Add' }).click();
+	const added = bring.locator('.row', { hasText: thing });
+	await expect(added).toBeVisible();
+	await added.getByRole('button', { name: `Take ${thing} off the list` }).click();
+	await expect(added).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test('Surprises: the planner sees it all and can reveal it; whoever it’s for unwraps it', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	// One you're planning: you see the real thing, with a note of who it's for.
+	await open(page, '/plans/sample-plan-birthday');
+	await expect(page.locator('.surprise-banner')).toContainText('A surprise for Chris');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Chris’s birthday');
+	await expect(page.getByText('Notes, just for you')).toBeVisible();
+
+	// One Chris planned for you, whose time has come: unwrap it.
+	await open(page, '/plans/sample-plan-booking');
+	const unwrap = page.getByRole('button', { name: 'Unwrap it' });
+	if (await unwrap.isVisible()) {
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('It’s time');
+		await expect(page.locator('html')).toHaveAttribute('data-vibe', 'surprise');
+		await unwrap.click();
+	}
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dinner at Firedoor');
+	await expect(page.locator('html')).toHaveAttribute('data-vibe', 'date');
+
+	// Making one: it's "Surprise" to everyone else until you reveal it.
+	await open(page, '/plans/new');
+	const name = `Weekend away ${run}`;
+	await page.locator('#plan-title').fill(name);
+	await page.locator('label[for="plan-add-surprise"]').click();
+	await page.locator('.surprise .switch-line').click();
+	await page.locator('select[name="revealWhen"]').selectOption('morning');
+	await page.locator('input[name="hint"]').fill('Pack for the beach');
+	await page.getByRole('button', { name: 'Lock it in' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+	await expect(page.locator('.surprise-banner')).toContainText('Reveals itself');
+	await page.getByRole('button', { name: 'Reveal now' }).click();
+	await expect(page.locator('.surprise-banner')).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+	await deletePlanAt(page, page.url());
+	expect(errors).toEqual([]);
+});
+
 test('Keen to try: mark a recipe, find it on its shelf and under its chip, then unmark it', async ({
 	page
 }) => {

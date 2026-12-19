@@ -289,9 +289,11 @@ const plan = (
 
 export const samplePlans: Plan[] = [
 	plan('Dinner at home', 0, '19:00', 'Brenton’s cooking'),
-	plan('Saturday markets', 4, '09:00', '', 'Carriageworks'),
-	plan('Chris’s birthday', 9, null),
-	plan('Dinner booking', 11, '19:30', 'Table for 4', 'Firedoor'),
+	{ ...plan('Saturday markets', 4, '09:00', '', 'Carriageworks'), vibe: 'chill' },
+	// A surprise you're planning for Chris: you see it all; Chris sees "Surprise" and the hint.
+	{ ...plan('Surprise', 9, null, 'Keep the evening free'), id: 'sample-plan-birthday' },
+	// One Chris planned for you, and its time has come: you see "It's time" and unwrap it.
+	{ ...plan('Surprise', 11, '19:30', 'Wear something nice'), id: 'sample-plan-booking' },
 	// One day of a repeating event brought in from Apple Calendar (src/lib/features/calendar):
 	// a series is changed in Calendar, not here.
 	// Yesterday, so it leaves Today and the upcoming list as they were.
@@ -334,7 +336,8 @@ export const samplePlans: Plan[] = [
 			'The Terrace'
 		),
 		id: 'sample-plan-invite',
-		invitedBy: { name: 'Sam', home: 'The Terrace' }
+		invitedBy: { name: 'Sam', home: 'The Terrace' },
+		vibe: 'party'
 	},
 	{
 		...plan('Trivia night', -2, '19:30', '', 'The Lord Nelson'),
@@ -381,6 +384,110 @@ export const sampleResponses = new Map<string, 'going' | 'not_going'>([
 	['sample-plan-trivia:sample-brenton', 'going'],
 	['sample-plan-trivia:sample-chris', 'not_going']
 ]);
+
+/** Sample surprises (src/lib/features/plans/plans.server.ts): who's planning, and the secret. */
+export interface SampleSurprise {
+	by: string;
+	revealAt: string | null;
+	revealedAt: string | null;
+	unwrappedBy: string[];
+	secret: {
+		title: string;
+		location: string;
+		notes: string;
+		vibe: Plan['vibe'];
+		link: Plan['link'];
+	} | null;
+}
+
+const surpriseStart = (id: string) => samplePlans.find((entry) => entry.id === id)!.startsAt;
+
+export const sampleSurprises = new Map<string, SampleSurprise>([
+	[
+		'sample-plan-birthday',
+		{
+			by: brenton.id,
+			// An all-day surprise reveals itself at 8 that morning.
+			revealAt: new Date(
+				new Date(surpriseStart('sample-plan-birthday')).getTime() + 8 * 3_600_000
+			).toISOString(),
+			revealedAt: null,
+			unwrappedBy: [],
+			secret: {
+				title: 'Chris’s birthday',
+				location: 'The Oyster Room, Surry Hills',
+				notes: 'Window table at 7. Cake picked up at 4.',
+				vibe: 'celebrate',
+				link: { url: 'https://example.com/oyster-room/booking', title: 'Booking for 2 at 7pm' }
+			}
+		}
+	],
+	[
+		'sample-plan-booking',
+		{
+			by: chris.id,
+			// Its time has come: it's waiting to be unwrapped.
+			revealAt: new Date(Date.now() - 3_600_000).toISOString(),
+			revealedAt: null,
+			unwrappedBy: [],
+			secret: {
+				title: 'Dinner at Firedoor',
+				location: 'Firedoor, Surry Hills',
+				notes: 'Table for 2. The chef’s menu.',
+				vibe: 'date',
+				link: { url: 'https://example.com/firedoor/booking', title: 'Booking for 2 at 7:30pm' }
+			}
+		}
+	]
+]);
+
+/** Plan photos in sample mode, as data URLs. */
+export const samplePlanPhotos = new Map<string, string>();
+
+/** Who's bringing what to Sam's long lunch. */
+export const sampleBringItems = [
+	{
+		id: 'sample-bring-ice',
+		planId: 'sample-plan-invite',
+		label: 'Ice',
+		claimedBy: 'sample-sam',
+		addedBy: brenton.id
+	},
+	{
+		id: 'sample-bring-dessert',
+		planId: 'sample-plan-invite',
+		label: 'Dessert',
+		claimedBy: chris.id,
+		addedBy: chris.id
+	},
+	{
+		id: 'sample-bring-snags',
+		planId: 'sample-plan-invite',
+		label: 'Sausages and buns',
+		claimedBy: brenton.id,
+		addedBy: brenton.id
+	},
+	{
+		id: 'sample-bring-salad',
+		planId: 'sample-plan-invite',
+		label: 'A salad',
+		claimedBy: null as string | null,
+		addedBy: brenton.id
+	},
+	{
+		id: 'sample-bring-drinks',
+		planId: 'sample-plan-invite',
+		label: 'Drinks',
+		claimedBy: null as string | null,
+		addedBy: chris.id
+	}
+] as {
+	id: string;
+	planId: string;
+	label: string;
+	claimedBy: string | null;
+	addedBy: string | null;
+}[];
 
 /** Calendar events already imported in sample mode, so a second import adds nothing. */
 export const sampleImportedUids = new Set<string>();

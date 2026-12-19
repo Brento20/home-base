@@ -1,8 +1,12 @@
 import { friendlyMessage } from '#lib/server/db.js';
+import { daysBetween, zonedParts } from '#lib/time.js';
+import type { Plan } from '#lib/types.js';
 import {
 	cityInZone,
+	planWeatherLine,
 	readForecast,
 	readMatches,
+	readPlanForecast,
 	roughly,
 	type PlaceMatch,
 	type Weather,
@@ -192,4 +196,59 @@ export async function homeForecast(locals: App.Locals, fetchFn: Fetch): Promise<
 		console.error('[weather]', problem instanceof Error ? problem.message : problem);
 		return null;
 	}
+}
+
+/** A plan's weather shows from a week out: forecasts further ahead aren't worth reading. */
+export const PLAN_WEATHER_DAYS = 7;
+
+/**
+ * The weather for a plan, in a line ("Clear, 19° at 7pm. Bring a layer."), within a week of it,
+ * for its place: the suburb in its location ("The Oyster Room, Surry Hills" gives Surry Hills),
+ * else home. Null when it's further off or over, or Open-Meteo doesn't answer.
+ */
+export async function planForecast(
+	locals: App.Locals,
+	fetchFn: Fetch,
+	plan: Pick<Plan, 'startsAt' | 'allDay' | 'location'>,
+	today: string
+): Promise<string | null> {
+	const start = zonedParts(new Date(plan.startsAt));
+	const away = daysBetween(today, start.date);
+	if (away < 0 || away >= PLAN_WEATHER_DAYS) return null;
+	if (!plan.allDay && new Date(plan.startsAt).getTime() < Date.now() - 3_600_000) return null;
+	const hour = plan.allDay ? null : Number(start.time.slice(0, 2));
+	if (!locals.supabase) return planWeatherLine(hour, hour !== null && hour >= 19 ? 0 : 1, 21, 10);
+	try {
+		const place =
+			(await placeOfPlan(fetchFn, plan.location, locals.home.timeZone)) ??
+			(await readHomeWeather(locals)).picked ??
+			(await placeFromZone(fetchFn, locals.home.timeZone));
+		if (!place) return null;
+		const url = new URL(FORECAST_URL);
+		url.searchParams.set('latitude', String(roughly(place.latitude)));
+		url.searchParams.set('longitude', String(roughly(place.longitude)));
+		url.searchParams.set('timezone', locals.home.timeZone);
+		url.searchParams.set('start_date', start.date);
+		url.searchParams.set('end_date', start.date);
+		if (hour === null)
+			url.searchParams.set(
+				'daily',
+				'weather_code,temperature_2m_max,precipitation_probability_max'
+			);
+		else url.searchParams.set('hourly', 'temperature_2m,weather_code,precipitation_probability');
+		return readPlanForecast(await ask(fetchFn, url.href, FORECAST_KEEP_S), hour);
+	} catch (problem) {
+		console.error('[weather] plan', problem instanceof Error ? problem.message : problem);
+		return null;
+	}
+}
+
+/** Where a plan's location is, near enough: its last part that's a town or suburb near home. */
+async function placeOfPlan(fetchFn: Fetch, location: string, homeZone: string) {
+	// The last part is where a suburb goes ("Firedoor, Surry Hills"); a venue's name alone
+	// ("Carriageworks") finds no town, and the weather is home's.
+	const last = location.split(',').at(-1)?.trim() ?? '';
+	if (last.length < 3 || last.length > 60 || /\d/.test(last)) return null;
+	const [match] = await searchPlaces(fetchFn, last, homeZone);
+	return match ?? null;
 }

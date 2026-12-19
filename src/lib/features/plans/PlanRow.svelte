@@ -5,6 +5,7 @@
 	import { describePlanTime } from './describe.js';
 	import { responseLabel } from './plan-guests.js';
 	import EntryCard from './EntryCard.svelte';
+	import { vibeInfo } from './vibes.js';
 
 	interface Props {
 		plan: Plan;
@@ -15,10 +16,19 @@
 	let { plan, past = false }: Props = $props();
 
 	// Another home's plan says who invited you and your answer; your own shows where and notes.
+	const hiddenForMe = $derived(Boolean(plan.surprise?.hidden && !plan.surprise.mine));
 	const detail = $derived(
-		plan.invitedBy
-			? `${plan.invitedBy.name} invited you · ${responseLabel(plan.myResponse)}`
-			: [plan.location, plan.notes.split('\n')[0]].filter(Boolean).join(' · ')
+		hiddenForMe
+			? plan.surprise?.hint
+			: plan.invitedBy
+				? `${plan.invitedBy.name} invited you · ${responseLabel(plan.myResponse)}`
+				: [plan.location, plan.notes.split('\n')[0]].filter(Boolean).join(' · ')
+	);
+	const look = $derived(hiddenForMe ? 'surprise' : (plan.vibe ?? null));
+	const icon = $derived(
+		hiddenForMe || (plan.surprise?.hidden && plan.surprise.mine)
+			? 'gift'
+			: vibeInfo(plan.vibe)?.icon
 	);
 </script>
 
@@ -34,6 +44,8 @@
 		detail={detail || undefined}
 		source={plan.calendar && !plan.calendar.homeBase ? plan.calendar : null}
 		{past}
+		vibe={look}
+		{icon}
 	/>
 </li>
 

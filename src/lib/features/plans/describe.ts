@@ -38,3 +38,24 @@ export function groupPlansByDay(plans: Plan[], today = todayISO()) {
 	}
 	return groups;
 }
+
+/** When a surprise reveals itself: "at 5:00 pm", "tomorrow at 6:00 pm", "Friday at 6:00 pm". */
+export function describeReveal(revealAt: string, today = todayISO()) {
+	const instant = new Date(revealAt);
+	const day = zonedParts(instant).date;
+	const clock = formatClock(instant);
+	if (day === today) return `at ${clock}`;
+	const label = formatDayLabel(day, today);
+	return `${label === 'Tomorrow' ? 'tomorrow' : label} at ${clock}`;
+}
+
+/** How long until it reveals itself, while it's under a day: "In 3 hours, 12 minutes". */
+export function describeTimeLeft(revealAt: string, now = new Date()) {
+	const minutes = Math.ceil((new Date(revealAt).getTime() - now.getTime()) / 60_000);
+	if (minutes <= 0 || minutes >= 24 * 60) return null;
+	const hours = Math.floor(minutes / 60);
+	const rest = minutes % 60;
+	const hourText = hours ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : '';
+	const minuteText = rest ? `${rest} ${rest === 1 ? 'minute' : 'minutes'}` : '';
+	return `In ${[hourText, minuteText].filter(Boolean).join(', ')}`;
+}

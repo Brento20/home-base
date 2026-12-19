@@ -2,6 +2,7 @@
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import PlanForm from '#lib/features/plans/PlanForm.svelte';
+	import { listNames } from '#lib/features/plans/plan-guests.js';
 	import { PLAN_TITLE_MAX } from '#lib/features/plans/plan-input.js';
 	import AssistBox from '#lib/ui/AssistBox.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -14,6 +15,9 @@
 	const heading = pick(HEADINGS.newPlan);
 
 	const postId = $derived(form?.postId ?? data.fromPost?.id ?? null);
+	// Who a surprise would be for: everyone else in the home.
+	const others = $derived(data.household.members.filter((person) => person.id !== data.me.id));
+	const surpriseFor = $derived(listNames(others.map((person) => person.displayName)));
 	const values = $derived(
 		(form && 'values' in form ? form.values : null) ?? {
 			title: data.fromPost?.title ?? data.text.slice(0, PLAN_TITLE_MAX),
@@ -22,7 +26,12 @@
 			date: data.date,
 			allDay: false,
 			startTime: '19:00',
-			endTime: ''
+			endTime: '',
+			vibe: '',
+			link: '',
+			surprise: false,
+			revealWhen: 'start' as const,
+			hint: ''
 		}
 	);
 </script>
@@ -70,6 +79,8 @@
 		action="?/create"
 		submitLabel="Lock it in"
 		{postId}
+		canSurprise={others.length > 0 && !postId}
+		{surpriseFor}
 	/>
 {/key}
 

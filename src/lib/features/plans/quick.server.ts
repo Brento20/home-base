@@ -6,6 +6,7 @@
 import { askForJson, textBlock, todayForPrompt, type ContentBlock } from '#lib/server/ai.js';
 import { isValidDateISO, isValidTime } from '#lib/time.js';
 import type { PlanFormValues } from './plan-input.js';
+import { suggestVibe } from './vibes.js';
 import { PLAN_LOCATION_MAX, PLAN_NOTES_MAX, PLAN_TITLE_MAX } from './plan-input.js';
 
 /** With no time given, a plan starts at 7pm, as the form does. */
@@ -81,6 +82,11 @@ Today is ${todayForPrompt(today)}.
 		date: isValidDateISO(answer.date) ? answer.date : today,
 		allDay: answer.allDay,
 		startTime: answer.allDay ? '' : time(answer.startTime) || DEFAULT_START,
-		endTime: answer.allDay ? '' : time(answer.endTime)
+		endTime: answer.allDay ? '' : time(answer.endTime),
+		vibe: suggestVibe(answer.title)?.vibe ?? '',
+		link: '',
+		surprise: false,
+		revealWhen: 'start',
+		hint: ''
 	};
 }

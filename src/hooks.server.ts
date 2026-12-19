@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { vibeCss } from '#lib/features/plans/vibes.js';
 import { forgetFriendLink, savedFriendLink } from '#lib/features/friends/friend-cookie.server.js';
 import type { Handle } from '@sveltejs/kit/hooks';
 import type { RequestEvent } from '@sveltejs/kit';
@@ -38,7 +39,7 @@ const SECURITY_HEADERS = {
 	'Strict-Transport-Security': 'max-age=31536000; includeSubDomains'
 };
 
-const THEME_CSS = themeCss();
+const THEME_CSS = themeCss() + vibeCss();
 // Dates and money anywhere on the server follow the home of the request being served.
 setHomeSettingsSource(() => {
 	try {

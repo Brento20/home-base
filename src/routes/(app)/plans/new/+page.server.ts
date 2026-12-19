@@ -2,6 +2,8 @@ import { fail, redirect } from '@sveltejs/kit';
 import { getPost } from '#lib/features/feed/feed.server.js';
 import { draftFromPost } from '#lib/features/feed/plan-draft.js';
 import { createPlan, parsePlanForm } from '#lib/features/plans/plans.server.js';
+import { savePlanPhoto } from '#lib/features/plans/plan-photos.server.js';
+import { photoFromForm } from '#lib/features/recipes/recipe-photos.server.js';
 import { readPlan } from '#lib/features/plans/quick.server.js';
 import { aiConfigured, imageBlock } from '#lib/server/ai.js';
 import { isValidDateISO, todayISO } from '#lib/time.js';
@@ -25,11 +27,14 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const { input, errors, values, valid } = parsePlanForm(form);
 		const postId = String(form.get('postId') ?? '') || null;
-		if (!valid || !input) return fail(400, { values, errors, postId });
+		const { photo, problem } = photoFromForm(form);
+		if (problem) errors.photo = problem;
+		if (!valid || !input || problem) return fail(400, { values, errors, postId });
 
 		// Checks the post is still there and in this home before linking to it.
 		if (postId) await getPost(locals, postId);
 		const id = await createPlan(locals, input, postId);
+		if (photo) await savePlanPhoto(locals, id, photo);
 		redirect(303, `/plans/${id}`);
 	},
 

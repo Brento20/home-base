@@ -259,6 +259,62 @@ a {
 		-20vw -20dvh,
 		-20vw -20dvh;
 	background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+	/*
+	 * The glows are worked out here as well as on :root, so a change of colours (a plan's vibe,
+	 * the next part of the day, light and dark) eases across the backdrop instead of cutting.
+	 * Only these few layers repaint while it does, and only for the half second it takes.
+	 */
+	--mesh-one: radial-gradient(var(--mesh-one-shape), var(--glow-one), transparent 72%);
+	--mesh-two: radial-gradient(var(--mesh-two-shape), var(--glow-two), transparent 70%);
+	--mesh-three: radial-gradient(var(--mesh-three-shape), var(--glow-three), transparent 72%);
+	transition:
+		--glow-one 500ms ease,
+		--glow-two 500ms ease,
+		--glow-three 500ms ease,
+		--colour-ground 500ms ease;
+}
+
+html:root[data-glow='low'] .backdrop-paint {
+	--mesh-one: radial-gradient(
+		var(--mesh-one-shape),
+		color-mix(in srgb, var(--glow-one) 35%, transparent),
+		transparent 72%
+	);
+	--mesh-two: radial-gradient(
+		var(--mesh-two-shape),
+		color-mix(in srgb, var(--glow-two) 35%, transparent),
+		transparent 70%
+	);
+	--mesh-three: radial-gradient(
+		var(--mesh-three-shape),
+		color-mix(in srgb, var(--glow-three) 35%, transparent),
+		transparent 72%
+	);
+}
+
+/* Registered as colours, so they can ease (above). */
+@property --glow-one {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --glow-two {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --glow-three {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --colour-ground {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #0b0807;
 }
 
 /*

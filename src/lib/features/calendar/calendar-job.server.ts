@@ -634,6 +634,10 @@ export async function syncDue({
 
 /** One scheduled run: what changed here goes out first, then what changed in the calendars comes in. */
 export async function runCalendarJob(now = new Date()): Promise<JobSummary> {
+	// Surprises whose time has come are revealed first, so their real names go out with this run.
+	const { error: revealError } = await adminClient().rpc('reveal_due_surprises');
+	if (revealError && revealError.code !== 'PGRST202')
+		console.error('[calendar job] revealing surprises', revealError.message);
 	const sent = await flushOutbox({ limit: 4, now });
 	const synced = await syncDue({ now, budget: Math.max(2, 6 - sent.sent) });
 	return {

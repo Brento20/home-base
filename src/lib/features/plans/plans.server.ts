@@ -10,9 +10,17 @@ import {
 	sampleFeedPosts,
 	sampleGuestHomes,
 	sampleImportedUids,
+	samplePlanPhotos,
 	samplePlans,
-	sampleResponses
+	sampleResponses,
+	sampleSurprises
 } from '#lib/server/sample-data.js';
+import { fetchPage } from '#lib/features/recipes/recipe-page.js';
+import { pageTitle, revealAtFor, tidyLink } from './plan-extras.js';
+
+export { pageTitle, revealAtFor, tidyLink };
+import { isVibe, type Vibe } from './vibes.js';
+import { forgetPlanPhoto } from './plan-photos.server.js';
 import type { ImportedPlan } from './calendar-import.server.js';
 import {
 	addDays,
@@ -25,12 +33,16 @@ import {
 import type { FieldErrors, Plan, PlanResponse } from '#lib/types.js';
 
 import {
+	PLAN_LINK_MAX,
 	PLAN_LOCATION_MAX,
 	PLAN_NOTES_MAX,
 	PLAN_TITLE_MAX,
+	REVEAL_WHEN,
+	SURPRISE_HINT_MAX,
 	type PlanField,
 	type PlanFormValues,
-	type PlanInput
+	type PlanInput,
+	type RevealWhen
 } from './plan-input.js';
 
 /**
@@ -65,9 +77,32 @@ interface PlanRow {
 		invited_by_name: string;
 	}[];
 	plan_responses: { profile_id: string; response: PlanResponse }[];
+	vibe?: string | null;
+	link_url?: string | null;
+	link_title?: string | null;
+	photo_path?: string | null;
+	surprise_by?: string | null;
+	reveal_at?: string | null;
+	revealed_at?: string | null;
+	unwrapped_by?: string[] | null;
 }
 
+/** A surprise's real details, which only its planner can read (public.plan_surprises). */
+interface SecretRow {
+	plan_id: string;
+	title: string;
+	location: string;
+	notes: string;
+	vibe: string | null;
+	link_url: string | null;
+	link_title: string | null;
+	photo_path: string | null;
+}
+
+type Secrets = Map<string, SecretRow>;
+
 const COLUMNS = `id, household_id, title, notes, location, starts_at, ends_at, all_day, post_id,
+	vibe, link_url, link_title, photo_path, surprise_by, reveal_at, revealed_at, unwrapped_by,
 	calendar_id, calendar_occurrence, private_to, calendar_sources ( name, colour, home_base ),
 	plan_invites ( household_id, guest_home, host_home, invited_by_name ),
 	plan_responses ( profile_id, response )`;
@@ -87,17 +122,78 @@ async function viewer(locals: App.Locals) {
 	return { home: await getHouseholdId(locals), me: myId(locals) };
 }
 
-function toPlan(row: PlanRow, { home, me }: { home: string; me: string }): Plan {
+/** The surprises you're planning, by plan: their real details (row-level security: yours only). */
+async function readSecrets(locals: App.Locals): Promise<Secrets> {
+	const { supabase } = locals;
+	if (!supabase) return new Map();
+	const { data, error: readError } = await supabase.from('plan_surprises').select('*');
+	// Before the migration's pushed, there are no surprises.
+	if (readError) return new Map();
+	return new Map(((data ?? []) as SecretRow[]).map((row) => [row.plan_id, row]));
+}
+
+const photoAddress = (planId: string, path: string | null | undefined) =>
+	path ? `/plans/${planId}/photo?v=${path.split('/')[1]?.split('.')[0] ?? ''}` : null;
+
+const linkFrom = (url: string | null | undefined, title: string | null | undefined) =>
+	url ? { url, title: title || null } : null;
+
+/** Surprises whose time has come, still waiting: revealed behind the response. */
+function revealDue(locals: App.Locals, rows: PlanRow[]) {
+	const now = Date.now();
+	const due = rows.filter(
+		(row) =>
+			row.surprise_by &&
+			!row.revealed_at &&
+			row.reveal_at &&
+			new Date(row.reveal_at).getTime() <= now
+	);
+	const { supabase } = locals;
+	if (!supabase || !due.length) return;
+	background(
+		'reveal surprises',
+		Promise.all(due.map((row) => supabase.rpc('reveal_plan', { target: row.id }))).then(() =>
+			sendToCalendar(locals)
+		)
+	);
+}
+
+function toPlan(
+	row: PlanRow,
+	{ home, me }: { home: string; me: string },
+	secrets: Secrets = new Map()
+): Plan {
+	const secret = secrets.get(row.id);
+	const hidden = Boolean(row.surprise_by && !row.revealed_at);
 	const plan: Plan = {
 		id: row.id,
-		title: row.title,
-		notes: row.notes,
-		location: row.location,
+		title: secret?.title ?? row.title,
+		notes: secret ? secret.notes : row.notes,
+		location: secret ? secret.location : row.location,
 		startsAt: new Date(row.starts_at).toISOString(),
 		endsAt: row.ends_at ? new Date(row.ends_at).toISOString() : null,
 		allDay: row.all_day,
-		postId: row.post_id
+		postId: row.post_id,
+		vibe: isVibe(secret ? secret.vibe : row.vibe)
+			? ((secret ? secret.vibe : row.vibe) as Vibe)
+			: null,
+		link: secret
+			? linkFrom(secret.link_url, secret.link_title)
+			: linkFrom(row.link_url, row.link_title),
+		photoUrl: photoAddress(row.id, secret ? secret.photo_path : row.photo_path)
 	};
+	if (row.surprise_by) {
+		const mine = row.surprise_by === me;
+		plan.surprise = {
+			by: row.surprise_by,
+			mine,
+			hidden,
+			revealAt: row.reveal_at ? new Date(row.reveal_at).toISOString() : null,
+			// While it's hidden, the row's notes are the hint.
+			hint: hidden ? row.notes : '',
+			unwrapped: mine || (row.unwrapped_by ?? []).includes(me)
+		};
+	}
 	if (row.calendar_id) {
 		// In someone's calendar (src/lib/features/calendar): a change here goes there too.
 		plan.calendar = {
@@ -127,18 +223,62 @@ function toPlan(row: PlanRow, { home, me }: { home: string; me: string }): Plan 
 
 /** Sample mode: your answer, and which homes were invited, from the sample's own lists. */
 function withSampleGuests(plan: Plan, me: string): Plan {
+	const decorated = withSampleSurprise(
+		{ ...plan, photoUrl: samplePlanPhotos.get(plan.id) ?? plan.photoUrl ?? null },
+		me
+	);
 	const homes = sampleGuestHomes[plan.id];
-	if (!homes && !plan.invitedBy) return plan;
+	if (!homes && !plan.invitedBy) return decorated;
 	return {
-		...plan,
+		...decorated,
 		...(plan.invitedBy ? {} : { guestHomes: (homes ?? []).map((name) => ({ id: name, name })) }),
 		myResponse: sampleResponses.get(`${plan.id}:${me}`) ?? null
 	};
 }
 
+/** Sample mode's surprises, as the database would show them to `me`. */
+function withSampleSurprise(plan: Plan, me: string): Plan {
+	const surprise = sampleSurprises.get(plan.id);
+	if (!surprise) return plan;
+	const hidden = !surprise.revealedAt;
+	const mine = surprise.by === me;
+	const secret = hidden && mine ? surprise.secret : null;
+	return {
+		...plan,
+		...(secret
+			? {
+					title: secret.title,
+					location: secret.location,
+					notes: secret.notes,
+					vibe: secret.vibe,
+					link: secret.link
+				}
+			: {}),
+		surprise: {
+			by: surprise.by,
+			mine,
+			hidden,
+			revealAt: surprise.revealAt,
+			hint: hidden ? plan.notes : '',
+			unwrapped: mine || surprise.unwrappedBy.includes(me)
+		}
+	};
+}
+
+function revealSample(id: string) {
+	const surprise = sampleSurprises.get(id);
+	const plan = samplePlans.find((entry) => entry.id === id);
+	if (!surprise || !plan || surprise.revealedAt) return;
+	if (surprise.secret) Object.assign(plan, surprise.secret);
+	surprise.secret = null;
+	surprise.revealedAt = new Date().toISOString();
+	surprise.unwrappedBy = [surprise.by];
+}
+
 /** A plan as editable form values, in household time. */
 export function planToFormValues(plan: Plan): PlanFormValues {
 	const start = zonedParts(new Date(plan.startsAt));
+	const surprise = plan.surprise?.mine && plan.surprise.hidden ? plan.surprise : null;
 	return {
 		title: plan.title,
 		notes: plan.notes,
@@ -146,8 +286,26 @@ export function planToFormValues(plan: Plan): PlanFormValues {
 		date: start.date,
 		allDay: plan.allDay,
 		startTime: plan.allDay ? '' : start.time,
-		endTime: plan.endsAt && !plan.allDay ? zonedParts(new Date(plan.endsAt)).time : ''
+		endTime: plan.endsAt && !plan.allDay ? zonedParts(new Date(plan.endsAt)).time : '',
+		vibe: plan.vibe ?? '',
+		link: plan.link?.url ?? '',
+		surprise: Boolean(surprise),
+		revealWhen: surprise ? revealWhenOf(plan, surprise.revealAt) : 'start',
+		hint: surprise?.hint ?? ''
 	};
+}
+
+/** Which choice a saved reveal time matches, for the edit form ("When it starts" if none). */
+function revealWhenOf(plan: Plan, revealAt: string | null): RevealWhen {
+	if (!revealAt) return 'start';
+	const start = zonedParts(new Date(plan.startsAt));
+	return (
+		REVEAL_WHEN.find(
+			(when) =>
+				revealAtFor(start.date, plan.allDay ? '00:00' : start.time, plan.allDay, when) ===
+				new Date(revealAt).toISOString()
+		) ?? 'start'
+	);
 }
 
 export function parsePlanForm(form: FormData) {
@@ -158,9 +316,21 @@ export function parsePlanForm(form: FormData) {
 		date: String(form.get('date') ?? ''),
 		allDay: form.get('allDay') === 'on',
 		startTime: String(form.get('startTime') ?? ''),
-		endTime: String(form.get('endTime') ?? '')
+		endTime: String(form.get('endTime') ?? ''),
+		vibe: isVibe(form.get('vibe')) ? String(form.get('vibe')) : '',
+		link: String(form.get('link') ?? '').trim(),
+		surprise: form.get('surprise') === 'on',
+		revealWhen: (REVEAL_WHEN as readonly string[]).includes(String(form.get('revealWhen')))
+			? (String(form.get('revealWhen')) as RevealWhen)
+			: 'start',
+		hint: String(form.get('hint') ?? '').trim()
 	};
 	const errors: FieldErrors<PlanField> = {};
+	const linkUrl = tidyLink(values.link);
+	if (values.link && !linkUrl) errors.link = 'That link doesn’t look right.';
+	else if (values.link.length > PLAN_LINK_MAX) errors.link = 'That link is too long.';
+	if (values.hint.length > SURPRISE_HINT_MAX)
+		errors.hint = `Keep the hint under ${SURPRISE_HINT_MAX} characters.`;
 
 	if (!values.title) errors.title = 'Give the plan a name.';
 	else if (values.title.length > PLAN_TITLE_MAX)
@@ -198,7 +368,20 @@ export function parsePlanForm(form: FormData) {
 								values.endTime < values.startTime ? addDays(values.date, 1) : values.date,
 								values.endTime
 							).toISOString()
-						: null
+						: null,
+				vibe: isVibe(values.vibe) ? values.vibe : null,
+				linkUrl,
+				surprise: values.surprise
+					? {
+							revealAt: revealAtFor(
+								values.date,
+								values.startTime,
+								values.allDay,
+								values.revealWhen
+							),
+							hint: values.hint
+						}
+					: null
 			}
 		: null;
 
@@ -241,18 +424,24 @@ export async function listUpcomingPlans(
 			.map((plan) => withSampleGuests(plan, myId(locals)));
 	}
 
-	const you = await viewer(locals);
 	// No home filter: row-level security gives this home's plans and the ones it's invited to.
-	const { data, error: readError } = await supabase
-		.from('plans')
-		.select(COLUMNS)
-		.gte('starts_at', startOfToday)
-		.order('starts_at')
-		.order('id') // a steady order for plans at the same time, so pages never overlap
-		.range(offset, offset + limit - 1);
+	// Your surprises' real details come in the same breath (a handful of rows, yours only).
+	const [you, { data, error: readError }, secrets] = await Promise.all([
+		viewer(locals),
+		supabase
+			.from('plans')
+			.select(COLUMNS)
+			.gte('starts_at', startOfToday)
+			.order('starts_at')
+			.order('id') // a steady order for plans at the same time, so pages never overlap
+			.range(offset, offset + limit - 1),
+		readSecrets(locals)
+	]);
 
 	if (readError) dbError(readError);
-	return ((data ?? []) as unknown as PlanRow[]).map((row) => toPlan(row, you));
+	const rows = (data ?? []) as unknown as PlanRow[];
+	revealDue(locals, rows);
+	return rows.map((row) => toPlan(row, you, secrets));
 }
 
 /**
@@ -274,18 +463,23 @@ export async function listPlansBetween(
 			.map((plan) => withSampleGuests(plan, myId(locals)));
 	}
 
-	const you = await viewer(locals);
 	// No home filter: row-level security gives this home's plans and the ones it's invited to.
-	const { data, error: readError } = await supabase
-		.from('plans')
-		.select(COLUMNS)
-		.lt('starts_at', until)
-		.or(`starts_at.gte.${from},ends_at.gte.${from}`)
-		.order('starts_at')
-		.limit(500);
+	const [you, { data, error: readError }, secrets] = await Promise.all([
+		viewer(locals),
+		supabase
+			.from('plans')
+			.select(COLUMNS)
+			.lt('starts_at', until)
+			.or(`starts_at.gte.${from},ends_at.gte.${from}`)
+			.order('starts_at')
+			.limit(500),
+		readSecrets(locals)
+	]);
 
 	if (readError) dbError(readError);
-	return ((data ?? []) as unknown as PlanRow[]).map((row) => toPlan(row, you));
+	const rows = (data ?? []) as unknown as PlanRow[];
+	revealDue(locals, rows);
+	return rows.map((row) => toPlan(row, you, secrets));
 }
 
 export async function getPlan(locals: App.Locals, id: string): Promise<Plan> {
@@ -296,15 +490,14 @@ export async function getPlan(locals: App.Locals, id: string): Promise<Plan> {
 		return withSampleGuests(plan, myId(locals));
 	}
 
-	const you = await viewer(locals);
-	const { data, error: readError } = await supabase
-		.from('plans')
-		.select(COLUMNS)
-		.eq('id', id)
-		.maybeSingle();
+	const [you, { data, error: readError }, secrets] = await Promise.all([
+		viewer(locals),
+		supabase.from('plans').select(COLUMNS).eq('id', id).maybeSingle(),
+		readSecrets(locals)
+	]);
 	if (readError) dbError(readError);
 	if (!data) error(404, 'That plan doesn’t exist any more.');
-	return toPlan(data as unknown as PlanRow, you);
+	return toPlan(data as unknown as PlanRow, you, secrets);
 }
 
 const toRow = (input: PlanInput) => ({
@@ -314,6 +507,30 @@ const toRow = (input: PlanInput) => ({
 	starts_at: input.startsAt,
 	ends_at: input.endsAt,
 	all_day: input.allDay
+});
+
+/** The form's extras, for a plan row or a surprise's real details. */
+const extrasOf = (input: PlanInput) => ({
+	vibe: input.vibe ?? null,
+	link_url: input.linkUrl ?? null
+});
+
+/** What everyone but the planner sees of a surprise: the time, and the hint as its notes. */
+const maskedRow = (input: PlanInput, hint: string) => ({
+	...toRow(input),
+	title: 'Surprise',
+	location: '',
+	notes: hint,
+	vibe: null,
+	link_url: null,
+	link_title: null
+});
+
+const secretOf = (input: PlanInput) => ({
+	title: input.title,
+	location: input.location,
+	notes: input.notes,
+	...extrasOf(input)
 });
 
 /**
@@ -326,47 +543,219 @@ export async function createPlan(
 	postId: string | null = null
 ): Promise<string> {
 	const { supabase } = locals;
+	const surprise = input.surprise ?? null;
 	if (!supabase) {
 		const id = crypto.randomUUID();
-		samplePlans.push({ id, ...input, postId });
+		const { surprise: _surprise, linkUrl, ...plain } = input;
+		void _surprise;
+		const link = linkUrl ? { url: linkUrl, title: null } : null;
+		if (surprise) {
+			samplePlans.push({
+				id,
+				...plain,
+				title: 'Surprise',
+				location: '',
+				notes: surprise.hint,
+				vibe: null,
+				link: null,
+				postId
+			});
+			sampleSurprises.set(id, {
+				by: myId(locals),
+				revealAt: surprise.revealAt,
+				revealedAt: null,
+				unwrappedBy: [],
+				secret: {
+					title: input.title,
+					location: input.location,
+					notes: input.notes,
+					vibe: input.vibe ?? null,
+					link
+				}
+			});
+		} else samplePlans.push({ id, ...plain, link, postId });
 		const post = postId ? sampleFeedPosts.find((entry) => entry.id === postId) : null;
-		post?.plans.push({ id, title: input.title, startsAt: input.startsAt, allDay: input.allDay });
+		post?.plans.push({
+			id,
+			title: surprise ? 'Surprise' : input.title,
+			startsAt: input.startsAt,
+			allDay: input.allDay
+		});
 		return id;
 	}
 
 	const householdId = await getHouseholdId(locals);
 	const { data, error: insertError } = await supabase
 		.from('plans')
-		.insert({ household_id: householdId, post_id: postId, ...toRow(input) })
+		.insert({
+			household_id: householdId,
+			post_id: postId,
+			...(surprise
+				? {
+						...maskedRow(input, surprise.hint),
+						surprise_by: myId(locals),
+						reveal_at: surprise.revealAt
+					}
+				: { ...toRow(input), ...extrasOf(input) })
+		})
 		.select('id')
 		.single();
 	if (insertError) dbError(insertError);
+	if (surprise) {
+		const { error: secretError } = await supabase
+			.from('plan_surprises')
+			.insert({ plan_id: data.id, ...secretOf(input) });
+		if (secretError) {
+			// No half a surprise: without its details it's just a plan called Surprise.
+			await supabase.from('plans').delete().eq('id', data.id);
+			dbError(secretError);
+		}
+	}
 	sendToCalendar(locals);
+	if (input.linkUrl) findLinkTitle(locals, data.id, input.linkUrl, Boolean(surprise));
 	return data.id;
 }
 
-export async function updatePlan(locals: App.Locals, id: string, input: PlanInput) {
+/**
+ * Saves an edit. A surprise you're planning keeps its secret: the details go to its private
+ * row, and the plan everyone sees changes only its time and hint. Switching the surprise off
+ * reveals it.
+ */
+export async function updatePlan(
+	locals: App.Locals,
+	id: string,
+	input: PlanInput,
+	before: Plan | null = null
+) {
+	const wasHidden = Boolean(before?.surprise?.mine && before.surprise.hidden);
+	const surprise = wasHidden ? (input.surprise ?? null) : null;
+	if (wasHidden && !surprise) await revealPlan(locals, id);
 	const { supabase } = locals;
 	if (!supabase) {
 		const plan = samplePlans.find((entry) => entry.id === id);
 		if (!plan) error(404, 'That plan doesn’t exist any more.');
-		Object.assign(plan, input);
+		const { surprise: _surprise, linkUrl, ...plain } = input;
+		void _surprise;
+		const link = linkUrl
+			? { url: linkUrl, title: linkUrl === plan.link?.url ? (plan.link?.title ?? null) : null }
+			: null;
+		const hiddenOne = surprise ? sampleSurprises.get(id) : null;
+		if (hiddenOne && surprise) {
+			Object.assign(plan, {
+				startsAt: input.startsAt,
+				endsAt: input.endsAt,
+				allDay: input.allDay,
+				notes: surprise.hint
+			});
+			hiddenOne.revealAt = surprise.revealAt;
+			hiddenOne.secret = {
+				title: input.title,
+				location: input.location,
+				notes: input.notes,
+				vibe: input.vibe ?? null,
+				link
+			};
+		} else Object.assign(plan, plain, { link });
 		for (const post of sampleFeedPosts) {
-			const link = post.plans.find((entry) => entry.id === id);
-			if (link)
-				Object.assign(link, { title: input.title, startsAt: input.startsAt, allDay: input.allDay });
+			const entry = post.plans.find((each) => each.id === id);
+			if (entry)
+				Object.assign(entry, {
+					title: surprise ? 'Surprise' : input.title,
+					startsAt: input.startsAt,
+					allDay: input.allDay
+				});
 		}
 		return;
 	}
 
+	const linkChanged = (input.linkUrl ?? null) !== (before?.link?.url ?? null);
 	const { data, error: updateError } = await supabase
 		.from('plans')
-		.update(toRow(input))
+		.update(
+			surprise
+				? { ...maskedRow(input, surprise.hint), reveal_at: surprise.revealAt }
+				: {
+						...toRow(input),
+						...extrasOf(input),
+						...(linkChanged ? { link_title: null } : {})
+					}
+		)
 		.eq('id', id)
 		.select('id');
 	if (updateError) dbError(updateError);
 	if (!data?.length) error(404, 'That plan doesn’t exist any more.');
+	if (surprise) {
+		const { error: secretError } = await supabase.from('plan_surprises').upsert({
+			plan_id: id,
+			...secretOf(input),
+			...(linkChanged ? { link_title: null } : {})
+		});
+		if (secretError) dbError(secretError);
+	}
 	sendToCalendar(locals);
+	if (input.linkUrl && linkChanged) findLinkTitle(locals, id, input.linkUrl, Boolean(surprise));
+}
+
+/** Reveals a surprise: its planner, any time; anyone in the home once its time has come. */
+export async function revealPlan(locals: App.Locals, id: string) {
+	const { supabase } = locals;
+	if (!supabase) {
+		const surprise = sampleSurprises.get(id);
+		if (!surprise) return false;
+		const due = surprise.revealAt && surprise.revealAt <= new Date().toISOString();
+		if (surprise.by !== myId(locals) && !due) return false;
+		revealSample(id);
+		return true;
+	}
+	const { data, error: revealError } = await supabase.rpc('reveal_plan', { target: id });
+	if (revealError) dbError(revealError);
+	if (data) sendToCalendar(locals);
+	return Boolean(data);
+}
+
+/** Unwrap it: the moment a surprise is shown to someone it was for (revealed first if due). */
+export async function unwrapPlan(locals: App.Locals, id: string) {
+	const { supabase } = locals;
+	if (!supabase) {
+		if (!(await revealPlan(locals, id))) return false;
+		const surprise = sampleSurprises.get(id);
+		const me = myId(locals);
+		if (surprise && !surprise.unwrappedBy.includes(me)) surprise.unwrappedBy.push(me);
+		return true;
+	}
+	const { data, error: unwrapError } = await supabase.rpc('unwrap_plan', { target: id });
+	if (unwrapError) dbError(unwrapError);
+	if (data) sendToCalendar(locals);
+	return Boolean(data);
+}
+
+/**
+ * The linked page's title ("Booking for 2 at 7pm"), found behind the response and saved on the
+ * plan (or the surprise's details), so the link reads as more than an address. Best effort.
+ */
+function findLinkTitle(locals: App.Locals, planId: string, url: string, secret: boolean) {
+	const { supabase } = locals;
+	if (!supabase) return;
+	background(
+		'plan link title',
+		(async () => {
+			const page = await fetchPage(new URL(url));
+			if ('problem' in page) return;
+			const title = pageTitle(page.html);
+			if (!title) return;
+			await (secret
+				? supabase
+						.from('plan_surprises')
+						.update({ link_title: title })
+						.eq('plan_id', planId)
+						.eq('link_url', url)
+				: supabase
+						.from('plans')
+						.update({ link_title: title })
+						.eq('id', planId)
+						.eq('link_url', url));
+		})()
+	);
 }
 
 export async function deletePlan(locals: App.Locals, id: string) {
@@ -374,10 +763,14 @@ export async function deletePlan(locals: App.Locals, id: string) {
 	if (!supabase) {
 		const index = samplePlans.findIndex((entry) => entry.id === id);
 		if (index >= 0) samplePlans.splice(index, 1);
+		sampleSurprises.delete(id);
+		await forgetPlanPhoto(locals, id);
 		for (const post of sampleFeedPosts) post.plans = post.plans.filter((entry) => entry.id !== id);
 		return;
 	}
 
+	// The photo file first: the database can't delete stored files.
+	await forgetPlanPhoto(locals, id);
 	const { error: deleteError } = await supabase.from('plans').delete().eq('id', id);
 	if (deleteError) dbError(deleteError);
 	sendToCalendar(locals);
@@ -388,10 +781,18 @@ export async function importPlans(locals: App.Locals, plans: ImportedPlan[]) {
 	const { supabase } = locals;
 	if (!supabase) {
 		let added = 0;
-		for (const { sourceUid, ...plan } of plans) {
+		for (const { sourceUid, title, notes, location, startsAt, endsAt, allDay } of plans) {
 			if (sampleImportedUids.has(sourceUid)) continue;
 			sampleImportedUids.add(sourceUid);
-			samplePlans.push({ id: crypto.randomUUID(), ...plan });
+			samplePlans.push({
+				id: crypto.randomUUID(),
+				title,
+				notes,
+				location,
+				startsAt,
+				endsAt,
+				allDay
+			});
 			added += 1;
 		}
 		return { added, alreadyHere: plans.length - added };

@@ -112,6 +112,20 @@
 			</li>
 			<li>Lamb and goat join the proteins in Plan dinner.</li>
 			<li>
+				<strong>Plans with more to them.</strong> Give a plan a photo, a link to the booking or tickets,
+				and a vibe (date night, party, celebrate, chill or adventure) that colours its page and its card
+				on Today. The vibe suggests itself from the name. Within a week of a plan, its page shows the
+				weather for its time and place.
+			</li>
+			<li>
+				<strong>Who’s bringing what.</strong> Parties and plans with friends get a list everyone can add
+				to and say what they’ll bring, from their own phone.
+			</li>
+			<li>
+				<strong>Surprises.</strong> Plan something for the people you live with and they see only “Surprise”,
+				the time and your hint, here and in the calendar. When it’s time, they unwrap it.
+			</li>
+			<li>
 				<strong>Keen to try.</strong> See a recipe you’d like to make another night? Tap Keen to try on
 				it. It waits on its own shelf in Plan dinner with your face on it, so you can see what you’re
 				both keen on. Rating it once you’ve made it takes it off.

@@ -16,16 +16,28 @@
 		submitLabel: string;
 		/** A class for the form, so a form's own CSS (and an AI helper's `target`) can find it. */
 		class?: string;
+		/** The form sends a file (a plan's photo). */
+		multipart?: boolean;
+		/** Last changes to what's sent (a shrunk photo in place of the original). */
+		start?: (formData: FormData) => void;
 		children: Snippet;
 	}
 
-	let { action, submitLabel, class: name = '', children }: Props = $props();
-	const saving = save();
+	let {
+		action,
+		submitLabel,
+		class: name = '',
+		multipart = false,
+		start,
+		children
+	}: Props = $props();
+	const saving = save({ start: ({ formData }) => start?.(formData) });
 </script>
 
 <form
 	novalidate
 	method="POST"
+	enctype={multipart ? 'multipart/form-data' : undefined}
 	{action}
 	class="form-stack docked {name}"
 	use:enhance={saving.enhance}

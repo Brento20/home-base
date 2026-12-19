@@ -2,6 +2,7 @@
  * Shapes shared by the server and the pages. Each feature's *.server.ts turns database rows
  * (snake_case) into these (camelCase).
  */
+import type { Vibe } from '#lib/features/plans/vibes.js';
 
 export interface Profile {
 	id: string;
@@ -178,6 +179,33 @@ export interface Plan {
 		repeats: boolean;
 		homeBase: boolean;
 	} | null;
+	/** Its look (features/plans/vibes.ts): null for an everyday plan. */
+	vibe?: Vibe | null;
+	/** A link that goes with it: a booking, tickets, the venue. */
+	link?: { url: string; title: string | null } | null;
+	/** Its photo's address (/plans/<id>/photo?v=…), or null. */
+	photoUrl?: string | null;
+	/** Set on a surprise, revealed or not. */
+	surprise?: PlanSurprise | null;
+}
+
+/**
+ * A surprise. Until it's revealed, everyone but its planner sees "Surprise", the time and the
+ * hint; its planner sees it all (the plan's fields hold the real details for them).
+ */
+export interface PlanSurprise {
+	/** Who planned it. */
+	by: string;
+	/** You planned it. */
+	mine: boolean;
+	/** Not revealed yet. */
+	hidden: boolean;
+	/** When it reveals itself (ISO instant), or null. */
+	revealAt: string | null;
+	/** What the people it's for are told: "Wear something nice". */
+	hint: string;
+	/** You've had your unwrapping moment (or it's yours, so there's nothing to unwrap). */
+	unwrapped: boolean;
 }
 
 export type PlanResponse = 'going' | 'not_going';

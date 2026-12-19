@@ -24,6 +24,8 @@ const TABLES = [
 	'list_items',
 	'pantry_staples',
 	'plans',
+	'plan_surprises',
+	'plan_bring_items',
 	'dinner_checkins',
 	'recipes',
 	'recipe_ratings',

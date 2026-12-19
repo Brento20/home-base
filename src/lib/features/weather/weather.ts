@@ -251,3 +251,59 @@ export function placeFromForm(form: FormData): WeatherPlace | null {
 	if (form.get('latitude') === '' || form.get('longitude') === '') return null;
 	return { name, latitude: roughly(latitude), longitude: roughly(longitude) };
 }
+
+/**
+ * A plan's weather, in a line: the sky and temperature at its hour ("Clear, 19° at 7pm."), or
+ * the day's high for an all-day plan, then the one thing worth doing about it, if anything:
+ * storms, rain, a hot day, a cool evening. Nothing to add on a mild, dry one.
+ */
+export function planWeatherLine(
+	hour: number | null,
+	code: number | null,
+	temperature: number,
+	rainChance: number | null
+): string {
+	const night = hour !== null && (hour >= 19 || hour < 6);
+	const sky = code === null ? null : skyFor(code, !night);
+	const degrees = `${whole(temperature)}°`;
+	const at = hour === null ? '' : ` at ${hourName(hour)}`;
+	const first = sky ? `${sky}, ${degrees}${at}.` : `${degrees}${at}.`;
+	const wet = isRainCode(code) || (rainChance !== null && rainChance >= 50);
+	const advice = isStormCode(code)
+		? ' Storms about.'
+		: wet
+			? ' Bring an umbrella.'
+			: whole(temperature) >= 30
+				? ' Find some shade.'
+				: whole(temperature) <= 16
+					? ' Bring a layer.'
+					: '';
+	return first + advice;
+}
+
+/** Open-Meteo's forecast for one day, read for a plan at `hour` (null: all day). */
+export function readPlanForecast(body: unknown, hour: number | null): string | null {
+	if (!body || typeof body !== 'object') return null;
+	const { daily, hourly } = body as {
+		daily?: Record<string, unknown[] | undefined>;
+		hourly?: Record<string, unknown[] | undefined>;
+	};
+	if (hour === null) {
+		const high = number(daily?.temperature_2m_max?.[0]);
+		if (high === null) return null;
+		return planWeatherLine(
+			null,
+			number(daily?.weather_code?.[0]),
+			high,
+			number(daily?.precipitation_probability_max?.[0])
+		);
+	}
+	const temperature = number(hourly?.temperature_2m?.[hour]);
+	if (temperature === null) return null;
+	return planWeatherLine(
+		hour,
+		number(hourly?.weather_code?.[hour]),
+		temperature,
+		number(hourly?.precipitation_probability?.[hour])
+	);
+}

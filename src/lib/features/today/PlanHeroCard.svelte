@@ -1,10 +1,16 @@
 <script lang="ts">
-	/** A plan card in Today's row. The next plan gets a live countdown and a larger title. */
+	/**
+	 * A plan card in Today's row. The next plan gets a live countdown and a larger title. A plan
+	 * with a vibe wears its colour; one with a photo shows it behind a shade that keeps the words
+	 * readable; a surprise that's hidden from you shows a gift and the hint, nothing more.
+	 */
 	import { describePlanWhen } from '#lib/features/plans/describe.js';
 	import IconEtching from '#lib/icons/IconEtching.svelte';
 	import { planIcon } from '#lib/icons/meaning.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import { describeCountdown } from '#lib/time.js';
+	import { smallUrl } from '#lib/photo-sizes.js';
+	import { vibeInfo } from '#lib/features/plans/vibes.js';
 	import type { Plan } from '#lib/types.js';
 
 	interface Props {
@@ -22,19 +28,38 @@
 	let { plan, today, next = false, highlighted = false, now = null, label }: Props = $props();
 
 	const when = $derived(describePlanWhen(plan, today));
-	const detail = $derived(plan.notes.split('\n')[0] || plan.location);
-	const motif = $derived(planIcon(plan));
+	const hiddenForMe = $derived(Boolean(plan.surprise?.hidden && !plan.surprise.mine));
+	const vibe = $derived(hiddenForMe ? null : vibeInfo(plan.vibe));
+	const detail = $derived(
+		hiddenForMe ? (plan.surprise?.hint ?? '') : plan.notes.split('\n')[0] || plan.location
+	);
+	const motif = $derived(hiddenForMe ? 'gift' : (vibe?.icon ?? planIcon(plan)));
+	const look = $derived(hiddenForMe ? 'surprise' : (plan.vibe ?? undefined));
+	const photo = $derived(!hiddenForMe && plan.photoUrl ? smallUrl(plan.photoUrl) : null);
 	const countdown = $derived(
 		next && now && !plan.allDay ? describeCountdown(new Date(plan.startsAt), now) : null
 	);
 </script>
 
-<a class="hero-card" class:next class:highlighted href="/plans/{plan.id}" aria-label={label}>
+<a
+	class="hero-card"
+	class:next
+	class:highlighted
+	class:vibed={look}
+	class:has-photo={photo}
+	href="/plans/{plan.id}"
+	aria-label={label}
+	data-vibe={look}
+>
 	<GlassSurface radius={28} squish lit />
+	{#if photo}<span class="photo" aria-hidden="true"
+			><img src={photo} alt="" decoding="async" /></span
+		>{/if}
 	<span class="body">
-		{#if motif}<span class="motif"><IconEtching icon={motif} /></span>{/if}
+		{#if motif && !photo}<span class="motif"><IconEtching icon={motif} /></span>{/if}
 		<span class="when caption-label"
-			>{when}{#if countdown}<span>{` · ${countdown}`}</span>{/if}</span
+			>{#if vibe}{`${vibe.name} · `}{/if}{when}{#if countdown}<span>{` · ${countdown}`}</span
+				>{/if}</span
 		>
 		<span class="title">{plan.title}</span>
 		{#if detail}<span class="detail">{detail}</span>{/if}
@@ -51,6 +76,59 @@
 		text-decoration: none;
 		color: inherit;
 		-webkit-touch-callout: none;
+	}
+
+	/* The plan's photo, under a shade that keeps the words readable, inside the glass's edge. */
+	.photo {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		overflow: hidden;
+		border-radius: inherit;
+	}
+
+	.photo img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.photo::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(180deg, rgb(10 6 6 / 0.15) 0%, rgb(10 6 6 / 0.8) 75%);
+	}
+
+	.has-photo .body {
+		justify-content: flex-end;
+		color: #fff;
+	}
+
+	.has-photo .when,
+	.has-photo .detail {
+		color: rgb(255 255 255 / 0.82);
+	}
+
+	.has-photo .title {
+		font-weight: var(--weight-display-xl);
+	}
+
+	/* A vibe's colour, still and soft, from the card's top corner. */
+	.vibed:not(.has-photo) .body::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		background: radial-gradient(90% 70% at 85% 0%, var(--vibe-glow), transparent 70%);
+		opacity: 0.45;
+		pointer-events: none;
+	}
+
+	.vibed .when {
+		color: var(--colour-accent);
 	}
 
 	.body {
