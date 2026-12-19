@@ -21,9 +21,11 @@
 
 	let { homeDot = 0 }: Props = $props();
 	const current = $derived(tabIndexFor(page.url.pathname));
+	// A game wants the whole screen for its keyboard: the bar steps aside while you play.
+	const away = $derived(page.url.pathname === '/games/letterbox');
 </script>
 
-<div class="tab-bar-dock">
+<div class="tab-bar-dock" class:away inert={away}>
 	<div class="tab-bar" data-still="tab-bar">
 		<PillNav
 			items={TABS}
@@ -67,6 +69,9 @@
 	}
 
 	.tab-bar-dock {
+		transition:
+			transform var(--duration-menu) var(--ease-out),
+			opacity var(--duration-menu) var(--ease-out);
 		position: fixed;
 		left: 0;
 		right: 0;
@@ -77,6 +82,21 @@
 		justify-content: center;
 		padding: 0 var(--page-gutter);
 		pointer-events: none;
+	}
+
+	.tab-bar-dock.away {
+		transform: translateY(calc(100% + 24px));
+		opacity: 0;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tab-bar-dock {
+			transition: opacity var(--duration-menu) var(--ease-out);
+		}
+
+		.tab-bar-dock.away {
+			transform: none;
+		}
 	}
 
 	.tab-bar {

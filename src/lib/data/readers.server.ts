@@ -13,6 +13,7 @@ import {
 	listUpcomingPlans,
 	plansYoureIn
 } from '#lib/features/plans/plans.server.js';
+import { letterboxCard } from '#lib/features/letterbox/letterbox.server.js';
 import { getScores } from '#lib/features/points/points.server.js';
 import { countPlannedDinners } from '#lib/features/recipes/dinner-shopping.server.js';
 import { listDinnersBetween } from '#lib/features/recipes/dinners.server.js';
@@ -96,7 +97,8 @@ const FIXED = {
 			// Too late to set it: the next load tries again.
 		}
 		return null;
-	}
+	},
+	letterbox: (event) => letterboxCard(event.locals)
 } satisfies Record<FixedKey, (event: Event) => Promise<unknown>>;
 
 /** Reads one piece of data. */

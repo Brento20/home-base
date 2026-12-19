@@ -1,5 +1,6 @@
 import library from '#lib/features/recipes/library.json';
 import { cookTitle, scaleIngredients, type Recipe } from '#lib/features/recipes/recipe.js';
+import { puzzleDay } from '#lib/features/letterbox/game.js';
 import type { Place } from '#lib/features/plans/place.js';
 import type { PublicFields } from '#lib/features/friends/public-profile.js';
 import { nextRecurringDate, type RecurringBill } from '#lib/features/expenses/recurring.js';
@@ -821,7 +822,85 @@ export const sampleFriends: Friend[] = [
 
 export const sampleBlocked: Blocked[] = [];
 
+/**
+ * Letterbox in sample mode: the day's words (made up from the date, letterbox.server.ts) and
+ * everyone's plays, keyed "<person>:<day>". Chris has played today and shared it; Sam has played
+ * and kept it to himself; you've a few days in a row behind you.
+ */
+const letterboxToday = puzzleDay();
+const daysAgo = (count: number) => {
+	const date = new Date(`${letterboxToday}T12:00:00Z`);
+	date.setUTCDate(date.getUTCDate() - count);
+	return date.toISOString().slice(0, 10);
+};
+interface SamplePlay {
+	profile_id: string;
+	day: string;
+	guesses: string[];
+	marks: string[];
+	solved: boolean;
+	finished_at: string | null;
+	hint: 'clue' | 'letter' | null;
+	revealed: number | null;
+	shared_at: string | null;
+}
+const samplePlay = (
+	profile: string,
+	day: string,
+	marks: string[],
+	shared: boolean,
+	hint: 'clue' | 'letter' | null = null
+): SamplePlay => ({
+	profile_id: profile,
+	day,
+	guesses: marks.map(() => 'xxxxx'),
+	marks,
+	solved: marks.at(-1) === 'ccccc',
+	finished_at: new Date(`${day}T00:30:00Z`).toISOString(),
+	hint,
+	revealed: null,
+	shared_at: shared ? new Date(`${day}T00:31:00Z`).toISOString() : null
+});
+export const sampleLetterbox = {
+	days: new Map<string, { day: string; number: number; word: string; clue: string | null }>(),
+	plays: new Map<string, SamplePlay>(
+		[
+			samplePlay('sample-chris', letterboxToday, ['aapaa', 'ccpac', 'ccccc'], true),
+			samplePlay('sample-sam', letterboxToday, ['apaaa', 'ccapa', 'cccac', 'ccccc'], false),
+			samplePlay('sample-brenton', daysAgo(1), ['aaapa', 'cacap', 'ccccc'], false),
+			samplePlay('sample-brenton', daysAgo(2), ['apaaa', 'capac', 'cccac', 'ccccc'], true),
+			samplePlay('sample-brenton', daysAgo(3), ['aaaaa', 'papaa', 'ccpaa', 'cccca', 'ccccc'], false)
+		].map((play) => [`${play.profile_id}:${play.day}`, play])
+	)
+};
+
 export const samplePostcards: FeedPost[] = [
+	{
+		id: 'sample-postcard-letterbox',
+		authorId: null,
+		body: 'Four. Beat that.',
+		photoUrl: null,
+		createdAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+		reactions: [],
+		replies: [],
+		plans: [],
+		postcard: {
+			profileId: 'sample-sam',
+			toProfileId: 'sample-brenton',
+			name: 'Sam',
+			initials: 'S',
+			colour: '#8fb7a5',
+			home: 'The Terrace',
+			letterbox: {
+				number: Math.round((Date.parse(letterboxToday) - Date.parse('2026-11-30')) / 86_400_000),
+				day: letterboxToday,
+				marks: ['apaaa', 'ccapa', 'cccac', 'ccccc'],
+				solved: true,
+				hint: false,
+				mine: null
+			}
+		}
+	},
 	{
 		id: 'sample-postcard-1',
 		authorId: null,

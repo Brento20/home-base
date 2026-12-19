@@ -1,0 +1,28 @@
+/*
+ * Letterbox's tile colours, both modes. Gold is the right letter in the right spot, periwinkle the
+ * right letter somewhere else: they differ in lightness as well as hue, so colour-blind eyes can
+ * tell them apart, and each carries dark ink at well over 4.5:1.
+ */
+:root {
+	--lb-right: #f1d27c;
+	--lb-right-ink: #1d1606;
+	--lb-near: #a9b6ff;
+	--lb-near-ink: #10163a;
+	--lb-miss: rgb(255 255 255 / 0.1);
+	--lb-miss-ink: rgb(245 237 230 / 0.72);
+	--lb-edge: rgb(245 237 230 / 0.24);
+	--lb-edge-strong: rgb(245 237 230 / 0.55);
+	--lb-key: rgb(255 255 255 / 0.16);
+}
+
+:root[data-mode='light'] {
+	--lb-right: #e5b236;
+	--lb-right-ink: #201502;
+	--lb-near: #8a9bf4;
+	--lb-near-ink: #0c1233;
+	--lb-miss: rgb(31 24 19 / 0.12);
+	--lb-miss-ink: rgb(31 24 19 / 0.66);
+	--lb-edge: rgb(31 24 19 / 0.22);
+	--lb-edge-strong: rgb(31 24 19 / 0.55);
+	--lb-key: rgb(31 24 19 / 0.08);
+}

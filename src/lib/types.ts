@@ -354,6 +354,20 @@ export interface PostcardFrom {
 	initials: string;
 	colour: string;
 	home: string;
+	/** A Letterbox challenge: the sender's result, and yours for the same day once you've played. */
+	letterbox?: PostcardGame | null;
+}
+
+/** A Letterbox result on a challenge postcard (colours only, never letters). */
+export interface PostcardGame {
+	number: number;
+	/** The puzzle day, YYYY-MM-DD. */
+	day: string;
+	marks: string[];
+	solved: boolean;
+	hint: boolean;
+	/** The viewer's own go at the same word, once finished (for the head to head). */
+	mine: { marks: string[]; solved: boolean; hint: boolean } | null;
 }
 
 /** A friend, as friends see each other: nothing of their home but its name. */

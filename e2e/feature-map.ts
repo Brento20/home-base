@@ -43,6 +43,13 @@ export const PAGES: MapPage[] = [
 	// Today
 	{ route: '/', area: 'Today', name: 'Today', reach: 'link' },
 	{ route: '/points', area: 'Today', name: 'Points and the week’s scores', reach: 'link' },
+	{ route: '/games/letterbox', area: 'Today', name: 'Letterbox, today’s word', reach: 'link' },
+	{
+		route: '/games/letterbox/stats',
+		area: 'Home',
+		name: 'Letterbox stats: days in a row, tries, this week',
+		reach: 'link'
+	},
 	{ route: '/feed/new', area: 'Today', name: 'Post an update', reach: 'link' },
 	{ route: '/feed/[id]', area: 'Today', name: 'A post and its replies', reach: 'link' },
 	{ route: '/dinner', area: 'Today', name: 'Dinner: plan this week’s dinners', reach: 'link' },

@@ -9,7 +9,8 @@ import {
 	sampleSentPostcards
 } from '#lib/server/sample-data.js';
 import { photoExtension, photoProblem, toBase64 } from '#lib/features/feed/photo-rules.js';
-import type { FeedPost, FeedReaction, FieldErrors } from '#lib/types.js';
+import { myPlaysOn } from '#lib/features/letterbox/letterbox.server.js';
+import type { FeedPost, FeedReaction, FieldErrors, PostcardGame } from '#lib/types.js';
 import { POSTCARD_MAX } from './friends.js';
 import { downloadPhoto, pairSmall, uploadSmall, withSmall } from '#lib/server/photo-files.js';
 
@@ -33,6 +34,7 @@ interface PostcardRow {
 	from_home: string;
 	body: string;
 	created_at: string;
+	letterbox: unknown;
 	postcard_reactions: { profile_id: string; reaction: FeedReaction; name: string }[];
 	postcard_replies: {
 		id: string;
@@ -46,7 +48,7 @@ interface PostcardRow {
 }
 
 const COLUMNS = `id, from_profile, to_profile, from_name, from_initials, from_colour, from_home, body,
-	photo_path, created_at,
+	photo_path, created_at, letterbox,
 	postcard_reactions ( profile_id, reaction, name ),
 	postcard_replies ( id, author_id, author_name, author_initials, author_colour, body, created_at )`;
 const BUCKET = 'postcard-photos';
@@ -84,9 +86,44 @@ const toFeedPost = (row: PostcardRow): FeedPost => ({
 		name: row.from_name,
 		initials: row.from_initials,
 		colour: row.from_colour,
-		home: row.from_home
+		home: row.from_home,
+		letterbox: gameOf(row.letterbox)
 	}
 });
+
+/** A challenge postcard's result, checked over (the server wrote it, but it's still JSON). */
+function gameOf(value: unknown): PostcardGame | null {
+	if (!value || typeof value !== 'object') return null;
+	const game = value as Record<string, unknown>;
+	const marks = Array.isArray(game.marks)
+		? game.marks.filter((row): row is string => typeof row === 'string' && /^[cpa]{5}$/.test(row))
+		: [];
+	if (typeof game.number !== 'number' || typeof game.day !== 'string' || !marks.length) return null;
+	return {
+		number: game.number,
+		day: game.day,
+		marks: marks.slice(0, 6),
+		solved: game.solved === true,
+		hint: game.hint === true,
+		mine: null
+	};
+}
+
+/** Your own result for each challenge postcard's day, for the head to head. */
+async function withMine(locals: App.Locals, posts: FeedPost[]): Promise<FeedPost[]> {
+	const days = posts.flatMap((post) =>
+		post.postcard?.letterbox ? [post.postcard.letterbox.day] : []
+	);
+	if (!days.length) return posts;
+	const mine = await myPlaysOn(locals, days);
+	for (const post of posts) {
+		const game = post.postcard?.letterbox;
+		const play = game ? mine.get(game.day) : undefined;
+		if (game && play?.finished)
+			game.mine = { marks: play.marks, solved: play.solved, hint: play.hint };
+	}
+	return posts;
+}
 
 /** The newest `limit` postcards sent to your home (or the `limit` before `before`), plus one to tell if there are more. */
 export async function listPostcards(
@@ -95,10 +132,13 @@ export async function listPostcards(
 	before?: string
 ): Promise<FeedPost[]> {
 	if (!locals.supabase)
-		return samplePostcards
-			.filter((card) => !before || card.createdAt < before)
-			.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-			.slice(0, limit + 1);
+		return withMine(
+			locals,
+			samplePostcards
+				.filter((card) => !before || card.createdAt < before)
+				.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+				.slice(0, limit + 1)
+		);
 
 	let query = locals.supabase
 		.from('postcards')
@@ -109,7 +149,7 @@ export async function listPostcards(
 		.order('created_at', { ascending: false })
 		.limit(limit + 1);
 	if (readError) dbError(readError);
-	return ((data ?? []) as unknown as PostcardRow[]).map(toFeedPost);
+	return withMine(locals, ((data ?? []) as unknown as PostcardRow[]).map(toFeedPost));
 }
 
 const sampleCard = (id: string) =>
@@ -120,7 +160,7 @@ export async function getPostcard(locals: App.Locals, id: string): Promise<FeedP
 	if (!locals.supabase) {
 		const card = sampleCard(id);
 		if (!card) error(404, 'That postcard has been taken down.');
-		return card;
+		return (await withMine(locals, [card]))[0];
 	}
 	const { data, error: readError } = await locals.supabase
 		.from('postcards')
@@ -129,7 +169,7 @@ export async function getPostcard(locals: App.Locals, id: string): Promise<FeedP
 		.maybeSingle();
 	if (readError) dbError(readError);
 	if (!data) error(404, 'That postcard has been taken down.');
-	return toFeedPost(data as unknown as PostcardRow);
+	return (await withMine(locals, [toFeedPost(data as unknown as PostcardRow)]))[0];
 }
 
 /** Every postcard between you and a friend, both ways, newest first. */
@@ -295,7 +335,7 @@ export async function sendPostcard(
 	if (!locals.supabase) {
 		// Sample mode has no other homes: it's kept as sent, and shows on profiles.
 		const friend = sampleFriends.find((each) => each.id === friendId);
-		if (!friend) return { message: 'You can only send postcards to friends.' };
+		if (!friend) return { message: 'You can only send postcards to friends.', id: null };
 		const photoUrl = photo
 			? `data:${photo.type};base64,${toBase64(new Uint8Array(await photo.arrayBuffer()))}`
 			: null;
@@ -317,7 +357,7 @@ export async function sendPostcard(
 				home: 'home base'
 			}
 		});
-		return { message: null };
+		return { message: null, id: sampleSentPostcards.at(-1)?.id ?? null };
 	}
 
 	const supabase = locals.supabase;
@@ -335,16 +375,16 @@ export async function sendPostcard(
 		await uploadSmall(supabase.storage.from(BUCKET), path, photo);
 	}
 
-	const { error: sendError } = await supabase.rpc('send_postcard', {
+	const { data: sentId, error: sendError } = await supabase.rpc('send_postcard', {
 		friend: friendId,
 		message: body,
 		photo: photoPath
 	});
 	if (sendError) {
 		if (photoPath) await supabase.storage.from(BUCKET).remove(withSmall([photoPath]));
-		return { message: friendlyMessage(sendError) };
+		return { message: friendlyMessage(sendError), id: null };
 	}
-	return { message: null };
+	return { message: null, id: (sentId as string | null) ?? null };
 }
 
 /** A postcard's photo, read with the viewer's own session: only its home and its sender. */

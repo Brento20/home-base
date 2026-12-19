@@ -34,7 +34,9 @@ export const PIECES = {
 	/** The newest notifications. */
 	notifications: 'notifications',
 	/** A new home's getting-started steps, or null once they're done. */
-	start: 'start'
+	start: 'start',
+	/** Today's Letterbox card: your game's state, streak and who's played (null when it's off). */
+	letterbox: 'letterbox'
 } as const;
 
 export type FixedKey = keyof typeof PIECES;
@@ -79,6 +81,8 @@ export const PAGES = {
 	planImport: { route: '/plans/import', domains: ['plans'] },
 	planNew: { route: '/plans/new', domains: ['plans', 'people'], search: true },
 	points: { route: '/points', domains: ['scores'] },
+	letterbox: { route: '/games/letterbox', domains: ['letterbox', 'people'] },
+	letterboxStats: { route: '/games/letterbox/stats', domains: ['letterbox'] },
 	postcard: { route: '/postcards/[id]', domains: ['feed', 'people'] },
 	postcardNew: { route: '/postcards/new', domains: ['people'], search: true },
 	profile: { route: '/profile', domains: ['people', 'feed'] },
@@ -219,6 +223,7 @@ const FRESH_MS: Record<string, number> = {
 	scores: 2 * 60_000,
 	money: 2 * 60_000,
 	notes: 10 * 60_000,
+	letterbox: 60_000,
 	start: 10 * 60_000,
 	recipes: 10 * 60_000,
 	people: 5 * 60_000,
@@ -240,7 +245,8 @@ const TOUCHES: [RegExp, Domain[]][] = [
 	[/^\/feed|^\/postcards/, ['feed', 'start', 'plans', 'people']],
 	[/^\/home\/notes/, ['notes']],
 	[/^\/notifications/, ['notifications']],
-	[/^\/points/, ['scores']]
+	[/^\/points/, ['scores']],
+	[/^\/games/, ['letterbox', 'feed']]
 ];
 
 export function domainsTouchedBy(action: URL | string | null | undefined): Domain[] | 'all' {

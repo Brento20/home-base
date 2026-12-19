@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { puzzleDay, wordAt } from '../src/lib/features/letterbox/game.ts';
+import { ANSWERS } from '../src/lib/features/letterbox/words.server.ts';
 
 /** Skinny dip (the pool light) is coming soon. Keep in step with SKINNY_DIP_READY in src/lib/display.ts. */
 const SKINNY_DIP_READY = false;
@@ -675,6 +677,7 @@ test('Live refresh: Today reloads its own data each minute, other screens nothin
 		'scores',
 		'money:groups',
 		'start',
+		'letterbox',
 		'feed'
 	];
 	expect(loads.every((key) => today.includes(key))).toBe(true);
@@ -819,7 +822,7 @@ test('Friends and postcards: profile, friends, a friend link, a postcard and a r
 
 	// Sam's postcard to this home sits in the feed: react on the card, reply on its page.
 	await open(page, '/');
-	const postcard = page.locator('.postcard').first();
+	const postcard = page.locator('.postcard', { hasText: 'The figs are finally ripe' });
 	if (await postcard.count()) {
 		await expect(postcard).toContainText('Postcard from Sam');
 		const love = postcard.getByRole('button', { name: /^Love/ });
@@ -1043,7 +1046,9 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await open(page, '/');
 	await expect(page.locator('html')).toHaveAttribute('data-glow', 'full');
 	await expect(page.locator('.week')).toHaveCount(1);
-	const allCards = await page.locator('.coming-up .slide:not(.slide-more)').count();
+	const allCards = await page
+		.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card))')
+		.count();
 	expect(allCards).toBeGreaterThan(3);
 
 	// Each change shows at once, without a reload.
@@ -1060,13 +1065,17 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await expect(page.getByRole('radio', { name: '3', exact: true })).toBeChecked();
 	await page.locator('.tab-bar a', { hasText: 'Today' }).first().click();
 	await expect(page.locator('.week')).toHaveCount(0);
-	await expect(page.locator('.coming-up .slide:not(.slide-more)')).toHaveCount(3);
+	await expect(
+		page.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card))')
+	).toHaveCount(3);
 	const more = page.getByRole('button', { name: `Show ${allCards - 3} more` });
 	await expect(more).toBeVisible();
 
 	// Nothing is lost: Show N more brings back every card, in the same order.
 	await more.click();
-	await expect(page.locator('.coming-up .slide:not(.slide-more)')).toHaveCount(allCards);
+	await expect(
+		page.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card))')
+	).toHaveCount(allCards);
 
 	// The compact list: the same items and their ticks; it stays after a full reload.
 	await open(page, '/profile/preferences');
@@ -1978,5 +1987,90 @@ test('Reports: the category stays picked across periods, filters match the figur
 	await page.keyboard.press('Escape');
 	await page.getByRole('link', { name: 'Show all' }).click();
 	await expect(page.getByRole('button', { name: 'Filter categories' })).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+/** Sample mode's word for today (letterbox.server.ts makes it the same way from the date). */
+function sampleLetterboxWord() {
+	let hash = 0;
+	for (const char of puzzleDay()) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+	return wordAt(ANSWERS, hash % (ANSWERS.length / 5));
+}
+
+test('Letterbox: the card on Today, two guesses, a hint, solving it, sharing and a challenge', async ({
+	page
+}) => {
+	test.setTimeout(90_000);
+	const errors = watchErrors(page);
+	await open(page, '/');
+	// The second card in the row, with who's played (faces, never grids).
+	const card = page.locator('.coming-up .slide').nth(1).locator('.letterbox-card');
+	await expect(card).toContainText('Letterbox');
+	await expect(card).toContainText('2 people played');
+	await card.locator('.cover').click();
+	await expect(page).toHaveURL(/\/games\/letterbox$/);
+	// The tab bar steps aside for the keyboard.
+	await expect(page.locator('.tab-bar-dock')).toHaveClass(/away/);
+
+	const word = sampleLetterboxWord();
+	const wrong = ['house', 'stair', 'crane'].filter((each) => each !== word).slice(0, 2);
+	// Not a word: the row shakes and says so.
+	await page.keyboard.type('qzqzq');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('.toast')).toHaveText('Not in the word list.');
+	for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace');
+	// The first on the on-screen keyboard, the second typed.
+	const keyboard = page.getByRole('group', { name: 'Keyboard' });
+	for (const letter of wrong[0])
+		await keyboard.getByRole('button', { name: letter.toUpperCase(), exact: true }).click();
+	await keyboard.getByRole('button', { name: 'Enter' }).click();
+	await expect(
+		page.locator('.board .row').first().locator('.tile.c, .tile.p, .tile.a')
+	).toHaveCount(5);
+	await page.keyboard.type(wrong[1]);
+	await page.keyboard.press('Enter');
+	await expect(page.locator('.board .row').nth(1).locator('.tile.c, .tile.p, .tile.a')).toHaveCount(
+		5
+	);
+	// From the third go, a hint: one letter in its place.
+	await page.getByRole('button', { name: 'Need a hint?' }).click();
+	await page.getByRole('button', { name: /Show me a letter/ }).click();
+	await expect(page.locator('.hint-line')).toContainText(/Letter \d is [A-Z]/);
+	await expect(page.getByRole('button', { name: 'Need a hint?' })).toHaveCount(0);
+
+	await page.keyboard.type(word);
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#result-title')).toHaveText('In three.', { timeout: 8000 });
+	await expect(page.locator('.result')).toContainText(`The word was ${word.toUpperCase()}`);
+	await expect(page.locator('.result')).toContainText('With a hint.');
+	// Chris shared; Sam played but kept it quiet.
+	const today = page.locator('.result .grouped');
+	await expect(today.locator('.person', { hasText: 'Chris' })).toContainText('In three');
+	await expect(today.locator('.person', { hasText: 'Sam' })).toContainText('keeping it quiet');
+
+	// Show my score, then a challenge postcard to Sam.
+	await page.locator('.share-row').click();
+	await expect(page.getByRole('switch', { name: /Show my score/ })).toBeChecked();
+	await page.getByRole('button', { name: 'Challenge a friend' }).click();
+	const sheet = page.locator('dialog.sheet');
+	await expect(sheet.locator('.paper')).toContainText('3/6');
+	await sheet.getByLabel('A line with it').fill(`Beat that ${run}`);
+	// Friends who haven't played come first; pick Sam.
+	await sheet.locator('.pick', { hasText: 'Sam' }).click();
+	await sheet.getByRole('button', { name: 'Send to Sam' }).click();
+	await expect(page.locator('.toast')).toHaveText('Sent to Sam.');
+
+	// Back on Today the card shows the result, at the end of the row.
+	await open(page, '/');
+	await expect(page.locator('.letterbox-card')).toContainText('In three.');
+	// Sam's challenge in the feed: the head to head, now you've played.
+	const challenge = page
+		.locator('.postcard')
+		.filter({ has: page.locator('.paper') })
+		.first();
+	await expect(challenge.locator('.verdict')).toHaveText('You win this one.');
+
+	await open(page, '/games/letterbox/stats');
+	await expect(page.locator('.numbers')).toContainText('Days in a row');
 	expect(errors).toEqual([]);
 });

@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { adminClient } from '#lib/server/admin.server.js';
 import { CALDAV_URL, NOTES_KEY, SUPABASE_SECRET_KEY, SUPABASE_URL } from '$app/env/private';
 import { sealingKey, unseal } from '#lib/server/sealed.js';
 import { ICLOUD } from './caldav.js';
@@ -12,15 +12,8 @@ import { ICLOUD } from './caldav.js';
 export const calendarSyncReady = () =>
 	Boolean(SUPABASE_URL && SUPABASE_SECRET_KEY && sealingKey(NOTES_KEY));
 
-let admin: SupabaseClient | null = null;
-
-/** The database with the secret key: calendar sync's alone, and only for calendars and plans. */
-export function adminClient() {
-	admin ??= createClient(SUPABASE_URL!, SUPABASE_SECRET_KEY!, {
-		auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
-	});
-	return admin;
-}
+/** The database with the secret key: calendar sync's, and only for calendars and plans. */
+export { adminClient };
 
 export const passwordKey = () => sealingKey(NOTES_KEY)!;
 export const passwordContext = (accountId: string) => `calendar:${accountId}`;

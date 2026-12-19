@@ -221,6 +221,23 @@
 			</div>
 		</section>
 
+		<section aria-labelledby="games-heading">
+			<h2 id="games-heading" class="section-label section-heading">Games</h2>
+			<ul class="grouped">
+				<li>
+					<a class="grouped-row" href="/games/letterbox/stats">
+						<span class="grouped-icon" style:--icon-colour="var(--colour-accent)"
+							><Icon name="mailbox" size={18} /></span
+						>
+						<span class="grouped-label"
+							>Letterbox<span class="grouped-sub">Your days in a row, tries and this week</span
+							></span
+						>
+						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+					</a>
+				</li>
+			</ul>
+		</section>
 		<section aria-labelledby="notes-heading">
 			<div class="section-heading-row">
 				<h2 id="notes-heading" class="section-label section-heading">Notes</h2>

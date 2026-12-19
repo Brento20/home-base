@@ -131,6 +131,7 @@
 			{#if today.start}<GettingStarted steps={today.start} />{/if}
 			<ComingUp
 				items={today.comingUp}
+				letterbox={today.letterbox}
 				people={data.household.members}
 				today={data.today}
 				limit={display.todayCardLimit === 'all' ? null : display.todayCardLimit}

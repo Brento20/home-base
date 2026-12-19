@@ -102,6 +102,12 @@
 		<h3>New</h3>
 		<ul>
 			<li>
+				<strong>Letterbox.</strong> A new five-letter word every day at 2am, the same for everyone. Six
+				goes, a hint from the third if you’re stuck, and a little burst when you get it. It sits in Today’s
+				row until you’ve played. Friends see you’ve played; your score stays yours until you share it,
+				or send a friend a challenge postcard.
+			</li>
+			<li>
 				<strong>Screenshot to plan.</strong> On New plan, add a screenshot of a ticket, an invite or a
 				booking (or paste one you’ve copied) and the day, time, place and booking details fill themselves
 				in, ready to check.

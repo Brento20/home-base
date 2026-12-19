@@ -14,6 +14,8 @@
 	import type { ComingUpItem } from './coming-up.js';
 	import ComingUpList from './ComingUpList.svelte';
 	import PlanHeroCard from './PlanHeroCard.svelte';
+	import LetterboxCard from '#lib/features/letterbox/LetterboxCard.svelte';
+	import type { LetterboxCardData } from '#lib/features/letterbox/types.js';
 	import TaskCard from './TaskCard.svelte';
 
 	interface Props {
@@ -26,9 +28,14 @@
 		 */
 		limit?: number | null;
 		layout?: 'cards' | 'list';
+		/**
+		 * Today's Letterbox, a card in the row: second (first when nothing's on), and last once
+		 * you've played, so it never pushes what's due out of the front seat.
+		 */
+		letterbox?: LetterboxCardData | null;
 	}
 
-	let { items, people, today, limit = null, layout = 'cards' }: Props = $props();
+	let { items, people, today, limit = null, layout = 'cards', letterbox = null }: Props = $props();
 	/** "Show N more" tapped: everything, until you leave Today. */
 	let expanded = $state(false);
 
@@ -50,15 +57,28 @@
 	const more = $derived(visible.length - shown.length);
 	// The next plan gets the countdown and the larger title.
 	const nextPlanId = $derived(visible.find((item) => item.kind === 'plan')?.id);
+	type Slide = { kind: 'item'; item: ComingUpItem } | { kind: 'game'; game: LetterboxCardData };
+	const gameAt = $derived(
+		!letterbox
+			? -1
+			: letterbox.state === 'won' || letterbox.state === 'lost'
+				? shown.length
+				: Math.min(1, shown.length)
+	);
+	const slides = $derived.by(() => {
+		const list: Slide[] = shown.map((item) => ({ kind: 'item', item }));
+		if (letterbox && gameAt >= 0) list.splice(gameAt, 0, { kind: 'game', game: letterbox });
+		return list;
+	});
 	// One dot per card, plus the closing "All plans / All tasks" card.
-	const pageCount = $derived(shown.length + 1);
+	const pageCount = $derived(slides.length + 1);
 
 	async function showMore() {
 		const first = shown.length;
 		expanded = true;
 		await tick();
 		// Straight to the first card that was hidden.
-		if (layout === 'cards') goTo(first);
+		if (layout === 'cards') goTo(first + (gameAt >= 0 && gameAt <= first ? 1 : 0));
 		updateActive();
 		moveIndicator();
 	}
@@ -124,7 +144,7 @@
 	});
 
 	const labelFor = (item: ComingUpItem, index: number) => {
-		const position = `${index + 1} of ${shown.length}`;
+		const position = `${index + 1} of ${slides.length}`;
 		return item.kind === 'plan'
 			? `${position}, plan: ${item.plan.title}`
 			: `${position}, ${item.task.recipe ? 'dinner' : 'chore'}: ${item.task.title}`;
@@ -148,7 +168,7 @@
 	}
 </script>
 
-{#if visible.length === 0}
+{#if visible.length === 0 && !letterbox}
 	<a class="empty" href="/plans/new">
 		<span class="empty-motif"><IconEtching icon="calendar" /></span>
 		<span class="empty-title">{emptyTitle}</span>
@@ -156,6 +176,23 @@
 	</a>
 {:else if layout === 'list'}
 	<section class="coming-list-wrap" aria-label="Coming up">
+		{#if letterbox}
+			<a class="letterbox-line" href="/games/letterbox">
+				<Icon name="mailbox" size={20} />
+				<span class="letterbox-line-text"
+					>Letterbox #{letterbox.number}<span class="letterbox-line-state"
+						>{letterbox.state === 'won'
+							? `Solved in ${letterbox.tries}`
+							: letterbox.state === 'lost'
+								? 'Done for today'
+								: letterbox.state === 'playing'
+									? 'Carry on'
+									: 'Today’s word is in'}</span
+					></span
+				>
+				<Icon name="chevron" size={16} />
+			</a>
+		{/if}
 		<ComingUpList items={shown} {people} {today} ondone={onTaskDone} />
 		<div class="list-more">
 			{#if more}
@@ -168,17 +205,24 @@
 {:else}
 	<section class="coming-up" aria-label="Coming up">
 		<ol class="track" bind:this={track} onscroll={onScroll}>
-			{#each shown as item, index (item.id)}
+			{#each slides as slide, index (slide.kind === 'game' ? 'letterbox' : slide.item.id)}
 				<li
 					class="slide"
 					class:active={index === active}
 					in:arrive={{ x: 28, y: 0 }}
 					out:leave
 					animate:glide
-					use:changed={signature(item)}
+					use:changed={slide.kind === 'game' ? slide.game.state : signature(slide.item)}
 				>
 					<span class="slide-glow" aria-hidden="true"></span>
-					{#if item.kind === 'plan'}
+					{#if slide.kind === 'game'}
+						<LetterboxCard
+							game={slide.game}
+							highlighted={index === active}
+							label="{index + 1} of {slides.length}, Letterbox number {slide.game.number}"
+						/>
+					{:else if slide.item.kind === 'plan'}
+						{@const item = slide.item}
 						<PlanHeroCard
 							plan={item.plan}
 							{today}
@@ -188,6 +232,7 @@
 							label={labelFor(item, index)}
 						/>
 					{:else}
+						{@const item = slide.item}
 						<TaskCard
 							task={item.task}
 							{people}
@@ -199,7 +244,7 @@
 					{/if}
 				</li>
 			{/each}
-			<li class="slide slide-more" class:active={active === shown.length}>
+			<li class="slide slide-more" class:active={active === slides.length}>
 				<span class="slide-glow" aria-hidden="true"></span>
 				<div class="more">
 					<GlassSurface radius={28} squish lit />
@@ -231,6 +276,41 @@
 {/if}
 
 <style>
+	.letterbox-line {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 52px;
+		margin-bottom: 8px;
+		padding: 0 14px 0 16px;
+		border-radius: 16px;
+		background: var(--colour-fill);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
+		color: var(--colour-text);
+		text-decoration: none;
+	}
+
+	.letterbox-line > :global(svg:first-child) {
+		color: var(--colour-accent);
+	}
+
+	.letterbox-line > :global(svg:last-child) {
+		color: var(--colour-text-faint);
+	}
+
+	.letterbox-line-text {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		font-weight: var(--weight-medium);
+	}
+
+	.letterbox-line-state {
+		font-size: var(--text-caption);
+		font-weight: var(--weight-regular);
+		color: var(--colour-text-muted);
+	}
+
 	.coming-up {
 		/*
 		 * Bleed past the screen edges so the next card peeks in from the right. On a phone the

@@ -6,6 +6,8 @@
 	 * who sent it sees it the same way, as "Your postcard to …".
 	 */
 	import ReactionBar from '#lib/features/feed/ReactionBar.svelte';
+	import GamePostcard from '#lib/features/letterbox/GamePostcard.svelte';
+	import { puzzleDay, scoreText } from '#lib/features/letterbox/game.js';
 	import LinkedText from '#lib/features/plans/LinkedText.svelte';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -28,6 +30,24 @@
 	const mine = $derived(from.profileId === me);
 	const latestReply = $derived(post.replies.at(-1));
 	const replyCount = $derived(post.replies.length);
+	// A Letterbox challenge: the sender's result on paper, then Play, or the head to head.
+	const game = $derived(from.letterbox ?? null);
+	const theirs = $derived(game ? scoreText({ solved: game.solved, guesses: game.marks }) : '');
+	const yours = $derived(
+		game?.mine ? scoreText({ solved: game.mine.solved, guesses: game.mine.marks }) : ''
+	);
+	const tries = (result: { solved: boolean; marks: string[] }) =>
+		result.solved ? result.marks.length : 7;
+	const verdict = $derived.by(() => {
+		if (!game?.mine) return '';
+		const me = tries(game.mine);
+		const them = tries(game);
+		return me < them
+			? `You win this one.`
+			: me > them
+				? `${from.name} takes it.`
+				: 'A draw. Tomorrow decides it.';
+	});
 	const replyName = (reply: NonNullable<typeof latestReply>) =>
 		reply.authorId === me
 			? 'You'
@@ -67,7 +87,34 @@
 			decoding="async"
 		/>
 	{/if}
-	{#if post.body}
+	{#if game}
+		<div class="game">
+			<GamePostcard
+				number={game.number}
+				marks={game.marks}
+				solved={game.solved}
+				hint={game.hint}
+				line={post.body}
+				from={mine ? 'You' : from.name}
+			/>
+		</div>
+		{#if game.mine && !mine}
+			<div class="versus" aria-label="{from.name} {theirs}, you {yours}. {verdict}">
+				<p class="side">
+					<span class="side-name">{from.name}</span><span class="side-score">{theirs}</span>
+				</p>
+				<p class="side you">
+					<span class="side-name">You</span><span class="side-score">{yours}</span>
+				</p>
+			</div>
+			<p class="verdict">{verdict}</p>
+		{:else if !mine}
+			<a class="play" href="/games/letterbox">
+				<Icon name="mailbox" size={18} />
+				{game.day === puzzleDay() ? 'Play today’s Letterbox' : 'That word’s gone: play today’s'}
+			</a>
+		{/if}
+	{:else if post.body}
 		<p class="message" class:clamped={!full}><LinkedText text={post.body} /></p>
 	{/if}
 	<div class="actions">
@@ -106,6 +153,62 @@
 
 	.postcard:has(.open:global([data-pressed])) {
 		background-color: var(--colour-press);
+	}
+
+	.game {
+		display: flex;
+		justify-content: center;
+		padding: 4px 0 2px;
+	}
+
+	/* Above the card's cover link, so it's the button that's tapped. */
+	.play {
+		position: relative;
+		z-index: 2;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		min-height: 48px;
+		border-radius: var(--radius-pill);
+		background: var(--colour-accent);
+		color: var(--colour-on-accent);
+		font-weight: var(--weight-strong);
+		text-decoration: none;
+	}
+
+	.versus {
+		display: flex;
+		gap: 10px;
+	}
+
+	.side {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
+		margin: 0;
+		padding: 10px;
+		border-radius: 16px;
+		background: var(--colour-fill-strong);
+	}
+
+	.side-name {
+		font-size: var(--text-caption);
+		color: var(--colour-text-muted);
+	}
+
+	.side-score {
+		font-family: var(--font-display);
+		font-size: 26px;
+		font-weight: var(--weight-display-l);
+	}
+
+	.verdict {
+		margin: 0;
+		text-align: center;
+		font-weight: var(--weight-medium);
 	}
 
 	.byline {

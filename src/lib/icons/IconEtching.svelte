@@ -7,8 +7,9 @@
 	 */
 	import { GLYPHS, type GlyphId } from './glyphs.js';
 
-	let { icon }: { icon: GlyphId } = $props();
-	const body = $derived(GLYPHS[icon]);
+	/** One of the set's icons, or a drawing of the same kind (24-unit grid, rounded line). */
+	let { icon, drawing }: { icon?: GlyphId; drawing?: string } = $props();
+	const body = $derived(drawing ?? (icon ? GLYPHS[icon] : ''));
 </script>
 
 <!--
