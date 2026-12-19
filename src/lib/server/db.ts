@@ -11,9 +11,17 @@ interface Problem {
  * so they pass straight through. Anything else (a broken constraint, a network blip) is logged
  * for us and replaced with a plain apology, so table and column names never reach the screen.
  */
+/**
+ * The database is behind the app: a column or table the code uses isn't there yet (Postgres
+ * 42703 / 42P01, PostgREST PGRST204 / PGRST205). It means a migration hasn't been pushed.
+ */
+export const BEHIND_CODES = ['42703', '42P01', 'PGRST204', 'PGRST205'];
+
 export function friendlyMessage(problem: Problem) {
 	if (problem.code === 'P0001') return problem.message;
 	console.error('[database]', problem);
+	if (problem.code && BEHIND_CODES.includes(problem.code))
+		return 'The database needs updating to match the app. Run npm run db:push, then try again.';
 	return 'Something went wrong on our side. Try again in a moment.';
 }
 
