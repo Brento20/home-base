@@ -9,6 +9,9 @@ describe('uploadProblem', () => {
 		).toContain('permissions');
 		expect(uploadProblem({ message: 'Bucket not found' }, fallback)).toContain('npm run db:push');
 		expect(
+			uploadProblem({ message: 'The database schema is invalid or incompatible.' }, fallback)
+		).toContain('database rule');
+		expect(
 			uploadProblem({ message: 'The object exceeded the maximum allowed size' }, fallback)
 		).toBe('That photo is too big.');
 		expect(uploadProblem({ message: 'mime type image/heic is not supported' }, fallback)).toBe(

@@ -61,6 +61,8 @@ export function uploadProblem(problem: { message?: string } | null, fallback: st
 		return 'Photos aren’t set up here yet. Run npm run db:push, then try again.';
 	if (/row-level security|unauthori[sz]ed|forbidden/i.test(said))
 		return 'The photo store wouldn’t take it (its permissions). Run npm run db:push, then try again.';
+	if (/schema is invalid|incompatible/i.test(said))
+		return 'A database rule is stopping photos. Run npm run db:push, then try again.';
 	if (/maximum allowed size|too large|payload/i.test(said)) return 'That photo is too big.';
 	if (/mime|content type/i.test(said)) return 'That photo type isn’t supported.';
 	return fallback;
