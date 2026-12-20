@@ -103,16 +103,24 @@
 		{@const entry = data.entry}
 		<article aria-labelledby="treasure-name">
 			<header class="hero">
-				<span class="watermark" lang="zh-Hant" aria-hidden="true">{entry.name.chinese}</span>
-				<div class="tile" class:live aria-hidden="true">
-					<img
-						class="picture"
-						src="/mahjong/tiles/{back && !live ? 'back' : entry.tile.id}.webp"
-						alt=""
-						width="246"
-						height="328"
-					/>
-					<div class="live-tile" bind:this={host}></div>
+				<div class="stage">
+					<!-- The name, large and faint, with the tile sitting over it. -->
+					<span
+						class="watermark"
+						lang="zh-Hant"
+						aria-hidden="true"
+						style:--length={[...entry.name.chinese].length}>{entry.name.chinese}</span
+					>
+					<div class="tile" class:live aria-hidden="true">
+						<img
+							class="picture"
+							src="/mahjong/tiles/{back && !live ? 'back' : entry.tile.id}.webp"
+							alt=""
+							width="246"
+							height="328"
+						/>
+						<div class="live-tile" bind:this={host}></div>
+					</div>
 				</div>
 				<button type="button" class="button-quiet turn" onclick={turn}>
 					<Icon name="repeat" size={16} />{back ? 'Show the face' : 'Show the back'}
@@ -260,13 +268,22 @@
 		overflow: hidden;
 	}
 
+	.stage {
+		position: relative;
+		display: grid;
+		justify-items: center;
+	}
+
+	/* Centred on the tile itself (the tile leaves room below it for its canvas, hence the
+	   offset), on one line, as large as the width allows. */
 	.watermark {
 		position: absolute;
-		left: 0;
-		right: 0;
-		top: 36px;
+		left: 50%;
+		top: calc(50% - 11px);
+		transform: translate(-50%, -50%);
+		white-space: nowrap;
 		font-family: 'Noto Serif TC', 'Songti TC', 'STSong', serif;
-		font-size: min(330px, 80vw);
+		font-size: min(300px, calc(86vw / var(--length)));
 		line-height: 1;
 		color: var(--colour-accent);
 		opacity: 0.07;
@@ -340,7 +357,6 @@
 
 	.sounds,
 	.meta,
-	.tip,
 	.genre,
 	.attribution,
 	.domain,
@@ -363,18 +379,19 @@
 	}
 
 	/* The body: one readable column, each part under a fine rule. */
+	/* How to say it, in a soft card. */
 	.tip {
 		margin: 0;
-		padding: 16px 0 0;
-		border-top: 1px solid color-mix(in srgb, var(--colour-text) 14%, transparent);
-		font-size: 15px;
+		padding: 14px 16px;
+		border-radius: 16px;
+		background: color-mix(in srgb, var(--colour-text) 5%, transparent);
+		font-size: 14px;
 		line-height: 1.55;
+		color: color-mix(in srgb, var(--colour-text) 78%, transparent);
 	}
 
 	section {
-		margin-top: 30px;
-		padding-top: 14px;
-		border-top: 1px solid color-mix(in srgb, var(--colour-text) 14%, transparent);
+		margin-top: 36px;
 	}
 
 	h2 {
@@ -453,8 +470,7 @@
 		grid-template-columns: minmax(3.4em, auto) minmax(6em, auto) 1fr;
 		align-items: baseline;
 		gap: 10px;
-		padding: 10px 0;
-		border-bottom: 1px solid color-mix(in srgb, var(--colour-text) 8%, transparent);
+		padding: 7px 0;
 	}
 
 	.term-chinese {
@@ -473,9 +489,7 @@
 	}
 
 	.archives {
-		margin-top: 30px;
-		padding-top: 4px;
-		border-top: 1px solid color-mix(in srgb, var(--colour-text) 14%, transparent);
+		margin-top: 28px;
 	}
 
 	.archives summary {
