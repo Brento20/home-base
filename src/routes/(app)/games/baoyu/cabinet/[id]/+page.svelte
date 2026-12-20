@@ -4,11 +4,16 @@
 	 * little Mandarin, a moment of reflection, a curiosity, and where it all comes from. Written
 	 * once for the Jade Cabinet (jade-cabinet.json) and shown exactly as written: verse keeps its
 	 * lines, prose wraps, and every citation waits in "From the archives" at the end.
+	 *
+	 * Designed on the canvas (https://claude.ai/artifact/TpiWjLX7ZoRRadkhHZNAXJ): the top is
+	 * "From the treasure" (the live tile over its character, large and faint), the body is "The
+	 * catalogue entry" without its numbers. Regular verse stands in columns (verse.ts).
 	 */
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Table } from '#lib/features/mahjong/board/table.js';
+	import { verseColumns } from '#lib/features/mahjong/verse.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
 
@@ -67,6 +72,8 @@
 		};
 	});
 
+	const columns = $derived(data.locked ? null : verseColumns(data.entry.story.passage.chinese));
+
 	function turn() {
 		back = !back;
 		void table?.turnOver();
@@ -95,7 +102,8 @@
 	{:else}
 		{@const entry = data.entry}
 		<article aria-labelledby="treasure-name">
-			<header class="head">
+			<header class="hero">
+				<span class="watermark" lang="zh-Hant" aria-hidden="true">{entry.name.chinese}</span>
 				<div class="tile" class:live aria-hidden="true">
 					<img
 						class="picture"
@@ -109,26 +117,33 @@
 				<button type="button" class="button-quiet turn" onclick={turn}>
 					<Icon name="repeat" size={16} />{back ? 'Show the face' : 'Show the back'}
 				</button>
-				<p class="family-line">
-					{entry.tile.family} · {entry.tile.rank} of {entry.tile.familySize}
-				</p>
 				<h1 id="treasure-name">{entry.name.english}</h1>
 				<p class="names">
 					<span lang="zh-Hant">{entry.name.chinese}</span> ·
 					<span lang="zh-Latn-pinyin">{entry.name.pinyin}</span>
 				</p>
-				<p class="say">
-					Sounds like “{entry.pronunciation.soundsLike}” · {entry.tile.readingMinutes} minute read
+				<p class="sounds">sounds like “{entry.pronunciation.soundsLike}”</p>
+				<p class="meta">
+					{entry.tile.family} · {entry.tile.rank} of {entry.tile.familySize} · {entry.tile
+						.readingMinutes} minute read
 				</p>
-				<p class="tip">{entry.pronunciation.tip}</p>
 			</header>
+
+			<p class="tip">{entry.pronunciation.tip}</p>
 
 			<section aria-labelledby="story-title">
 				<p class="genre">{entry.story.genre}</p>
 				<h2 id="story-title">{entry.story.title}</h2>
 				{#each entry.story.introduction as paragraph, i (i)}<p>{paragraph}</p>{/each}
-				<figure class="passage">
-					<p class="passage-chinese" lang="zh-Hant">{entry.story.passage.chinese}</p>
+				<figure class="passage" class:columns>
+					{#if columns}
+						<!-- Verse in columns, read top to bottom and right to left. -->
+						<p class="passage-chinese" lang="zh-Hant">
+							{#each columns as line, i (i)}<span class="column">{line}</span>{/each}
+						</p>
+					{:else}
+						<p class="passage-chinese" lang="zh-Hant">{entry.story.passage.chinese}</p>
+					{/if}
 					<blockquote>
 						{#each entry.story.passage.english as line, i (i)}<span class="line">{line}</span
 							>{/each}
@@ -158,7 +173,7 @@
 
 			<section aria-labelledby="reflection-title">
 				<h2 id="reflection-title">A moment of reflection</h2>
-				<p class="reflection">{entry.reflection}</p>
+				<p>{entry.reflection}</p>
 			</section>
 
 			<section aria-labelledby="know-title">
@@ -167,7 +182,10 @@
 			</section>
 
 			<details class="archives">
-				<summary>{entry.fromTheArchives.heading}</summary>
+				<summary>
+					<span class="summary-title">{entry.fromTheArchives.heading}</span>
+					<span class="summary-count">{entry.fromTheArchives.sources.length} sources</span>
+				</summary>
 				<p class="work">
 					<strong>{entry.fromTheArchives.work}</strong>
 					<span lang="zh-Hant">{entry.fromTheArchives.chineseTitle}</span>
@@ -187,15 +205,17 @@
 			</details>
 
 			<footer class="after">
-				{#if data.next}
-					<a
-						class="button-primary"
-						href="/games/baoyu/cabinet/{data.next.id}{fromCabinet ? '?from=cabinet' : ''}"
-						data-sveltekit-replacestate>Next collected tile</a
-					>
-				{/if}
-				<a class="button-secondary" href="/games/baoyu/cabinet">View in Cabinet</a>
-				<a class="button-quiet" href="/">Back to Today</a>
+				<div class="after-row">
+					{#if data.next}
+						<a
+							class="button-primary"
+							href="/games/baoyu/cabinet/{data.next.id}{fromCabinet ? '?from=cabinet' : ''}"
+							data-sveltekit-replacestate>Next: {data.next.name}</a
+						>
+					{/if}
+					<a class="button-secondary" href="/">Back to Today</a>
+				</div>
+				<a class="button-quiet" href="/games/baoyu/cabinet">View in Cabinet</a>
 			</footer>
 		</article>
 	{/if}
@@ -212,7 +232,7 @@
 	.top {
 		position: sticky;
 		top: calc(env(safe-area-inset-top) + 6px);
-		z-index: 2;
+		z-index: 3;
 		width: fit-content;
 	}
 
@@ -224,13 +244,33 @@
 		box-shadow: 0 0 0 1px color-mix(in srgb, var(--colour-text) 12%, transparent);
 	}
 
-	.head,
-	.closed {
+	/* The top: the live tile over its character, large and faint, on a pool of warm light. */
+	.hero {
+		position: relative;
 		display: grid;
 		justify-items: center;
 		text-align: center;
-		gap: 6px;
-		padding-top: var(--space-m);
+		margin: -56px calc(-1 * var(--page-gutter)) 0;
+		padding: 64px var(--page-gutter) 26px;
+		background: radial-gradient(
+			90% 60% at 50% 34%,
+			color-mix(in srgb, var(--glow-one) 26%, transparent),
+			transparent 72%
+		);
+		overflow: hidden;
+	}
+
+	.watermark {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 36px;
+		font-family: 'Noto Serif TC', 'Songti TC', 'STSong', serif;
+		font-size: min(330px, 80vw);
+		line-height: 1;
+		color: var(--colour-accent);
+		opacity: 0.07;
+		pointer-events: none;
 	}
 
 	/* The tile: its picture first, then the live one over it once it's ready. It grows from its
@@ -240,7 +280,7 @@
 		width: 150px;
 		aspect-ratio: 246 / 328;
 		/* Room for the live canvas, which reaches a little below the picture. */
-		margin: 12px 0 40px;
+		margin: 12px 0 34px;
 		view-transition-name: mahjong-tile;
 	}
 
@@ -277,102 +317,125 @@
 		height: 100%;
 	}
 
-	.tile-back {
-		display: block;
-		width: 96px;
-		aspect-ratio: 28 / 38;
-		margin-bottom: var(--space-s, 8px);
-		border-radius: 12px;
-		opacity: 0.55;
-		background:
-			radial-gradient(80% 60% at 30% 25%, rgb(255 255 255 / 0.14), transparent 60%),
-			linear-gradient(150deg, #0e7a52, #075c3d 70%);
-		box-shadow: 0 10px 0 -2px #0d6b47;
-	}
-
 	.turn {
+		position: relative;
 		font-size: var(--text-small);
-	}
-
-	.family-line,
-	.say,
-	.genre,
-	.attribution,
-	.domain {
-		margin: 0;
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-		font-variant-numeric: tabular-nums;
 	}
 
 	h1 {
-		margin: 0;
+		position: relative;
+		margin: 6px 0 0;
 		font-family: var(--font-display);
-		font-size: 34px;
+		font-size: 44px;
+		line-height: 1;
 		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
+		letter-spacing: -0.03em;
 	}
 
 	.names {
-		margin: 0;
-		font-size: 20px;
+		position: relative;
+		margin: 10px 0 0;
+		font-size: 17px;
 	}
 
-	.tip {
-		margin: 6px 0 0;
-		max-width: 34em;
+	.sounds,
+	.meta,
+	.tip,
+	.genre,
+	.attribution,
+	.domain,
+	.note,
+	.summary-count {
 		color: var(--colour-text-muted);
 	}
 
+	.sounds {
+		position: relative;
+		margin: 2px 0 0;
+		font-size: 15px;
+	}
+
+	.meta {
+		position: relative;
+		margin: 12px 0 0;
+		font-size: var(--text-small);
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* The body: one readable column, each part under a fine rule. */
+	.tip {
+		margin: 0;
+		padding: 16px 0 0;
+		border-top: 1px solid color-mix(in srgb, var(--colour-text) 14%, transparent);
+		font-size: 15px;
+		line-height: 1.55;
+	}
+
 	section {
-		margin-top: var(--space-l, 32px);
+		margin-top: 30px;
+		padding-top: 14px;
+		border-top: 1px solid color-mix(in srgb, var(--colour-text) 14%, transparent);
 	}
 
 	h2 {
-		margin: 0 0 var(--space-s, 8px);
+		margin: 0;
 		font-family: var(--font-display);
-		font-size: 22px;
+		font-size: 21px;
+		line-height: 1.2;
 		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
+		letter-spacing: -0.02em;
 	}
 
 	.genre {
-		margin-bottom: 4px;
-		text-transform: none;
+		margin: 0 0 4px;
+		font-size: var(--text-small);
+		color: var(--colour-accent);
 	}
 
-	article p {
+	section p {
+		margin: 12px 0 0;
 		line-height: 1.65;
 	}
 
-	/* Each paragraph its own, with room between. */
-	section p,
-	.archives p {
-		margin: 0 0 0.9em;
-	}
-
-	section p:last-child {
-		margin-bottom: 0;
-	}
-
+	/* The passage: verse in columns beside its English, or prose above it. */
 	.passage {
-		margin: var(--space-m) 0;
-		padding: var(--space-m);
-		border-radius: 18px;
-		background: color-mix(in srgb, var(--colour-text) 6%, transparent);
+		margin: 22px 0 6px;
+	}
+
+	.passage.columns {
+		display: flex;
+		align-items: flex-start;
+		gap: 20px;
 	}
 
 	.passage-chinese {
-		margin: 0 0 var(--space-s, 8px);
+		margin: 0 0 12px;
+		font-family: 'Noto Serif TC', 'Songti TC', 'STSong', serif;
 		font-size: 19px;
 		line-height: 1.8;
 		letter-spacing: 0.04em;
 	}
 
+	.columns .passage-chinese {
+		flex: none;
+		display: flex;
+		flex-direction: row-reverse;
+		gap: 2px;
+		margin: 0;
+		font-size: 20px;
+		line-height: 1.5;
+		letter-spacing: 0.12em;
+	}
+
+	.column {
+		writing-mode: vertical-rl;
+	}
+
 	blockquote {
 		margin: 0;
 		font-style: italic;
-		line-height: 1.7;
+		line-height: 1.75;
+		color: color-mix(in srgb, var(--colour-text) 85%, transparent);
 	}
 
 	.line {
@@ -380,66 +443,86 @@
 	}
 
 	.terms {
-		display: grid;
-		gap: 8px;
-		margin: 0 0 var(--space-s, 8px);
+		margin: 10px 0 0;
 		padding: 0;
 		list-style: none;
 	}
 
 	.terms li {
 		display: grid;
-		grid-template-columns: minmax(3.5em, auto) minmax(6em, auto) 1fr;
+		grid-template-columns: minmax(3.4em, auto) minmax(6em, auto) 1fr;
 		align-items: baseline;
 		gap: 10px;
+		padding: 10px 0;
+		border-bottom: 1px solid color-mix(in srgb, var(--colour-text) 8%, transparent);
 	}
 
 	.term-chinese {
-		font-size: 20px;
+		font-family: 'Noto Serif TC', 'Songti TC', 'STSong', serif;
+		font-size: 21px;
 	}
 
 	.term-pinyin {
+		font-size: 15px;
 		color: var(--colour-accent);
 	}
 
 	.term-english {
-		color: var(--colour-text-muted);
-	}
-
-	.reflection {
-		font-size: 19px;
+		font-size: 15px;
+		color: color-mix(in srgb, var(--colour-text) 75%, transparent);
 	}
 
 	.archives {
-		margin-top: var(--space-l, 32px);
-		padding: var(--space-m);
-		border-radius: 18px;
-		background: color-mix(in srgb, var(--colour-text) 6%, transparent);
+		margin-top: 30px;
+		padding-top: 4px;
+		border-top: 1px solid color-mix(in srgb, var(--colour-text) 14%, transparent);
 	}
 
 	.archives summary {
-		cursor: pointer;
-		font-weight: var(--weight-medium, 500);
-		min-height: var(--tap-target);
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		min-height: var(--tap-target);
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.archives summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.summary-title {
+		font-family: var(--font-display);
+		font-size: 21px;
+		font-weight: var(--weight-display-l);
+		letter-spacing: -0.02em;
+	}
+
+	.summary-count {
+		font-size: var(--text-small);
+	}
+
+	.archives p {
+		margin: 10px 0 0;
+		line-height: 1.55;
 	}
 
 	.work {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
-		margin: var(--space-s, 8px) 0 0;
 	}
 
-	.note {
-		color: var(--colour-text-muted);
+	.attribution,
+	.domain {
+		font-size: var(--text-small);
 	}
 
 	.sources {
 		display: grid;
-		gap: 10px;
-		margin: 0;
+		gap: 12px;
+		margin: 14px 0 0;
 		padding: 0;
 		list-style: none;
 	}
@@ -455,11 +538,33 @@
 	}
 
 	.after {
+		display: grid;
+		justify-items: center;
+		gap: 8px;
+		margin-top: 32px;
+	}
+
+	.after-row {
 		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
 		gap: 10px;
-		margin-top: var(--space-l, 32px);
+		width: 100%;
+	}
+
+	.after-row > * {
+		flex: 1;
+	}
+
+	/* A tile not yet found: no name, no story. */
+	.closed {
+		display: grid;
+		justify-items: center;
+		text-align: center;
+		gap: 6px;
+		padding-top: var(--space-m);
+	}
+
+	.closed h1 {
+		font-size: 30px;
 	}
 
 	.closed p {
@@ -467,7 +572,30 @@
 		color: var(--colour-text-muted);
 	}
 
+	.family-line {
+		font-size: var(--text-small);
+	}
+
 	.closed .button-primary {
 		margin-top: var(--space-m);
+	}
+
+	.tile-back {
+		display: block;
+		width: 96px;
+		aspect-ratio: 28 / 38;
+		margin-bottom: var(--space-s, 8px);
+		border-radius: 12px;
+		opacity: 0.55;
+		background:
+			radial-gradient(80% 60% at 30% 25%, rgb(255 255 255 / 0.14), transparent 60%),
+			linear-gradient(150deg, #0e7a52, #075c3d 70%);
+		box-shadow: 0 10px 0 -2px #0d6b47;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.live-tile {
+			transition: none;
+		}
 	}
 </style>

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cabinetEntry, shelf } from './cabinet.server.js';
 import { newDeck, readBoard } from './board/saved.js';
 import { clockTime, nextGameLine } from './day.js';
+import { verseColumns } from './verse.js';
 import cabinetFile from './jade-cabinet.json';
 import { FAMILIES, MIN_FLIPS, TILES, tileById } from './tiles.js';
 
@@ -183,5 +184,27 @@ describe('a saved table', () => {
 		expect(readBoard({ v: 2, deck, round: 1 })).toBeNull();
 		expect(readBoard({ v: 1, deck: [['Not a tile']], round: 1 })).toBeNull();
 		expect(readBoard({ v: 1, deck, round: 4 })).toBeNull();
+	});
+});
+
+describe('verse in columns', () => {
+	it('sets a regular poem one line to a column, without punctuation', () => {
+		expect(verseColumns('春眠不覺曉，處處聞啼鳥。夜來風雨聲，花落知多少。')).toEqual([
+			'春眠不覺曉',
+			'處處聞啼鳥',
+			'夜來風雨聲',
+			'花落知多少'
+		]);
+	});
+
+	it('keeps prose and uneven lines across the page', () => {
+		expect(verseColumns('臥看牽牛織女星')).toBeNull();
+		expect(verseColumns('天下皆知美之為美，斯惡已。')).toBeNull();
+	});
+
+	it('suits most of the cabinet’s passages, not all', () => {
+		const columns = entries.filter((e) => verseColumns(e.story.passage.chinese));
+		expect(columns.length).toBeGreaterThan(30);
+		expect(columns.length).toBeLessThan(entries.length);
 	});
 });

@@ -28,6 +28,8 @@ export const _read = (async ({ locals, params }) => {
 		entry,
 		face: tile.face,
 		discovered: found.gameDate,
-		next: next ? { id: next.id } : null
+		next: next
+			? { id: next.id, name: (await cabinetEntry(next.id))?.name.english ?? 'Next tile' }
+			: null
 	};
 }) satisfies PageServerLoad;
