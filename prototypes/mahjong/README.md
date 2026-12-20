@@ -27,7 +27,9 @@ npx serve prototypes/mahjong
 Add `#dev` to the address, or long-press the "Mahjong" title. lil-gui loads only then. It
 adjusts every jade, bone, carving, lighting and shadow setting live, shows frame rate, draw
 calls and texture memory, runs a 6-second benchmark, exports and imports settings as JSON,
-restores the originals, and switches to the look before the jade and bone refinement.
+restores the originals, and switches to the look before the jade and bone refinement. The jade's
+"Inner stone" folder holds mineral clouding, milky inclusions, density variation, internal veining,
+micro-roughness, inclusion depth and tile-to-tile variation.
 
 ## Files
 

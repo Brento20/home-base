@@ -101,7 +101,8 @@ const $ = (id) => document.getElementById(id);
 // so the table still follows home base's themes. DEFAULTS is the shipped look; BEFORE approximates
 // the look before the jade and bone refinement, for side-by-side comparison.
 const DEFAULTS = {
-  jade: { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.06, ior: 2.06, env: 1.5, sss: 0.33, sssColor: '#3fbf86', wrap: 0.72, distortion: 0.3, power: 3, edgeLight: 0.35, depthDarken: 0.3, parallax: 0.06, deepMix: 0.63 },
+  jade: { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.06, ior: 2.06, env: 1.5, sss: 0.33, sssColor: '#3fbf86', wrap: 0.72, distortion: 0.3, power: 3, edgeLight: 0.35, depthDarken: 0.3, parallax: 0.06, deepMix: 0.63,
+    mineralClouding: 0.32, milkyInclusions: 0.18, densityVariation: 0.28, internalVeining: 0.12, microRoughness: 0.06, inclusionDepth: 0.45, tileVariation: 0.15 },
   bone: { roughness: 0.69, clearcoat: 0.14, clearcoatRoughness: 0.52, ior: 1, env: 1.15, grain: 0.47, sss: 0.2, sssColor: '#ffb27a', warmShadow: 0.08, edgeGlow: 0.22, ageing: 1.35, greenBounce: 0.47 },
   carve: { depth: 2.5 },
   light: { exposure: 0.9, key: 2, keyAngle: -150, keyHeight: 10, fill: 1.15, fillColor: '#dce6ff', pool: 0.04, ambient: 0.4, rim: 0, environment: 0.4 },
@@ -110,7 +111,8 @@ const DEFAULTS = {
 };
 const BEFORE = {
   ...structuredClone(DEFAULTS),
-  jade: { ...DEFAULTS.jade, roughness: 0.26, clearcoat: 0.42, clearcoatRoughness: 0.04, ior: 1.5, sss: 0, edgeLight: 0, depthDarken: 0, parallax: 0, deepMix: 0 },
+  jade: { ...DEFAULTS.jade, roughness: 0.26, clearcoat: 0.42, clearcoatRoughness: 0.04, ior: 1.5, sss: 0, edgeLight: 0, depthDarken: 0, parallax: 0, deepMix: 0,
+    mineralClouding: 0.32, milkyInclusions: 0, densityVariation: 0, internalVeining: 0, microRoughness: 0.05, inclusionDepth: 0, tileVariation: 0 },
   bone: { ...DEFAULTS.bone, roughness: 0.32, clearcoat: 0.32, clearcoatRoughness: 0.05, ior: 1.5, grain: 0, sss: 0, warmShadow: 0, greenBounce: 0 },
   carve: { depth: 0.8 },
   light: { ...DEFAULTS.light, fillColor: '#f2f5ff', fill: 1 },
@@ -201,9 +203,9 @@ function sstepI(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - 
 function wearRoughness(size, base, spread, seed) {
   return tex(paintCanvas(size, size, (x, y, i) => {
     const u = x / size * 4, v = y / size * 4;
-    const smudge = fbmAt(u, v, seed, 4, 4);
-    const scratch = Math.pow(Math.abs(Math.sin((x * 0.9 + y * 0.31 + vnoise(u * 3, v * 3, seed + 9, 12) * 40) * 0.6)), 60);
-    const r = (base + (smudge - 0.5) * spread + scratch * spread * 0.6) * 255;
+    const smudge = fbmAt(u, v, seed, 4, 4);                                  // handling: broad soft smudges
+    const fine = vnoise(u * 48, v * 48, seed + 9, 192) - 0.5;                 // an even, very fine grain in the polish
+    const r = (base + (smudge - 0.5) * spread * 0.7 + fine * spread * 0.35) * 255;
     return [r, r, r];
   }), false);
 }
@@ -259,6 +261,14 @@ const jadeCanvas = paintCanvas(JS, JS, (x, y, i) => {
   });
 });
 const jadeMap = tex(jadeCanvas);
+const jadeDetail = tex(paintCanvas(JS, JS, (x, y, i) => {
+  const u = x / JS * JP, v = y / JS * JP;
+  const milky = sstep(0.56, 0.86, fbmAt(u * 1.4 + 9, v * 1.4, 103, JP * 1.4, 4));                       // soft pale clouds
+  const ridge = 1 - Math.abs(fbmAt(u * 0.8, v * 0.8, 107, JP * 0.8, 4) * 2 - 1);                          // a single ridge through the noise...
+  const vein = sstep(0.9, 0.985, ridge) * sstep(0.35, 0.65, fbmAt(u * 0.6 + 2, v * 0.6, 109, JP * 0.6, 2));   // ...gives a few wandering threads that fade in and out
+  const dens = fbmAt(u * 0.6 + 5, v * 0.6 + 1, 113, JP * 0.6, 3);                                           // broad denser and lighter regions
+  return [milky * 255, vein * 255, dens * 255];
+}), false);
 // Bottle-green felt: at this distance it reads almost smooth. A soft mottled nap, a fine fuzz,
 // and a velvet sheen that lifts where the light grazes it.
 const FS = 512;
@@ -412,6 +422,8 @@ const U = {
   uJadeSss: { value: 0.55 }, uJadeSssColor: { value: new THREE.Color('#3fbf86') }, uJadeWrap: { value: 0.5 },
   uJadeDistort: { value: 0.35 }, uJadePower: { value: 3 }, uJadeEdge: { value: 0.35 }, uJadeDepth: { value: 0.25 },
   uJadeParallax: { value: 0.035 }, uJadeDeepMix: { value: 0.45 },
+  uJadeDetail: { value: null }, uJadeCloud: { value: 0.32 }, uJadeMilky: { value: 0.18 }, uJadeDensity: { value: 0.28 }, uJadeVeins: { value: 0.12 },
+  uJadeMicro: { value: 0.06 }, uJadeIncDepth: { value: 0.45 }, uJadeTileVar: { value: 0.15 },
   // bone: light gently absorbed
   uBoneSss: { value: 0.25 }, uBoneSssColor: { value: new THREE.Color('#ffb27a') }, uBoneWarmShadow: { value: 0.08 },
   uBoneEdge: { value: 0.35 }, uBoneAge: { value: 1 }, uBoneGreen: { value: 0.12 }, uJadeTint: { value: new THREE.Color('#0d6b47') },
@@ -420,6 +432,7 @@ function tileShader(mat, ivory) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTiles = AO.tiles; sh.uniforms.uTileCount = AO.count;
     Object.assign(sh.uniforms, U);
+    sh.uniforms.uTileVar = { value: mat.userData.tileVar || new THREE.Vector3() };   // this tile's own small shift in tone
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAoWorld;\nvarying vec3 vLocal;\nvarying vec3 vViewObj;\nvarying vec3 vObjN;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vAoWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vLocal = transformed; vObjN = objectNormal;
@@ -430,6 +443,7 @@ function tileShader(mat, ivory) {
       uniform vec4 uTiles[20]; uniform int uTileCount; uniform float uAoStrength, uAoRadius;
       uniform vec3 uKeyDir, uKeyColor;
       uniform float uJadeSss, uJadeWrap, uJadeDistort, uJadePower, uJadeEdge, uJadeDepth, uJadeParallax, uJadeDeepMix; uniform vec3 uJadeSssColor;
+      uniform sampler2D uJadeDetail; uniform float uJadeCloud, uJadeMilky, uJadeDensity, uJadeVeins, uJadeMicro, uJadeIncDepth, uJadeTileVar; uniform vec3 uTileVar;
       uniform float uBoneSss, uBoneWarmShadow, uBoneEdge, uBoneAge, uBoneGreen; uniform vec3 uBoneSssColor, uJadeTint;
       #ifdef USE_MAP
       uniform mat3 mapTransform;
@@ -441,20 +455,37 @@ function tileShader(mat, ivory) {
         return max(max(nx * nz, nx * ny), nz * ny);
       }`);
     // jade: a polished surface over a few millimetres of cloudy stone, seen at two depths so it shifts as the tile turns
-    f = f.replace('#include <map_fragment>', `#ifdef TILE_JADE
+    f = f.replace('#include <map_fragment>', `float jadeDensity = 0.5;
+    #ifdef TILE_JADE
       #ifdef USE_MAP
         vec4 shallowC = texture2D(map, vMapUv);
         vec3 vo = normalize(vViewObj);
         float onBroad = smoothstep(0.6, 0.95, abs(vObjN.y));
-        vec2 off = vec2(vo.x, -vo.z) / max(abs(vo.y), 0.3) * uJadeParallax * onBroad;
-        vec4 deepC = texture2D(map, vMapUv + mat2(mapTransform) * off, 1.5);
+        vec2 offDir = vec2(vo.x, -vo.z) / max(abs(vo.y), 0.3) * onBroad;
+        vec4 deepC = texture2D(map, vMapUv + mat2(mapTransform) * offDir * uJadeParallax, 1.5);
         vec3 jadeC = mix(shallowC.rgb, deepC.rgb * 0.78, uJadeDeepMix);
+        // mineral clouding: how far the stone's colour strays from its average
+        vec3 flatC = texture2D(map, vMapUv, 7.0).rgb;
+        jadeC = mix(flatC * mix(0.78, 1.0, 1.0 - uJadeDeepMix), jadeC, clamp(uJadeCloud / 0.32, 0.0, 3.0));
+        // inclusions and veins sit at their own depth, so they slide against the surface as the tile turns
+        vec3 det = texture2D(uJadeDetail, vMapUv + mat2(mapTransform) * offDir * uJadeIncDepth * 0.1).rgb;
+        jadeC *= 1.0 - (det.b - 0.5) * uJadeDensity * 1.2;                                   // denser stone, darker
+        jadeC = mix(jadeC, jadeC * 1.55 + vec3(0.04, 0.08, 0.06), det.r * uJadeMilky);       // milky clouds
+        jadeC += vec3(0.035, 0.085, 0.06) * det.g * uJadeVeins * 3.0;                        // fine pale threads
+        jadeC *= 1.0 + uTileVar * uJadeTileVar;                                              // no two tiles quite alike
+        jadeDensity = det.b;
         float thinJ = tileThin();
         jadeC = mix(jadeC * (1.0 - uJadeDepth * 0.5), jadeC * 1.35 + vec3(0.01, 0.03, 0.02), thinJ * uJadeEdge);   // deep where thick, lighter at the edges
         diffuseColor.rgb *= jadeC;
       #endif
     #else
       #include <map_fragment>
+    #endif`);
+    f = f.replace('#include <roughnessmap_fragment>', `#ifdef TILE_JADE
+      float roughnessFactor = roughness * 0.2 + (texture2D(roughnessMap, vRoughnessMapUv).g - 0.2) * (uJadeMicro / 0.05);
+      roughnessFactor = clamp(roughnessFactor, 0.02, 1.0);
+    #else
+      #include <roughnessmap_fragment>
     #endif`);
     // bone ages warmer toward its base, where it meets the jade
     f = f.replace('#include <color_fragment>', `#include <color_fragment>
@@ -480,7 +511,7 @@ function tileShader(mat, ivory) {
         // approximate subsurface scattering: light wraps past the terminator, and shines back through thin edges
         float wrapJ = saturate((dot(Nw, Lw) + uJadeWrap) / (1.0 + uJadeWrap)) - saturate(dot(Nw, Lw));
         float backJ = pow(saturate(dot(Vw, -normalize(Lw + Nw * uJadeDistort))), uJadePower);
-        float dens = 0.65 + 0.7 * dot(diffuseColor.rgb, vec3(2.2, 1.0, 1.6));   // lighter stone transmits more
+        float dens = (0.65 + 0.7 * dot(diffuseColor.rgb, vec3(2.2, 1.0, 1.6))) * (1.0 - (jadeDensity - 0.5) * uJadeDensity * 1.5);   // lighter, less dense stone transmits more
         vec3 sss = uJadeSssColor * uKeyColor * (wrapJ * 0.6 + 0.2 + backJ * (0.5 + thinT * 1.8)) * dens;
         reflectedLight.indirectDiffuse += sss * uJadeSss * aoN;
       #endif
@@ -599,7 +630,8 @@ function makeTile() {
   const iv = new THREE.Mesh(ivoryGeo, [ivoryMat, ivoryMat]); iv.castShadow = iv.receiveShadow = true;
   // each tile shows its own patch of the jade, turned its own way
   const jm = jadeBase.clone(); const jt = jadeMap.clone(); jt.repeat.set(0.45, 0.45); jt.center.set(0.5, 0.5); jt.offset.set(r(), r()); jt.rotation = r() * Math.PI * 2;
-  jm.map = jt; jm.envMap = envTex; tileShader(jm, false); jadeMats.add(jm);
+  jm.map = jt; jm.envMap = envTex; jm.userData.tileVar = new THREE.Vector3((r() - 0.5) * 2, (r() - 0.5) * 2, (r() - 0.5) * 2).multiplyScalar(0.5).addScalar((r() - 0.5) * 1.2);
+  tileShader(jm, false); jadeMats.add(jm);
   const jd = new THREE.Mesh(jadeGeo, jm); jd.castShadow = jd.receiveShadow = true;
   g.add(iv, jd); scene.add(g);
   const blob = new THREE.Mesh(blobGeo, blobBase.clone()); blob.renderOrder = 1; scene.add(blob);
@@ -697,6 +729,8 @@ function applyParams(p = P) {
   for (const m of [jadeBase, ...jadeMats]) { m.roughness = J.roughness / 0.2; m.clearcoat = J.clearcoat; m.clearcoatRoughness = J.clearcoatRoughness; m.ior = J.ior; m.envMapIntensity = J.env * Li.environment; }
   U.uJadeSss.value = J.sss; U.uJadeSssColor.value.set(J.sssColor); U.uJadeWrap.value = J.wrap; U.uJadeDistort.value = J.distortion; U.uJadePower.value = J.power;
   U.uJadeEdge.value = J.edgeLight; U.uJadeDepth.value = J.depthDarken; U.uJadeParallax.value = J.parallax; U.uJadeDeepMix.value = J.deepMix;
+  U.uJadeDetail.value = jadeDetail; U.uJadeCloud.value = J.mineralClouding; U.uJadeMilky.value = J.milkyInclusions; U.uJadeDensity.value = J.densityVariation;
+  U.uJadeVeins.value = J.internalVeining; U.uJadeMicro.value = J.microRoughness; U.uJadeIncDepth.value = J.inclusionDepth; U.uJadeTileVar.value = J.tileVariation;
   for (const m of [ivoryMat, ...faceMats.values()]) { m.roughness = B.roughness / 0.38; m.clearcoat = B.clearcoat; m.clearcoatRoughness = B.clearcoatRoughness; m.ior = B.ior; m.envMapIntensity = B.env * Li.environment; }
   ivoryMat.normalScale.setScalar(B.grain);
   for (const m of faceMats.values()) m.normalScale.setScalar(p.carve.depth);
@@ -1086,6 +1120,11 @@ async function openEditor() {
   J.add(P.jade, 'power', 1, 12, 0.1).name('back-light focus').onChange(on); J.add(P.jade, 'edgeLight', 0, 1, 0.01).name('thin-edge lightness').onChange(on);
   J.add(P.jade, 'depthDarken', 0, 1, 0.01).name('depth in thick areas').onChange(on);
   J.add(P.jade, 'parallax', 0, 0.12, 0.001).name('inner depth (parallax)').onChange(on); J.add(P.jade, 'deepMix', 0, 1, 0.01).name('inner layer mix').onChange(on);
+  const Ji = J.addFolder('Inner stone');
+  Ji.add(P.jade, 'mineralClouding', 0, 1, 0.01).name('mineral clouding').onChange(on); Ji.add(P.jade, 'milkyInclusions', 0, 1, 0.01).name('milky inclusions').onChange(on);
+  Ji.add(P.jade, 'densityVariation', 0, 1, 0.01).name('density variation').onChange(on); Ji.add(P.jade, 'internalVeining', 0, 1, 0.01).name('internal veining').onChange(on);
+  Ji.add(P.jade, 'microRoughness', 0, 0.3, 0.005).name('micro-roughness').onChange(on); Ji.add(P.jade, 'inclusionDepth', 0, 1.5, 0.01).name('inclusion depth').onChange(on);
+  Ji.add(P.jade, 'tileVariation', 0, 0.6, 0.01).name('tile-to-tile variation').onChange(on);
   const B = gui.addFolder('Bone: warm, satin, light gently absorbed');
   B.add(P.bone, 'roughness', 0.1, 0.8, 0.01).onChange(on); B.add(P.bone, 'clearcoat', 0, 1, 0.01).name('glassy coat').onChange(on);
   B.add(P.bone, 'clearcoatRoughness', 0, 0.6, 0.01).name('coat roughness').onChange(on); B.add(P.bone, 'ior', 1, 2, 0.01).name('IOR').onChange(on);
