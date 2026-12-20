@@ -42,7 +42,8 @@ export default ts.config(
 			'node_modules/',
 			'static/',
 			'test-results/',
-			'playwright-report/'
+			'playwright-report/',
+			'prototypes/'
 		]
 	}
 );

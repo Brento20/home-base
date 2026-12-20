@@ -1,0 +1,1141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mahjong · wash and flip test</title>
+<meta name="claude:search" content="A 3D mahjong tile matching game test with Rapier physics. Swirl twelve face-down porcelain and jade tiles on felt to wash them, then flip two at a time to find pairs over three rounds. The table takes its colours from the app's themes, in light and dark mode. A memory or concentration game with mahjong tiles.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ground:#0b0807;--accent:#f4a86e;--on-accent:#1a0f08;--text:#f5ede6;--text-2:rgb(245 237 230 / .66);
+  --glow1:transparent;--glow2:transparent;--glow3:transparent;
+  --shape1:46.4% 30% at 80% 18.6%;--shape2:42.9% 30% at 14.3% 62.9%;--shape3:50% 25.7% at 57.1% 88.6%;
+  --glass-body:rgb(18 14 12 / .56);--glass-hi:inset 0 1px 0 rgb(255 255 255 / .1),inset 0 14px 28px -22px rgb(255 245 236 / .22);--glass-edge:rgb(255 248 240 / .16)}
+:root[data-mode=light]{--text:#1f1813;--text-2:rgb(31 24 19 / .64);--glass-body:rgb(255 253 250 / .58);--glass-hi:inset 0 1px 0 rgb(255 255 255 / .85),inset 0 14px 28px -22px rgb(255 255 255 / .9);--glass-edge:rgb(120 96 80 / .16)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+html,body{margin:0;height:100%;background:var(--ground);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font:17px/1.4 Geist,system-ui,-apple-system,sans-serif;color:var(--text);transition:background .6s}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;outline:none}
+/* the app's own glows drift over the table, and its ground swallows the table's edge */
+.mesh{position:fixed;inset:-20%;pointer-events:none;background:radial-gradient(var(--shape1),var(--glow1),transparent 72%),radial-gradient(var(--shape2),var(--glow2),transparent 70%),radial-gradient(var(--shape3),var(--glow3),transparent 72%);mix-blend-mode:screen;opacity:.42;transition:opacity .6s}
+:root[data-mode=light] .mesh{mix-blend-mode:multiply;opacity:.3}
+.edge{position:fixed;inset:0;pointer-events:none;background:radial-gradient(78% 56% at 50% 50%,transparent 52%,color-mix(in srgb,var(--ground) 70%,transparent) 82%,var(--ground) 100%),linear-gradient(var(--ground),transparent 16%,transparent 80%,var(--ground))}
+.glass{background:var(--glass-body);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);box-shadow:var(--glass-hi),0 0 0 1.25px var(--glass-edge)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .35s cubic-bezier(.3,1.4,.5,1),opacity .25s}
+button:active{transform:scale(.95);transition-duration:.08s}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.bar{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;z-index:3}
+.back{justify-self:start;display:flex;align-items:center;gap:2px;padding:10px 14px 10px 8px;border-radius:999px;font-size:17px;font-weight:500;color:var(--accent);background:none}
+.title-name{margin:0;-webkit-touch-callout:none;display:flex;align-items:center;gap:8px;font:800 20px/1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.02em}
+.title-name .number{font:500 15px Geist,system-ui,sans-serif;color:var(--text-2);letter-spacing:0}
+.round{justify-self:end;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--text)}
+.status{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 64px);text-align:center;font-size:13px;font-weight:500;color:var(--text-2);font-variant-numeric:tabular-nums;z-index:3}
+.hud-fade{transition:opacity .8s .3s}body:not(.play) .hud-fade{opacity:0}
+.bottom{position:fixed;left:0;right:0;bottom:0;padding:0 22px calc(env(safe-area-inset-bottom) + 26px);display:flex;flex-direction:column;align-items:center;gap:14px;pointer-events:none;z-index:3}
+.hint{font-size:15px;font-weight:500;text-align:center;transition:opacity .25s}
+.meter{width:150px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--text) 14%,transparent);overflow:hidden;transition:opacity .25s}
+.meter i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px}
+.primary{pointer-events:auto;min-height:50px;padding:0 30px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:600;box-shadow:0 14px 34px -14px color-mix(in srgb,var(--accent) 70%,transparent)}
+.hide{opacity:0!important;pointer-events:none!important}
+.done{position:fixed;left:0;right:0;top:36%;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;z-index:3;transition:opacity .4s,transform .5s cubic-bezier(.3,1.4,.5,1)}
+.done.hide{transform:translateY(12px)}
+.done b{font:800 40px/1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.03em;text-shadow:0 2px 24px color-mix(in srgb,var(--ground) 90%,transparent),0 1px 3px color-mix(in srgb,var(--ground) 70%,transparent)}
+.done span{font-size:15px;font-weight:600;color:var(--text);text-shadow:0 1px 12px var(--ground),0 0 4px var(--ground)}
+.dev-modal{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 16px);border-radius:22px;padding:14px;z-index:30;display:grid;gap:10px;transition:opacity .25s}
+.dev-modal p{margin:0;font-size:13px;color:var(--text-2)}
+.dev-modal textarea{height:32vh;width:100%;box-sizing:border-box;border-radius:12px;border:1px solid var(--glass-edge);background:color-mix(in srgb,var(--ground) 70%,transparent);color:var(--text);font:12px/1.4 ui-monospace,Menlo,monospace;padding:10px;resize:none}
+.dev-row{display:flex;gap:8px}.dev-row button{flex:1;min-height:44px;border-radius:999px;background:color-mix(in srgb,var(--text) 10%,transparent);font-weight:600;font-size:15px}
+.lil-gui.root{position:fixed!important;top:calc(env(safe-area-inset-top) + 64px);right:8px;z-index:20;max-height:calc(100vh - 150px);overflow:auto;--width:300px;--font-size:12px;--input-font-size:12px;--widget-height:24px;touch-action:pan-y}
+.loading{position:fixed;inset:0;display:grid;place-items:center;font-size:15px;color:var(--text-2)}
+/* preview of the app's themes (the real app picks these itself) */
+.theme{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 62px);border-radius:24px;padding:16px;z-index:4;display:grid;gap:12px;transition:opacity .25s,transform .35s cubic-bezier(.3,1.4,.5,1)}
+.theme.hide{transform:translateY(-8px)}
+.theme p{margin:0;font-size:13px;color:var(--text-2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:flex;align-items:center;gap:7px;padding:7px 12px 7px 8px;border-radius:999px;background:color-mix(in srgb,var(--text) 8%,transparent);font-size:15px;font-weight:500;min-height:36px}
+.chip i{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .2)}
+.chip[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--text) 8%,transparent)}
+.seg button{min-height:36px;border-radius:999px;font-size:15px;font-weight:500;background:none}
+.seg button[aria-pressed=true]{background:var(--glass-body);box-shadow:var(--glass-hi),0 0 0 1px var(--glass-edge);font-weight:600}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.19.0/rapier.mjs"}}</script>
+</head>
+<body>
+<div class="loading" id="loading">Setting the table…</div>
+<div class="mesh"></div><div class="edge"></div>
+<nav class="bar" aria-label="Mahjong">
+  <button class="back" type="button" aria-label="Back to Today"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Today</button>
+  <h1 class="title-name hud-fade"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="9" height="12" rx="2"/><rect x="11.5" y="7" width="9" height="12" rx="2" fill="var(--ground)"/><path d="M14.5 11.5h3M16 10v6"/></svg>Mahjong <span class="number" id="number"></span></h1>
+  <button class="round glass" type="button" id="themeBtn" aria-label="Preview the app's themes" aria-expanded="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.9-.8 1.9-1.7 0-1.2-1-1.6-1-2.7 0-1 .8-1.6 1.9-1.6h2.1a3.6 3.6 0 0 0 3.6-3.6c0-4.2-3.8-7.4-8.5-7.4Z"/><circle cx="7.8" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7.4" r="1.2" fill="currentColor"/><circle cx="15" cy="7.6" r="1.2" fill="currentColor"/></svg></button>
+</nav>
+<div class="status hud-fade" id="status">Round 1 of 3 · 0 flips</div>
+<div class="theme glass hide" id="theme" role="group" aria-label="Theme preview">
+  <p>Preview only. In the app these follow your own theme and the time of day.</p>
+  <div class="chips" id="chips"></div>
+  <div class="seg" id="modes"></div>
+  <div class="seg" id="dayparts"></div>
+  <p>Wash</p>
+  <div class="seg" id="engines"></div>
+</div>
+<div class="dev-modal hide glass" id="devModal" role="dialog" aria-label="Material settings as JSON">
+  <p id="devModalNote">Copied to the clipboard. You can also select it here, or paste settings in and apply them.</p>
+  <textarea id="devJson" spellcheck="false" aria-label="Settings JSON"></textarea>
+  <div class="dev-row"><button type="button" id="devApply">Apply pasted settings</button><button type="button" id="devClose">Close</button></div>
+</div>
+<div class="done hide" id="done"><b>All clear</b><span id="doneText"></span></div>
+<div class="bottom hud-fade"><div class="hint" id="hint">Draw circles to wash the tiles</div><div class="meter" id="meter"><i id="meterFill"></i></div><button id="action" class="primary hide" type="button">Deal</button></div>
+<script type="module">
+import * as THREE from 'three';
+import RAPIER from 'rapier';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+
+
+const T_BOOT = performance.now(), TIMINGS = {};
+const mark = (k) => { TIMINGS[k] = Math.round(performance.now() - T_BOOT); };
+const FACES = [{"name": "1 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"15\" cy=\"20\" r=\"11.6\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.8\"/><circle cx=\"15\" cy=\"20\" r=\"9.6\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\".6\"/><circle cx=\"22.60\" cy=\"20.00\" r=\"1.6\" fill=\"#c0392b\"/><circle cx=\"20.38\" cy=\"25.37\" r=\"1.6\" fill=\"#c0392b\"/><circle cx=\"15.01\" cy=\"27.60\" r=\"1.6\" fill=\"#c0392b\"/><circle cx=\"9.63\" cy=\"25.38\" r=\"1.6\" fill=\"#c0392b\"/><circle cx=\"7.40\" cy=\"20.01\" r=\"1.6\" fill=\"#c0392b\"/><circle cx=\"9.62\" cy=\"14.64\" r=\"1.6\" fill=\"#c0392b\"/><circle cx=\"14.98\" cy=\"12.40\" r=\"1.6\" fill=\"#c0392b\"/><circle cx=\"20.36\" cy=\"14.61\" r=\"1.6\" fill=\"#c0392b\"/><circle cx=\"15\" cy=\"20\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.29\"/><circle cx=\"15\" cy=\"20\" r=\"1.93\" fill=\"#23498f\"/><circle cx=\"15\" cy=\"20\" r=\"0.74\" fill=\"#fbf6ea\"/></svg>"}, {"name": "2 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"15\" cy=\"11\" r=\"4.816\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.57\"/><circle cx=\"15\" cy=\"11\" r=\"2.35\" fill=\"#1f7a4d\"/><circle cx=\"15\" cy=\"11\" r=\"0.90\" fill=\"#fbf6ea\"/><circle cx=\"15\" cy=\"29\" r=\"4.816\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.57\"/><circle cx=\"15\" cy=\"29\" r=\"2.35\" fill=\"#23498f\"/><circle cx=\"15\" cy=\"29\" r=\"0.90\" fill=\"#fbf6ea\"/></svg>"}, {"name": "3 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"7.5\" cy=\"8.5\" r=\"4.042\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.32\"/><circle cx=\"7.5\" cy=\"8.5\" r=\"1.97\" fill=\"#23498f\"/><circle cx=\"7.5\" cy=\"8.5\" r=\"0.75\" fill=\"#fbf6ea\"/><circle cx=\"15\" cy=\"20\" r=\"4.042\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.32\"/><circle cx=\"15\" cy=\"20\" r=\"1.97\" fill=\"#c0392b\"/><circle cx=\"15\" cy=\"20\" r=\"0.75\" fill=\"#fbf6ea\"/><circle cx=\"22.5\" cy=\"31.5\" r=\"4.042\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.32\"/><circle cx=\"22.5\" cy=\"31.5\" r=\"1.97\" fill=\"#1f7a4d\"/><circle cx=\"22.5\" cy=\"31.5\" r=\"0.75\" fill=\"#fbf6ea\"/></svg>"}, {"name": "4 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"9\" cy=\"12\" r=\"4.3\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.40\"/><circle cx=\"9\" cy=\"12\" r=\"2.10\" fill=\"#23498f\"/><circle cx=\"9\" cy=\"12\" r=\"0.80\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"12\" r=\"4.3\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.40\"/><circle cx=\"21\" cy=\"12\" r=\"2.10\" fill=\"#1f7a4d\"/><circle cx=\"21\" cy=\"12\" r=\"0.80\" fill=\"#fbf6ea\"/><circle cx=\"9\" cy=\"28\" r=\"4.3\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.40\"/><circle cx=\"9\" cy=\"28\" r=\"2.10\" fill=\"#1f7a4d\"/><circle cx=\"9\" cy=\"28\" r=\"0.80\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"28\" r=\"4.3\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.40\"/><circle cx=\"21\" cy=\"28\" r=\"2.10\" fill=\"#23498f\"/><circle cx=\"21\" cy=\"28\" r=\"0.80\" fill=\"#fbf6ea\"/></svg>"}, {"name": "5 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"8\" cy=\"9\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.29\"/><circle cx=\"8\" cy=\"9\" r=\"1.93\" fill=\"#23498f\"/><circle cx=\"8\" cy=\"9\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"22\" cy=\"9\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.29\"/><circle cx=\"22\" cy=\"9\" r=\"1.93\" fill=\"#1f7a4d\"/><circle cx=\"22\" cy=\"9\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"15\" cy=\"20\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.29\"/><circle cx=\"15\" cy=\"20\" r=\"1.93\" fill=\"#c0392b\"/><circle cx=\"15\" cy=\"20\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"8\" cy=\"31\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.29\"/><circle cx=\"8\" cy=\"31\" r=\"1.93\" fill=\"#1f7a4d\"/><circle cx=\"8\" cy=\"31\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"22\" cy=\"31\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.29\"/><circle cx=\"22\" cy=\"31\" r=\"1.93\" fill=\"#23498f\"/><circle cx=\"22\" cy=\"31\" r=\"0.74\" fill=\"#fbf6ea\"/></svg>"}, {"name": "6 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"9\" cy=\"8\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.29\"/><circle cx=\"9\" cy=\"8\" r=\"1.93\" fill=\"#1f7a4d\"/><circle cx=\"9\" cy=\"8\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"8\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.29\"/><circle cx=\"21\" cy=\"8\" r=\"1.93\" fill=\"#1f7a4d\"/><circle cx=\"21\" cy=\"8\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"9\" cy=\"20\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.29\"/><circle cx=\"9\" cy=\"20\" r=\"1.93\" fill=\"#c0392b\"/><circle cx=\"9\" cy=\"20\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"20\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.29\"/><circle cx=\"21\" cy=\"20\" r=\"1.93\" fill=\"#c0392b\"/><circle cx=\"21\" cy=\"20\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"9\" cy=\"32\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.29\"/><circle cx=\"9\" cy=\"32\" r=\"1.93\" fill=\"#c0392b\"/><circle cx=\"9\" cy=\"32\" r=\"0.74\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"32\" r=\"3.9559999999999995\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.29\"/><circle cx=\"21\" cy=\"32\" r=\"1.93\" fill=\"#c0392b\"/><circle cx=\"21\" cy=\"32\" r=\"0.74\" fill=\"#fbf6ea\"/></svg>"}, {"name": "7 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"7\" cy=\"6\" r=\"3.182\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.04\"/><circle cx=\"7\" cy=\"6\" r=\"1.55\" fill=\"#1f7a4d\"/><circle cx=\"7\" cy=\"6\" r=\"0.59\" fill=\"#fbf6ea\"/><circle cx=\"15\" cy=\"11\" r=\"3.182\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.04\"/><circle cx=\"15\" cy=\"11\" r=\"1.55\" fill=\"#1f7a4d\"/><circle cx=\"15\" cy=\"11\" r=\"0.59\" fill=\"#fbf6ea\"/><circle cx=\"23\" cy=\"16\" r=\"3.182\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.04\"/><circle cx=\"23\" cy=\"16\" r=\"1.55\" fill=\"#1f7a4d\"/><circle cx=\"23\" cy=\"16\" r=\"0.59\" fill=\"#fbf6ea\"/><circle cx=\"10\" cy=\"25.5\" r=\"3.182\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.04\"/><circle cx=\"10\" cy=\"25.5\" r=\"1.55\" fill=\"#c0392b\"/><circle cx=\"10\" cy=\"25.5\" r=\"0.59\" fill=\"#fbf6ea\"/><circle cx=\"20\" cy=\"25.5\" r=\"3.182\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.04\"/><circle cx=\"20\" cy=\"25.5\" r=\"1.55\" fill=\"#c0392b\"/><circle cx=\"20\" cy=\"25.5\" r=\"0.59\" fill=\"#fbf6ea\"/><circle cx=\"10\" cy=\"34\" r=\"3.182\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.04\"/><circle cx=\"10\" cy=\"34\" r=\"1.55\" fill=\"#c0392b\"/><circle cx=\"10\" cy=\"34\" r=\"0.59\" fill=\"#fbf6ea\"/><circle cx=\"20\" cy=\"34\" r=\"3.182\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.04\"/><circle cx=\"20\" cy=\"34\" r=\"1.55\" fill=\"#c0392b\"/><circle cx=\"20\" cy=\"34\" r=\"0.59\" fill=\"#fbf6ea\"/></svg>"}, {"name": "8 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"9\" cy=\"6\" r=\"3.526\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.15\"/><circle cx=\"9\" cy=\"6\" r=\"1.72\" fill=\"#23498f\"/><circle cx=\"9\" cy=\"6\" r=\"0.66\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"6\" r=\"3.526\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.15\"/><circle cx=\"21\" cy=\"6\" r=\"1.72\" fill=\"#23498f\"/><circle cx=\"21\" cy=\"6\" r=\"0.66\" fill=\"#fbf6ea\"/><circle cx=\"9\" cy=\"15.3\" r=\"3.526\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.15\"/><circle cx=\"9\" cy=\"15.3\" r=\"1.72\" fill=\"#23498f\"/><circle cx=\"9\" cy=\"15.3\" r=\"0.66\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"15.3\" r=\"3.526\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.15\"/><circle cx=\"21\" cy=\"15.3\" r=\"1.72\" fill=\"#23498f\"/><circle cx=\"21\" cy=\"15.3\" r=\"0.66\" fill=\"#fbf6ea\"/><circle cx=\"9\" cy=\"24.7\" r=\"3.526\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.15\"/><circle cx=\"9\" cy=\"24.7\" r=\"1.72\" fill=\"#23498f\"/><circle cx=\"9\" cy=\"24.7\" r=\"0.66\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"24.7\" r=\"3.526\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.15\"/><circle cx=\"21\" cy=\"24.7\" r=\"1.72\" fill=\"#23498f\"/><circle cx=\"21\" cy=\"24.7\" r=\"0.66\" fill=\"#fbf6ea\"/><circle cx=\"9\" cy=\"34\" r=\"3.526\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.15\"/><circle cx=\"9\" cy=\"34\" r=\"1.72\" fill=\"#23498f\"/><circle cx=\"9\" cy=\"34\" r=\"0.66\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"34\" r=\"3.526\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.15\"/><circle cx=\"21\" cy=\"34\" r=\"1.72\" fill=\"#23498f\"/><circle cx=\"21\" cy=\"34\" r=\"0.66\" fill=\"#fbf6ea\"/></svg>"}, {"name": "9 dots", "group": "Dots", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><circle cx=\"6.5\" cy=\"8\" r=\"3.698\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.20\"/><circle cx=\"6.5\" cy=\"8\" r=\"1.81\" fill=\"#23498f\"/><circle cx=\"6.5\" cy=\"8\" r=\"0.69\" fill=\"#fbf6ea\"/><circle cx=\"15\" cy=\"8\" r=\"3.698\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.20\"/><circle cx=\"15\" cy=\"8\" r=\"1.81\" fill=\"#23498f\"/><circle cx=\"15\" cy=\"8\" r=\"0.69\" fill=\"#fbf6ea\"/><circle cx=\"23.5\" cy=\"8\" r=\"3.698\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"1.20\"/><circle cx=\"23.5\" cy=\"8\" r=\"1.81\" fill=\"#23498f\"/><circle cx=\"23.5\" cy=\"8\" r=\"0.69\" fill=\"#fbf6ea\"/><circle cx=\"6.5\" cy=\"20\" r=\"3.698\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.20\"/><circle cx=\"6.5\" cy=\"20\" r=\"1.81\" fill=\"#c0392b\"/><circle cx=\"6.5\" cy=\"20\" r=\"0.69\" fill=\"#fbf6ea\"/><circle cx=\"15\" cy=\"20\" r=\"3.698\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.20\"/><circle cx=\"15\" cy=\"20\" r=\"1.81\" fill=\"#c0392b\"/><circle cx=\"15\" cy=\"20\" r=\"0.69\" fill=\"#fbf6ea\"/><circle cx=\"23.5\" cy=\"20\" r=\"3.698\" fill=\"none\" stroke=\"#c0392b\" stroke-width=\"1.20\"/><circle cx=\"23.5\" cy=\"20\" r=\"1.81\" fill=\"#c0392b\"/><circle cx=\"23.5\" cy=\"20\" r=\"0.69\" fill=\"#fbf6ea\"/><circle cx=\"6.5\" cy=\"32\" r=\"3.698\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.20\"/><circle cx=\"6.5\" cy=\"32\" r=\"1.81\" fill=\"#1f7a4d\"/><circle cx=\"6.5\" cy=\"32\" r=\"0.69\" fill=\"#fbf6ea\"/><circle cx=\"15\" cy=\"32\" r=\"3.698\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.20\"/><circle cx=\"15\" cy=\"32\" r=\"1.81\" fill=\"#1f7a4d\"/><circle cx=\"15\" cy=\"32\" r=\"0.69\" fill=\"#fbf6ea\"/><circle cx=\"23.5\" cy=\"32\" r=\"3.698\" fill=\"none\" stroke=\"#1f7a4d\" stroke-width=\"1.20\"/><circle cx=\"23.5\" cy=\"32\" r=\"1.81\" fill=\"#1f7a4d\"/><circle cx=\"23.5\" cy=\"32\" r=\"0.69\" fill=\"#fbf6ea\"/></svg>"}, {"name": "1 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M12.5 25c-4-1-7.5 1-9 5 3.6.4 6.6-.6 9-3\" fill=\"#23498f\"/><path d=\"M12.8 26.5c-3 .9-5.3 3.7-5.6 7.6 3.3-1 5.2-3.6 6.3-6.4\" fill=\"#c0392b\"/><path d=\"M13.6 27.5c-1 2.6-1 5.6.4 8.3 1.7-2.6 1.8-5.6.7-8.3\" fill=\"#1f7a4d\"/><ellipse cx=\"17.4\" cy=\"21.5\" rx=\"6.6\" ry=\"7.8\" fill=\"#1f7a4d\"/><path d=\"M12.6 19.5c3-1 6.4.2 8 3.4-2.9 1.9-6.6 1.6-8.6-1\" fill=\"#23498f\"/><circle cx=\"19.6\" cy=\"11.6\" r=\"4.6\" fill=\"#1f7a4d\"/><path d=\"M17.6 7.4c.4-2 2-3.4 4-3.4-.2 1.6-1.2 2.8-2.6 3.6\" fill=\"#c0392b\"/><path d=\"M23.8 11.2 27 12.4l-3.3 1.1Z\" fill=\"#c0392b\"/><circle cx=\"20.8\" cy=\"10.8\" r=\"1.2\" fill=\"#fbf6ea\"/><circle cx=\"21\" cy=\"10.8\" r=\".55\" fill=\"#1c1a17\"/><path d=\"M16 29l-1 4.6M19.4 29l1 4.6\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><path d=\"M8 35.6h17\" stroke=\"#8a6a3a\" stroke-width=\"1.2\" stroke-linecap=\"round\"/></svg>"}, {"name": "2 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><g transform=\"translate(15 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g></svg>"}, {"name": "3 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><g transform=\"translate(15 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(9 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(21 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g></svg>"}, {"name": "4 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><g transform=\"translate(9 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(21 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(9 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(21 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g></svg>"}, {"name": "5 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><g transform=\"translate(8 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(22 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 20) rotate(0)\"><rect x=\"-1.7\" y=\"-6.5\" width=\"3.4\" height=\"13\" rx=\"1.5\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-6.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(8 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(22 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g></svg>"}, {"name": "6 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><g transform=\"translate(6 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(24 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(6 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(24 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g></svg>"}, {"name": "7 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><g transform=\"translate(15 7) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(6 20) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 20) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(24 20) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(6 32) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 32) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(24 32) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g></svg>"}, {"name": "8 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><g transform=\"translate(5 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(25 11) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(11.6 11) rotate(-24)\"><rect x=\"-1.7\" y=\"-7.3\" width=\"3.4\" height=\"14.6\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.3\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.8\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(18.4 11) rotate(24)\"><rect x=\"-1.7\" y=\"-7.3\" width=\"3.4\" height=\"14.6\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.3\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.8\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(5 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(25 29) rotate(0)\"><rect x=\"-1.7\" y=\"-7.0\" width=\"3.4\" height=\"14\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-7.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"5.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(11.6 29) rotate(24)\"><rect x=\"-1.7\" y=\"-7.3\" width=\"3.4\" height=\"14.6\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.3\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.8\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(18.4 29) rotate(-24)\"><rect x=\"-1.7\" y=\"-7.3\" width=\"3.4\" height=\"14.6\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-7.3\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"5.8\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g></svg>"}, {"name": "9 bamboo", "group": "Bamboo", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><g transform=\"translate(6 8) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 8) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(24 8) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(6 20) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 20) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(24 20) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(6 32) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#1f7a4d\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(15 32) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#c0392b\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g><g transform=\"translate(24 32) rotate(0)\"><rect x=\"-1.7\" y=\"-5.0\" width=\"3.4\" height=\"10\" rx=\"1.5\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-5.0\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"3.5\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><rect x=\"-2.3\" y=\"-.75\" width=\"4.6\" height=\"1.5\" rx=\".7\" fill=\"#23498f\"/><line x1=\"-1.1\" y1=\"0\" x2=\"1.1\" y2=\"0\" stroke=\"#fbf6ea\" stroke-width=\".5\"/></g></svg>"}, {"name": "1 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M149 314 921 354Q933 355 941.5 360.5Q950 366 950 377Q950 390 937.5 404.0Q925 418 910.0 427.0Q895 436 885 436Q880 436 877 435Q866 431 856.0 429.0Q846 427 837 426L128 390Q124 390 119.5 389.5Q115 389 110 389Q91 389 74 394Q67 396 64 396Q53 396 53 384Q53 379 58.0 366.5Q63 354 70.5 341.5Q78 329 87 321Q99 313 121 313Q126 313 133.0 313.0Q140 313 149 314Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-501.5 -374.5)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "2 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M152 66 919 98Q932 99 941.0 104.5Q950 110 950 121Q950 134 937.0 148.5Q924 163 908.0 172.5Q892 182 881 182Q876 182 869 180Q860 177 846.5 174.5Q833 172 821 171L131 142Q125 142 119.5 141.5Q114 141 108 141Q86 141 67 146Q64 147 59 147Q46 147 46 134Q46 123 53.5 110.0Q61 97 69.5 87.5Q78 78 80 75Q94 65 120 65Q127 65 134.5 65.0Q142 65 152 66ZM272 529 755 556Q768 557 777.5 562.0Q787 567 787 578Q787 591 775.0 605.0Q763 619 748.0 628.5Q733 638 723 638Q718 638 715 637Q706 634 694.0 631.0Q682 628 672 627L251 602H238Q227 602 216.5 603.0Q206 604 196 607Q192 608 188 608Q175 608 175 595Q175 586 183.5 566.5Q192 547 207 535Q214 530 223.0 529.0Q232 528 242 528Q249 528 256.0 528.0Q263 528 272 529Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-498.0 -351.5)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "3 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M157 9 924 35Q937 36 946.5 42.0Q956 48 956 60Q956 73 943.0 87.5Q930 102 914.0 111.5Q898 121 887 121Q882 121 875 119Q866 117 852.5 114.5Q839 112 827 111L137 88Q131 88 125.5 87.5Q120 87 114 87Q92 87 73 92Q70 93 65 93Q52 93 52 80Q52 70 61.5 50.5Q71 31 85 19Q100 8 130 8Q135 8 142.0 8.5Q149 9 157 9ZM321 321 750 341Q763 342 773.0 347.0Q783 352 783 365Q783 375 771.5 389.0Q760 403 745.0 414.0Q730 425 718 425Q714 425 711 424Q702 421 690.0 418.0Q678 415 668 414L302 396H292Q267 396 247 402Q243 403 239 403Q226 403 226 390Q226 373 237.5 354.5Q249 336 257 329Q263 323 272.0 321.5Q281 320 292 320Q299 320 306.5 320.5Q314 321 321 321ZM252 589 796 619Q809 620 819.0 625.0Q829 630 829 642Q829 651 818.0 664.5Q807 678 792.5 689.5Q778 701 765 701Q760 701 757 700Q748 697 736.0 694.0Q724 691 714 690L233 662H220Q209 662 198.0 663.0Q187 664 178 667Q174 668 170 668Q157 668 157 655Q157 653 164.5 631.5Q172 610 188 596Q193 590 202.0 589.0Q211 588 221 588Q229 588 236.5 588.5Q244 589 252 589Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-504.0 -354.5)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "4 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M816 600 799 338Q796 341 792 345Q781 356 767.5 364.0Q754 372 746 372Q742 372 735 370Q724 366 705.0 360.5Q686 355 648 355Q617 355 609.0 359.5Q601 364 601 390L603 588ZM216 35 855 53Q870 54 882.5 56.0Q895 58 895 73Q895 82 887.0 95.0Q879 108 863 125L895 607Q896 611 898.5 615.0Q901 619 901 627Q901 644 884.5 658.0Q868 672 844 672H833L184 634Q127 654 109 654Q92 654 92 641Q92 637 94.0 632.0Q96 627 99 621Q105 609 107.5 595.0Q110 581 111 568L140 76Q140 71 140.5 65.5Q141 60 141 54Q141 43 140.0 31.5Q139 20 137 9Q136 5 135.5 0.5Q135 -4 135 -7Q135 -30 156.5 -41.5Q178 -53 194 -53Q219 -53 219 -24V-21ZM797 306 785 125 213 105 188 566 358 576V575Q358 465 330.0 381.5Q302 298 229 228Q219 220 214.5 211.5Q210 203 210 196Q210 182 224.0 182.0Q238 182 259 197Q327 245 365.0 298.0Q403 351 419.0 420.5Q435 490 438 579L526 585L523 390V386Q523 337 539.0 314.5Q555 292 582.5 288.0Q610 284 644 284Q712 284 773 296Q789 299 797 306Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-496.5 -309.5)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "5 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M692 359 665 58 407 50 464 348ZM929 -7H932Q959 -4 959 14Q959 23 947.5 36.5Q936 50 920.5 61.5Q905 73 891 73Q886 73 879 71Q870 69 856.5 66.5Q843 64 831 63L742 60L773 359Q775 363 777.5 370.0Q780 377 780 385Q780 405 766.5 414.5Q753 424 740.0 426.5Q727 429 723 429H717L477 417L517 629L812 647Q824 648 834.0 652.0Q844 656 844 667Q844 677 832.0 690.5Q820 704 805.0 713.5Q790 723 780 723Q775 723 772 722Q763 719 751.0 716.0Q739 713 729 712L218 681H205Q194 681 183.5 682.0Q173 683 163 686Q159 687 155 687Q142 687 142 674Q142 662 151.0 646.5Q160 631 174 619Q181 614 190.0 613.0Q199 612 209 612Q216 612 223.0 612.0Q230 612 239 613L434 625L395 413L270 407Q263 407 256.0 406.5Q249 406 242 406Q232 406 221.5 407.0Q211 408 200 412Q197 413 193 413Q180 413 180 399Q180 394 187.5 378.0Q195 362 209 348Q220 337 243 337Q251 337 259.0 337.5Q267 338 277 339L383 344L329 48L121 42Q115 42 109.5 41.5Q104 41 98 41Q76 41 57 46Q54 47 49 47Q36 47 36 34Q36 19 50.5 4.0Q65 -11 70 -16Q79 -25 91.5 -27.0Q104 -29 124 -29H142Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-497.5 -347.0)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "6 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M908 27Q908 39 898 53Q858 103 813.5 153.5Q769 204 726.0 250.0Q683 296 646 332Q631 347 618 347Q610 347 592.5 335.5Q575 324 575 304Q575 293 585 283Q619 247 661.0 197.0Q703 147 746.0 93.0Q789 39 824 -8Q838 -25 854 -25Q867 -25 879.0 -15.5Q891 -6 899.5 6.0Q908 18 908 27ZM91 -45Q103 -45 136.5 -20.5Q170 4 215.5 47.0Q261 90 311.0 147.0Q361 204 406 271Q409 275 409 283Q409 299 394.5 316.0Q380 333 362.5 346.0Q345 359 335 359Q319 359 319 337Q319 324 316.0 313.0Q313 302 309 295Q272 230 222.0 159.5Q172 89 103 12Q77 -17 77 -32Q77 -45 91 -45ZM164 431 903 469Q916 470 925.0 476.5Q934 483 934 495Q934 509 921.0 523.0Q908 537 893.0 545.5Q878 554 869 554Q865 554 858 552Q848 548 836.5 546.5Q825 545 816 544L534 528L535 741Q535 760 515.5 769.0Q496 778 476.5 781.5Q457 785 450 785Q428 785 428 771Q428 766 432 760Q440 748 444.5 738.0Q449 728 449 714L451 524L140 508H128Q117 508 106.5 509.0Q96 510 87 513Q83 514 77 514Q63 514 63 501Q63 490 74.5 468.5Q86 447 103 435Q105 434 107.5 432.5Q110 431 114 430Q118 430 122.0 429.5Q126 429 130 429Q138 429 146.0 429.5Q154 430 164 431Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-498.5 -370.0)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "7 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M465 336 929 412Q959 417 959 436Q959 450 945.0 462.5Q931 475 914.5 483.0Q898 491 888 491Q880 491 868 485Q853 478 837.5 472.5Q822 467 803 464L466 410L469 730Q469 743 457.5 751.0Q446 759 431.0 764.0Q416 769 405.5 771.0Q395 773 392 773Q371 773 371 759Q371 755 375 749Q382 737 385.0 725.0Q388 713 388 700L385 397L133 357Q121 355 109.0 353.5Q97 352 83 352Q79 352 74.0 352.0Q69 352 64 353H61Q44 353 44 339Q44 332 49 326Q54 316 71.0 297.5Q88 279 110 279Q119 279 131.5 281.0Q144 283 161 286L384 323L382 145V138Q382 83 391.0 47.5Q400 12 424.5 -9.0Q449 -30 493.5 -37.5Q538 -45 609 -45Q677 -45 754.5 -38.5Q832 -32 909 -19Q945 -13 945 8Q945 20 929.5 33.5Q914 47 897.0 56.5Q880 66 872.5 66.0Q865 66 857 62Q830 50 768.5 40.0Q707 30 628 30Q555 30 520.0 38.0Q485 46 474.0 69.5Q463 93 463 144V156Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-501.5 -364.0)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "8 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M82 -23Q215 70 292.0 214.0Q369 358 407 535Q408 539 408.5 543.0Q409 547 409 550Q409 566 394.0 579.0Q379 592 361.5 600.0Q344 608 330.5 608.0Q317 608 317 590Q317 588 317.5 586.5Q318 585 318 583Q321 568 321 559Q321 555 315.0 518.5Q309 482 292.5 423.5Q276 365 247.0 294.0Q218 223 170.5 149.5Q123 76 56 10Q34 -12 34 -26Q34 -38 47 -38Q61 -38 82 -23ZM993 14Q993 24 978 33Q904 84 845.0 154.0Q786 224 740.5 303.0Q695 382 663.5 460.5Q632 539 611 608Q604 634 597.5 657.0Q591 680 586 697Q583 710 575.5 720.0Q568 730 550.0 735.5Q532 741 496 741Q462 741 462 726Q462 716 482 703Q494 695 501.0 686.5Q508 678 515.5 656.5Q523 635 536 588Q574 453 624.0 349.5Q674 246 724.5 172.0Q775 98 819.0 51.5Q863 5 893.0 -18.0Q923 -41 930 -41Q940 -41 954.5 -29.0Q969 -17 981.0 -4.0Q993 9 993 14Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-513.5 -350.0)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "9 characters", "group": "Characters", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M969 167V187Q968 244 948 244Q930 244 921 191Q917 163 908.0 129.0Q899 95 892 76Q886 57 877.0 44.5Q868 32 846.5 26.5Q825 21 778 21Q739 21 720.5 26.0Q702 31 697.0 40.5Q692 50 692 63Q692 70 692.5 77.0Q693 84 694 93L735 482Q736 489 738.5 497.0Q741 505 741 514Q741 531 724.5 544.0Q708 557 688 557Q684 557 680.5 556.5Q677 556 673 556L490 539Q497 586 502.0 642.0Q507 698 509 751V753Q509 769 496.5 778.5Q484 788 468.5 794.0Q453 800 441.0 802.5Q429 805 427 805Q407 805 407 790Q407 786 408 783Q413 767 417.0 752.5Q421 738 421 720V714Q420 674 416.5 626.0Q413 578 406 531L214 513Q208 512 201.5 512.0Q195 512 189 512Q176 512 164.5 513.5Q153 515 138 517L137 518Q136 518 134 518Q122 518 122 506Q122 501 124 496Q125 496 130.5 482.5Q136 469 149.5 454.5Q163 440 185 440Q193 440 201.5 441.0Q210 442 220 443L393 458Q376 373 340.5 286.0Q305 199 239.5 119.0Q174 39 64 -35Q39 -52 39 -64Q39 -77 56 -77Q64 -77 93.5 -64.5Q123 -52 165.5 -27.0Q208 -2 255.0 39.0Q302 80 346.5 138.0Q391 196 423 273Q442 318 455.5 368.5Q469 419 478 466L654 482L614 79Q613 71 613.0 64.5Q613 58 613 52Q613 -6 647.5 -31.5Q682 -57 773 -57Q831 -57 869.5 -52.0Q908 -47 930.5 -25.5Q953 -4 961.0 41.5Q969 87 969 167Z\" fill=\"#1c1a17\" transform=\"translate(15 10.5) scale(0.01352 -0.01352) translate(-504.0 -364.0)\"/><path d=\"M195 -97Q217 -97 217 -69V183L463 194L462 98Q374 86 290 83Q275 83 261 86Q246 86 246 72Q258 15 297 15Q323 15 458.5 37.5Q594 60 678 78L712 33Q724 15 735 15Q745 15 760.0 28.5Q775 42 775 55Q775 71 696 156Q656 198 641 198Q632 198 618.0 187.0Q604 176 604 165Q604 156 612 149Q630 134 638 125Q598 117 531 108L532 197L813 209L809 -12Q733 3 659 30Q642 36 631 36Q616 36 616 24Q616 14 642.5 -6.5Q669 -27 711.5 -48.5Q754 -70 803 -85Q811 -87 822.5 -91.0Q834 -95 841 -95Q856 -95 871.5 -81.5Q887 -68 887 -53L886 -23Q886 209 891 222Q894 230 894 236Q894 244 884.0 257.0Q874 270 854 270L533 256V308L768 318Q794 318 794 332Q794 345 764 373Q789 551 792.5 556.0Q796 561 796 567Q796 580 779.5 592.0Q763 604 752 604L584 596Q595 602 605 620Q621 647 633 672L892 686Q920 689 920 704Q920 724 891 746Q878 755 868 755Q859 755 845.5 750.5Q832 746 660 736Q671 770 671 776Q671 801 624 821Q606 828 596 828Q580 828 580 818Q580 811 585.5 801.5Q591 792 591 783Q591 771 584 733L418 723Q414 744 410.0 774.5Q406 805 350 805Q313 805 313 790Q313 784 322 775Q339 761 343 740L347 720L135 708Q117 708 108.0 710.5Q99 713 95 713Q82 713 82 702Q82 695 90.0 680.5Q98 666 109.0 656.5Q120 647 153 647Q163 647 171 648L357 658Q358 655 358 625Q358 608 374 596Q384 590 396 587L293 582Q245 599 226 599Q211 599 211 588Q211 582 215 576Q228 549 229 518Q239 354 239 341Q239 331 238.0 323.5Q237 316 237 309Q237 290 256.5 281.0Q276 272 287 272Q311 272 311 291L310 299L464 306V253L216 243V265Q216 277 208.0 285.5Q200 294 179.0 301.5Q158 309 147 309Q131 309 131 298Q131 291 134 287Q145 269 145 245Q117 245 92 250Q78 250 78 239Q78 221 110 188Q119 182 145 182L144 3Q144 -20 139 -54Q139 -70 161.0 -83.5Q183 -97 195 -97ZM299 472 295 526 467 534 466 480ZM307 354 302 415 466 423 465 362ZM534 364 535 426 704 434 697 372ZM535 483 536 537 718 545 712 492ZM561 595 427 588Q436 594 436 608L428 661L569 669Q555 626 555 612Q555 600 561 595Z\" fill=\"#c0392b\" transform=\"translate(15 28) scale(0.01872 -0.01872) translate(-499.0 -365.5)\"/></svg>"}, {"name": "East wind", "group": "Winds and dragons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M458 377V308L303 301L298 368ZM703 389 697 319 532 311V380ZM458 495V437L291 428L286 485ZM714 508 709 449 532 440V498ZM566 253 756 261Q768 262 779.0 262.5Q790 263 790 276Q790 288 767 318L793 511Q794 515 796.5 519.0Q799 523 799 530Q799 542 781.0 557.5Q763 573 744 573H738L532 561V628L831 645Q842 646 851.0 649.5Q860 653 860 663Q860 674 849.0 686.0Q838 698 824.5 706.0Q811 714 802 714Q795 714 791 713Q767 706 747 705L532 692V787Q532 799 525.5 806.5Q519 814 496 822Q471 830 455.5 830.0Q440 830 440 817Q440 811 446 802Q458 785 458 762V688L202 672H193Q173 672 154 677Q150 678 145 678Q133 678 133 667Q133 663 138.5 648.5Q144 634 159.0 621.5Q174 609 200 609Q204 609 209.0 609.0Q214 609 221 610L458 624V557L281 547Q221 570 204 570Q189 570 189 558Q189 553 192.0 547.0Q195 541 199 534Q205 523 208.5 511.5Q212 500 213 486L230 320Q231 311 231.5 302.5Q232 294 232 285Q232 279 231.5 272.5Q231 266 231 259V256Q231 233 253.0 222.0Q275 211 289 211Q310 211 310 236V240V242L416 246Q334 173 241.0 109.5Q148 46 41 -11Q17 -22 17 -36Q17 -49 34 -49Q37 -49 74.5 -38.0Q112 -27 173.5 1.5Q235 30 311.5 79.5Q388 129 458 198V10Q458 -6 456.0 -21.0Q454 -36 451 -50Q450 -54 450 -59Q450 -74 459.5 -83.0Q469 -92 483.0 -99.0Q497 -106 507 -106Q532 -106 532 -73V205Q594 155 663.5 110.0Q733 65 790.0 34.5Q847 4 884.0 -12.0Q921 -28 927 -28Q937 -28 947.0 -20.0Q957 -12 972 4Q983 15 983.0 24.0Q983 33 964 41Q857 80 755.5 134.5Q654 189 566 253Z\" fill=\"#1c1a17\" transform=\"translate(15 20) scale(0.02392 -0.02392) translate(-500.0 -362.0)\"/></svg>"}, {"name": "South wind", "group": "Winds and dragons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M469 344Q469 351 455.0 368.0Q441 385 423.0 403.5Q405 422 388.0 437.0Q371 452 363 452Q348 452 337.0 437.0Q326 422 326.0 415.0Q326 408 335 399Q355 380 371.5 361.5Q388 343 401 325Q406 317 412 312Q414 310 416 308L343 305H336Q324 305 313.0 306.5Q302 308 289 310H287Q274 310 274 299Q274 295 275 292Q279 282 283.5 275.0Q288 268 295 261Q296 259 301 255Q308 246 327 246Q332 246 339.5 246.5Q347 247 355 247L453 251V190L313 183H301Q276 183 254 189Q251 190 246 190Q231 190 231 176Q231 174 237.0 159.5Q243 145 257.5 132.0Q272 119 296 119Q301 119 308.5 119.5Q316 120 325 120L453 126V92Q453 64 451.0 47.0Q449 30 446 13Q446 12 445.5 10.5Q445 9 445 6Q445 -7 456.5 -17.0Q468 -27 481.5 -33.5Q495 -40 503 -40Q515 -40 520.5 -32.0Q526 -24 526 -15L524 128L742 137Q771 139 771 158Q771 169 761.5 181.5Q752 194 738.5 202.0Q725 210 712 210Q704 210 695 207Q684 203 672.5 201.0Q661 199 645 198L523 192L522 254L697 261Q703 261 711.0 264.5Q719 268 719 279Q719 285 712.0 296.0Q705 307 693.0 317.0Q681 327 667 327Q663 327 656 325Q640 319 616 318L574 316Q577 319 596.5 340.5Q616 362 631.0 383.0Q646 404 646 413Q646 425 635.0 437.5Q624 450 611 460Q606 463 602 465L781 475V-1Q754 7 718.5 19.5Q683 32 642 50Q622 59 613 59Q597 59 597.0 46.0Q597 33 615.0 15.5Q633 -2 660.0 -21.0Q687 -40 715.5 -57.0Q744 -74 768.5 -85.5Q793 -97 805 -97Q820 -97 839.5 -81.5Q859 -66 859 -31Q859 -24 858.5 -15.5Q858 -7 858 3L859 483Q859 484 862.0 489.0Q865 494 865 502Q865 516 850.5 528.5Q836 541 813 541H801L526 526L529 620L860 640Q890 642 890 660Q890 668 881.0 680.0Q872 692 858.5 702.0Q845 712 830 712Q822 712 813 709Q802 705 790.5 703.0Q779 701 763 700L531 686L534 779Q534 796 522.0 805.5Q510 815 495.0 820.5Q480 826 469.0 827.5Q458 829 457 829Q444 829 444 818Q444 813 446 809Q453 794 455.0 781.5Q457 769 457 753L456 683L193 667Q186 667 179.0 666.5Q172 666 166 666Q146 666 131 670Q128 671 123 671Q111 671 111 659Q111 654 112 651Q119 631 133.5 615.0Q148 599 172 599Q179 599 188.5 599.5Q198 600 210 601L456 616L454 523L229 510Q196 526 177.5 533.5Q159 541 147.5 541.0Q136 541 136 528Q136 521 139 512Q146 492 148.5 472.5Q151 453 151 427V412L146 52Q146 31 144.5 12.0Q143 -7 140 -32Q139 -37 139.0 -42.0Q139 -47 139 -51Q139 -70 152.0 -81.0Q165 -92 179.5 -97.0Q194 -102 199 -102Q223 -102 223 -71L226 445L578 464Q574 460 572 451Q571 442 566.0 426.0Q561 410 544.5 382.0Q528 354 493 312L436 309Q437 310 439 311Q449 316 459.0 324.5Q469 333 469 344Z\" fill=\"#1c1a17\" transform=\"translate(15 20) scale(0.02392 -0.02392) translate(-500.5 -363.5)\"/></svg>"}, {"name": "West wind", "group": "Winds and dragons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M805 453 787 240Q784 247 778 253Q768 265 755.0 273.0Q742 281 732 281Q728 281 722 278Q708 271 693.0 267.5Q678 264 664 264Q630 264 623.0 272.0Q616 280 616 299V308L619 443ZM547 646 544 509 441 503Q442 530 442.5 568.0Q443 606 443 639ZM245 7 852 19Q889 19 889 40Q889 59 849 93L884 449Q885 453 888.0 458.5Q891 464 891 473Q891 487 880.5 499.0Q870 511 856.0 518.0Q842 525 833 525Q829 525 826.5 524.5Q824 524 823 524L620 513L623 650L843 663Q875 665 875 686Q875 698 863.0 710.5Q851 723 836.5 731.0Q822 739 814 739Q808 739 799 736Q789 732 779.0 730.0Q769 728 754 727L193 694H187Q174 694 161.0 696.0Q148 698 135 701H130Q116 701 116 689Q116 684 124.5 666.0Q133 648 147 635Q158 625 180 625Q186 625 193.0 625.0Q200 625 209 626L365 636Q366 618 366.5 595.0Q367 572 367 551Q367 536 366.5 521.5Q366 507 366 500L211 491Q178 507 159.0 513.5Q140 520 131 520Q116 520 116 507Q116 504 117.5 500.0Q119 496 120 491Q128 469 132.0 444.0Q136 419 139 387L165 82Q168 55 168 28Q168 5 165 -12Q164 -16 163.5 -20.5Q163 -25 163 -29Q163 -45 175.5 -55.5Q188 -66 202.5 -72.0Q217 -78 226 -78Q249 -78 249 -50V-46ZM785 216 774 91 240 76 214 423 364 431Q358 357 335.5 291.0Q313 225 266 168Q250 147 250 135Q250 122 263 122Q274 122 295 138Q367 196 399.0 269.0Q431 342 438 434L543 440L540 303V296Q540 252 555.0 230.0Q570 208 597.5 201.5Q625 195 662 195Q701 195 762 204Q777 206 783 214Q784 215 785 216Z\" fill=\"#1c1a17\" transform=\"translate(15 20) scale(0.02392 -0.02392) translate(-503.5 -330.5)\"/></svg>"}, {"name": "North wind", "group": "Winds and dragons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M346 373 345 82Q333 79 297.5 67.5Q262 56 219.5 43.5Q177 31 138.5 22.0Q100 13 78 12Q62 12 62 -1Q62 -9 71.5 -24.5Q81 -40 97.0 -54.0Q113 -68 129 -68Q141 -68 195.0 -49.0Q249 -30 331.5 6.5Q414 43 509 94Q537 108 537 125Q537 141 517 141Q509 141 493 136Q473 129 453.0 121.5Q433 114 421 109L423 709Q423 726 405.5 735.0Q388 744 369.5 748.5Q351 753 342 753Q325 753 325 740Q325 733 330 726Q338 715 342.0 703.0Q346 691 346 679V442L186 431Q179 431 172.5 430.5Q166 430 160 430Q152 430 144.0 430.5Q136 431 127 432H126Q124 433 122 433Q110 433 110 422Q110 418 111 415Q113 409 118.5 396.0Q124 383 137.5 371.5Q151 360 174 360Q179 360 187.0 360.5Q195 361 203 362ZM546 704 543 63Q543 9 563.5 -16.5Q584 -42 626.5 -48.5Q669 -55 734 -55Q812 -55 856.5 -48.0Q901 -41 921.0 -20.5Q941 0 945.0 36.5Q949 73 949 130Q949 199 945.0 222.0Q941 245 929 245Q913 245 904 193Q895 137 887.5 104.0Q880 71 873.0 55.5Q866 40 858.5 35.0Q851 30 839 28Q792 20 731 20Q677 20 654.0 24.0Q631 28 625.5 38.5Q620 49 620 68L622 328Q689 364 747.0 401.5Q805 439 863 484Q869 489 869.0 500.0Q869 511 859.0 529.0Q849 547 835.5 561.5Q822 576 810 576Q799 576 792 561Q789 545 782.5 534.0Q776 523 769 515Q740 488 702.0 458.0Q664 428 622 403L624 735Q624 750 611.5 759.0Q599 768 584.0 772.0Q569 776 557 778L545 779Q525 779 525 765Q525 759 529 753Q537 741 541.5 728.0Q546 715 546 704Z\" fill=\"#1c1a17\" transform=\"translate(15 20) scale(0.02392 -0.02392) translate(-505.5 -355.5)\"/></svg>"}, {"name": "Red dragon", "group": "Winds and dragons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M457 527 456 318 244 308 227 513ZM788 546 766 332 533 321 535 531ZM533 251 827 264Q842 265 854.5 267.5Q867 270 867 284Q867 292 860.0 304.0Q853 316 839 331L867 544Q868 550 872.0 556.5Q876 563 876 573Q876 577 872.0 588.0Q868 599 856.0 609.0Q844 619 821 619Q817 619 811.5 619.0Q806 619 798 618L535 602L536 788Q536 809 518.0 818.5Q500 828 482.5 831.0Q465 834 462 834Q443 834 443 820Q443 812 448 804Q452 795 455.0 786.0Q458 777 458 764L457 598L216 583Q189 594 172.0 599.0Q155 604 145 604Q128 604 128 590Q128 582 136.0 569.0Q144 556 148.0 542.5Q152 529 153 515L171 296Q172 289 172.5 283.0Q173 277 173 269Q173 262 172.5 255.5Q172 249 171 240V232Q171 207 192.5 197.0Q214 187 227 187Q252 187 252 212V215L250 239L455 248L454 -4Q454 -34 449 -66Q449 -67 448.5 -68.5Q448 -70 448 -73Q448 -91 459.5 -101.0Q471 -111 484.5 -115.5Q498 -120 505 -120Q531 -120 531 -89Z\" fill=\"#c0392b\" transform=\"translate(15 20) scale(0.02600 -0.02600) translate(-502.0 -357.0)\"/></svg>"}, {"name": "Green dragon", "group": "Winds and dragons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><path d=\"M553 176 709 184Q690 142 639 90Q598 120 557 164Q550 173 541.0 173.0Q532 173 517.5 163.0Q503 153 503 141Q503 132 515.0 118.5Q527 105 543.0 90.0Q559 75 574.5 62.0Q590 49 593 47Q565 25 525.0 -1.5Q485 -28 439 -51Q409 -65 409 -79Q409 -92 428 -92Q436 -92 468.5 -82.5Q501 -73 548.5 -49.5Q596 -26 642 12Q686 -17 733.5 -41.5Q781 -66 815.0 -80.0Q849 -94 853 -94Q865 -94 877.5 -84.0Q890 -74 899.0 -63.5Q908 -53 908 -50Q908 -41 890 -33Q828 -9 778.0 12.5Q728 34 692 55Q723 86 749.0 121.5Q775 157 789.0 181.5Q803 206 803.0 210.0Q803 214 798.0 222.5Q793 231 782.0 239.5Q771 248 752 248Q749 248 745.5 247.5Q742 247 738 247L534 237Q529 237 525.0 236.5Q521 236 517 236Q508 236 494 239Q494 239 494 239Q503 244 514 250Q536 263 556.0 285.5Q576 308 583 343Q587 360 588.5 383.0Q590 406 590 419L668 425L666 320V317Q666 291 679.0 277.5Q692 264 710.0 261.0Q728 258 745 258Q790 258 819.5 268.0Q849 278 849 321V353Q849 361 849.0 369.0Q849 377 848 385Q848 394 851 386Q882 369 899.0 360.0Q916 351 921 351Q933 351 945.0 361.5Q957 372 965.5 383.5Q974 395 974 400Q974 411 954 420Q892 446 838.5 477.0Q785 508 746 537Q772 556 802.5 582.0Q833 608 854.5 630.0Q876 652 876 663Q876 676 865.0 688.5Q854 701 841.5 709.5Q829 718 823 718Q812 718 807 704Q805 695 797.5 681.5Q790 668 766.0 643.0Q742 618 693 579Q681 589 665.5 603.0Q650 617 641 627Q651 635 672.5 654.5Q694 674 716.0 693.5Q738 713 753.5 730.0Q769 747 769 755Q769 766 759.0 778.0Q749 790 736.0 799.0Q723 808 713 808Q698 808 696 793Q694 776 676.5 754.5Q659 733 635.0 710.5Q611 688 596 676Q573 706 559.5 721.5Q546 737 539.5 742.5Q533 748 526 748Q515 748 501 736Q496 732 493 728Q492 743 477 754Q461 767 442 767H433L249 753Q245 753 241.0 752.5Q237 752 232 752Q215 752 203 756Q200 757 195 757Q181 757 181 743Q181 739 187.0 725.0Q193 711 206.5 698.0Q220 685 240 685Q246 685 254.0 685.5Q262 686 270 687L392 698Q378 672 356.0 639.5Q334 607 313 581Q299 594 272.5 617.0Q246 640 222.0 657.5Q198 675 187 675Q179 675 166.0 662.0Q153 649 153 636Q153 624 168 612Q215 578 266 527Q228 487 177.5 447.0Q127 407 67 368Q44 353 44 340Q44 326 61 326Q71 326 85 333Q179 375 250 429Q261 414 290 414Q296 414 302.5 414.0Q309 414 318 415L375 419L362 342L283 337Q260 351 245.5 357.5Q231 364 221.5 364.0Q212 364 212 350V342Q213 338 213.0 334.5Q213 331 213 327Q213 317 212.0 308.5Q211 300 209 292L186 180Q185 175 184.0 170.5Q183 166 183 161Q183 144 200.0 135.5Q217 127 225 127Q234 127 241.0 130.0Q248 133 261 134L363 140Q361 114 355 81Q346 34 331 -7V-8H329Q299 1 273.5 11.5Q248 22 224 35Q207 45 195 45Q180 45 180.0 32.0Q180 19 198.0 1.5Q216 -16 239.0 -32.5Q262 -49 279.0 -61.0Q296 -73 297 -74Q318 -88 337 -88Q362 -88 376.0 -71.5Q390 -55 397.5 -35.0Q405 -15 408 -1Q416 29 423.0 66.5Q430 104 433 135Q434 139 437.5 145.0Q441 151 441 160Q441 177 422.0 190.5Q403 204 391 204Q388 204 385.5 203.5Q383 203 381 203L259 196L275 275L419 283Q432 284 442.0 286.5Q452 289 452 300Q452 313 429 338L446 418Q447 423 450.5 428.5Q454 434 454 442Q454 457 435.0 469.0Q416 481 403 481H395L305 475Q334 501 370 543Q406 586 433.5 626.0Q461 666 477 694Q483 705 487 712Q489 703 508 677Q528 647 569.5 603.0Q611 559 673 507Q688 495 703 483Q696 485 691 485H679L587 479Q561 490 545.5 494.5Q530 499 518.5 499.0Q507 499 507 487Q507 482 512 472Q516 463 518.0 452.0Q520 441 521 429Q521 422 521.5 415.0Q522 408 522 401Q522 347 507.0 317.0Q492 287 455 259Q440 247 440 237Q440 225 454 225Q457 225 474 231Q475 231 476 232Q476 230 476 229Q476 226 477 223Q487 190 504.5 182.5Q522 175 533 175Q538 175 542.5 175.5Q547 176 553 176ZM739 456Q774 432 813 408Q811 405 808 388Q802 354 796.5 340.0Q791 326 783.0 323.5Q775 321 758 321Q754 321 750.5 321.5Q747 322 744 322Q737 323 735.5 325.5Q734 328 734 337L736 431Q736 434 738.0 438.0Q740 442 740 448Q740 452 739 456Z\" fill=\"#1f7a4d\" transform=\"translate(15 20) scale(0.02600 -0.02600) translate(-509.0 -357.0)\"/></svg>"}, {"name": "White dragon", "group": "Winds and dragons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><rect x=\"4.5\" y=\"5\" width=\"21\" height=\"30\" rx=\"1.5\" fill=\"none\" stroke=\"#23498f\" stroke-width=\"2.2\"/><rect x=\"7.4\" y=\"8\" width=\"15.2\" height=\"24\" rx=\"1\" fill=\"none\" stroke=\"#23498f\" stroke-width=\".8\"/></svg>"}, {"name": "Plum", "group": "Flowers and seasons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><text x=\"5.5\" y=\"6.5\" font-family=\"Geist,sans-serif\" font-weight=\"700\" font-size=\"6.5\" fill=\"#c0392b\" text-anchor=\"middle\" dominant-baseline=\"central\">1</text><circle cx=\"19.00\" cy=\"8.00\" r=\"2\" fill=\"#d6547a\"/><circle cx=\"21.85\" cy=\"10.08\" r=\"2\" fill=\"#d6547a\"/><circle cx=\"20.76\" cy=\"13.43\" r=\"2\" fill=\"#d6547a\"/><circle cx=\"17.23\" cy=\"13.43\" r=\"2\" fill=\"#d6547a\"/><circle cx=\"16.15\" cy=\"10.07\" r=\"2\" fill=\"#d6547a\"/><circle cx=\"19\" cy=\"11\" r=\"1.2\" fill=\"#e2b43a\"/><path d=\"M674 136Q681 136 695.5 147.5Q710 159 710 177Q710 185 705.5 192.5Q701 200 681.5 217.0Q662 234 615 270Q608 276 598 276Q584 276 572 259Q565 249 565.0 240.5Q565 232 576 222Q624 183 652 149Q663 136 674 136ZM767 135 484 126Q490 154 497.5 194.0Q505 234 510 271L784 287Q781 251 776.0 209.5Q771 168 767 135ZM667 357Q680 344 689.0 344.0Q698 344 710.5 357.5Q723 371 723 383Q723 391 708.5 406.0Q694 421 675.5 437.0Q657 453 640.5 464.5Q624 476 618 476Q605 476 593 459Q586 449 586 441Q586 435 589.5 431.0Q593 427 597 423Q612 409 631.5 392.5Q651 376 667 357ZM537 474 795 488Q794 459 792.5 420.5Q791 382 788 349L520 334Q525 367 529.5 406.0Q534 445 537 474ZM831 74 934 77Q964 79 964 100Q964 112 952.0 123.0Q940 134 926.0 141.0Q912 148 903.5 148.0Q895 148 889 144Q869 137 845 137H840Q844 168 847.5 209.0Q851 250 855 290Q874 292 900.0 293.0Q926 294 944 295L962 296Q992 298 992 318Q992 331 974.5 347.0Q957 363 937 363Q932 363 929.0 362.5Q926 362 924 361Q916 358 906.0 356.5Q896 355 886 354L859 352Q861 381 863.0 418.5Q865 456 866 495Q866 499 867.5 504.0Q869 509 869 515Q869 529 856.5 540.0Q844 551 821 551H813L535 536Q495 551 478 553Q497 578 518 610L896 633Q929 635 929 654Q929 667 916.0 678.5Q903 690 888.5 697.5Q874 705 865 705Q858 705 851 703Q833 696 809 694L557 677L561 683Q568 695 576.0 710.0Q584 725 590.0 739.0Q596 753 596 759Q596 772 583.5 785.0Q571 798 554.5 806.0Q538 814 525.5 814.0Q513 814 513 794V783Q513 768 502.5 737.0Q492 706 474.5 667.0Q457 628 434 586Q423 567 412 549Q410 556 402 565Q393 576 380.5 583.5Q368 591 357 591Q352 591 349 590Q341 588 331.0 586.0Q321 584 309 583L279 581L281 766Q281 785 266.0 793.0Q251 801 236.5 803.5Q222 806 217 806Q200 806 200 793Q200 791 202 784Q207 773 209.0 761.0Q211 749 211 733V715Q211 697 210.5 669.5Q210 642 209.5 615.0Q209 588 209 576L119 569Q115 569 111.0 568.5Q107 568 103 568Q86 568 72 572Q68 573 62 573Q50 573 50 561L56 547Q62 533 75.0 519.0Q88 505 110 505Q114 505 118.5 505.5Q123 506 127 506L145 508Q160 509 178 510Q188 511 194 511Q163 413 122.0 323.0Q81 233 45 163Q34 141 34 129Q34 116 45.0 116.0Q56 116 79.5 144.5Q103 173 131.0 218.0Q159 263 185 316Q204 355 208 364Q207 341 207 322Q207 288 206.5 247.5Q206 207 206.0 170.5Q206 134 206 111L205 88Q205 52 203.5 20.5Q202 -11 198 -37Q197 -40 197.0 -44.0Q197 -48 197 -50Q197 -68 208.5 -77.0Q220 -86 231.5 -89.5Q243 -93 247 -93Q271 -93 271 -65L272 -32Q272 0 272.5 52.0Q273 104 274.0 164.0Q275 224 275.5 281.0Q276 338 276.5 380.0Q277 422 277 436V426Q281 421 297.5 399.0Q314 377 327 355Q339 337 351.0 337.0Q363 337 378.5 349.0Q394 361 394 375Q394 385 380.5 404.0Q367 423 349.0 443.5Q331 464 314.5 479.5Q298 495 290 495Q281 495 278 493V517L383 525Q392 526 398 528Q391 519 385 510Q369 487 369.0 474.0Q369 461 381 461Q396 461 434 500Q447 513 460 529Q461 526 462 522Q464 516 465.0 506.5Q466 497 466 486V476Q466 469 464.0 449.5Q462 430 459.5 405.5Q457 381 455.0 359.0Q453 337 452 331L393 328H385Q362 328 345 334Q341 335 332.5 335.0Q324 335 324.0 327.5Q324 320 327 313Q340 277 358.0 271.0Q376 265 386 265Q392 265 398.5 265.5Q405 266 412 266L443 268Q437 235 428.0 192.5Q419 150 408 109Q407 105 406.5 101.5Q406 98 406 95Q406 77 421.5 68.5Q437 60 447 60Q454 60 462.0 61.0Q470 62 482 63L757 72Q747 15 736 -16L733 -20H731Q707 -15 677.0 -6.5Q647 2 622 12Q604 19 590.5 19.0Q577 19 577 7Q577 -4 598.0 -21.5Q619 -39 648.0 -57.0Q677 -75 704.5 -88.0Q732 -101 747 -101Q775 -101 791.0 -75.0Q807 -49 815.5 -9.0Q824 31 831 74ZM210 366Q210 366 210 366Z\" fill=\"#1f7a4d\" transform=\"translate(15 28.5) scale(0.01664 -0.01664) translate(-513.0 -356.5)\"/></svg>"}, {"name": "Orchid", "group": "Flowers and seasons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><text x=\"5.5\" y=\"6.5\" font-family=\"Geist,sans-serif\" font-weight=\"700\" font-size=\"6.5\" fill=\"#c0392b\" text-anchor=\"middle\" dominant-baseline=\"central\">2</text><ellipse cx=\"19\" cy=\"8\" rx=\"1.5\" ry=\"3.6\" fill=\"#7a4aa0\" transform=\"rotate(-50 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.5\" ry=\"3.6\" fill=\"#7a4aa0\" transform=\"rotate(0 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.5\" ry=\"3.6\" fill=\"#7a4aa0\" transform=\"rotate(50 19 11)\"/><circle cx=\"19\" cy=\"11\" r=\"1.1\" fill=\"#e2b43a\"/><path d=\"M625 227Q625 236 614 252Q610 259 605 263L633 264L620 180L555 177Q562 180 574 186Q592 194 608.5 205.0Q625 216 625 227ZM520 128 670 133Q681 134 691.0 135.5Q701 137 701 147Q701 153 695.0 160.5Q689 168 679 177L697 263Q698 267 700.5 271.0Q703 275 703 281Q703 294 688.5 304.5Q674 315 658 315H651L520 308V328L716 337Q725 338 732.5 342.0Q740 346 740 355Q740 360 733.0 369.0Q726 378 715.5 386.0Q705 394 692 394Q688 394 684.0 393.0Q680 392 676 391Q664 387 655.5 386.0Q647 385 635 384L520 379V397Q520 418 498.5 425.5Q477 433 464 433Q453 433 450 427Q445 435 436 446L452 551Q453 555 455.0 560.0Q457 565 457 571Q457 588 442.5 599.5Q428 611 412 611H404L201 597Q177 608 161.0 613.0Q145 618 136 618Q121 618 121 605Q121 601 123.5 595.5Q126 590 129 584Q133 578 135.0 560.0Q137 542 137 525L135 20Q135 -7 131 -38L130 -40Q130 -41 130 -44Q130 -58 146.5 -74.5Q163 -91 183.0 -91.0Q203 -91 203 -63V383L426 396Q449 398 454 406Q461 393 461 380V376L308 369H297Q279 369 264 373Q260 374 255 374Q243 374 243 363Q243 351 257.0 334.5Q271 318 299 318H312L461 325V306L348 300Q306 312 293 312Q277 312 277 300Q277 295 280.0 290.0Q283 285 287 278Q290 274 291.5 265.5Q293 257 294 250L304 177Q305 172 305.0 167.5Q305 163 305 158V137Q305 130 311.5 114.5Q318 99 350 99Q368 99 368 119L412 121Q381 98 331.5 68.0Q282 38 236 15Q212 4 212 -10Q212 -22 229 -22Q235 -22 259.5 -15.0Q284 -8 319.5 7.5Q355 23 395.0 46.0Q435 69 462 94V20Q462 10 461.0 -0.5Q460 -11 457 -23Q456 -27 456 -34Q456 -50 473.0 -60.5Q490 -71 502 -71Q520 -71 520 -44V69Q515 73 521 72Q599 45 665 9Q672 6 677.5 3.5Q683 1 688 1Q699 1 705.5 10.0Q712 19 715.0 27.5Q718 36 718 38Q718 52 696 62Q657 80 615.5 96.0Q574 112 541 122Q535 124 527 124Q515 124 520 132ZM376 477 374 448 203 437V465ZM791 500V471L597 461L595 488ZM384 553 382 528 203 516V540ZM791 574V551L593 540L591 561ZM857 -33V-20L859 573Q859 577 861.5 582.5Q864 588 864 594Q864 609 846.5 620.5Q829 632 815 632H809L607 617Q615 622 624 634Q640 655 653 678L899 694Q926 697 926 711Q926 726 907.5 742.5Q889 759 873 759Q866 759 856 756Q837 749 808 748L681 740L684 746Q687 754 690 761Q692 768 692 771Q692 792 654 811Q631 824 618 824Q603 824 603 811Q603 807 607 799Q613 787 613 777Q613 772 612 769L606 735L394 721L386 767Q384 782 371.5 791.5Q359 801 319 801Q291 801 291 786Q291 780 300 771Q317 757 320 741L325 718L117 704Q113 704 109.0 703.5Q105 703 102 703Q90 703 73 707Q72 707 70.5 707.5Q69 708 66 708Q54 708 54.0 697.0Q54 686 64.0 674.0Q74 662 81 656Q92 645 119 645Q124 645 129.5 645.0Q135 645 143 646L333 658V655Q333 634 346.5 624.5Q360 615 373.5 613.0Q387 611 388 611Q409 611 409 632Q409 639 408 643L404 662L589 674L585 662Q582 655 581.0 647.5Q580 640 580 635Q580 620 587 616Q536 634 523 634Q507 634 507 621Q507 616 510.0 609.5Q513 603 517 596Q525 581 526 558L530 476V467Q530 457 529.5 450.5Q529 444 527 433V423Q527 403 546.5 392.5Q566 382 578.0 382.0Q590 382 594.5 390.5Q599 399 599 410V408L790 418L789 -29Q773 -25 748.5 -22.5Q724 -20 702 -12Q683 -6 673 -6Q657 -6 657.0 -18.0Q657 -30 672.5 -42.0Q688 -54 709.0 -65.5Q730 -77 752.0 -87.0Q774 -97 790.0 -103.0Q806 -109 810 -109Q817 -109 828.0 -104.5Q839 -100 848.0 -84.0Q857 -68 857 -33ZM423 171 362 168 353 251 367 252Q366 251 365 250Q359 240 359 234Q359 225 369 217Q382 207 393.0 197.5Q404 188 414 178Q419 173 423 171ZM438 172Q442 174 448 180Q458 190 458.0 198.5Q458 207 450 213Q446 216 433.0 227.5Q420 239 405 249Q402 251 398 253L461 256L462 173ZM524 175H520V259L577 262Q577 260 576 259Q571 234 533 200Q522 191 522 182Q522 178 524 175Z\" fill=\"#1f7a4d\" transform=\"translate(15 28.5) scale(0.01664 -0.01664) translate(-490.0 -357.5)\"/></svg>"}, {"name": "Chrysanthemum", "group": "Flowers and seasons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><text x=\"5.5\" y=\"6.5\" font-family=\"Geist,sans-serif\" font-weight=\"700\" font-size=\"6.5\" fill=\"#c0392b\" text-anchor=\"middle\" dominant-baseline=\"central\">3</text><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(0 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(30 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(60 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(90 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(120 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(150 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(180 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(210 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(240 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(270 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(300 19 11)\"/><ellipse cx=\"19\" cy=\"8\" rx=\"1.1\" ry=\"2.9\" fill=\"#d98a1c\" transform=\"rotate(330 19 11)\"/><circle cx=\"19\" cy=\"11\" r=\"1.6\" fill=\"#c0392b\"/><path d=\"M657 391Q657 400 649.0 412.5Q641 425 629.0 436.0Q617 447 606 447Q590 447 589 429Q588 419 569.0 390.0Q550 361 507 324Q491 310 491 299Q491 292 495 289L476 288L477 435Q477 452 455.0 461.5Q433 471 413 471Q395 471 395 458Q395 456 398 450Q408 428 408 401L407 284L370 282Q375 284 380 289Q394 300 394 317Q394 331 381 341Q375 346 360.5 357.0Q346 368 327.5 380.5Q309 393 293.0 402.5Q277 412 269 412Q258 412 246 396Q238 388 238 379Q238 365 249 360Q272 347 295.5 327.0Q319 307 335 291Q340 286 346 282Q347 281 348 280L210 272H196Q184 272 173.5 273.0Q163 274 153 276Q151 278 146 278Q136 278 136 268Q136 259 146.0 244.0Q156 229 160 225Q174 213 197 213Q201 213 206.0 213.0Q211 213 218 214L362 222Q319 172 264.0 125.0Q209 78 150 42Q125 26 125 14Q125 3 140 3Q148 3 160 7Q162 7 186.5 18.0Q211 29 248.0 50.5Q285 72 329.0 106.0Q373 140 406 174L405 50Q405 9 399 -14Q398 -17 398 -23Q398 -39 411.0 -49.0Q424 -59 437.0 -63.5Q450 -68 452 -68Q463 -68 469.0 -60.0Q475 -52 475 -42L476 153L471 157Q497 142 528.0 122.5Q559 103 588.5 83.0Q618 63 640 45Q648 40 653.5 36.0Q659 32 666 32Q679 32 692 53Q699 65 699 74Q699 84 692.5 91.5Q686 99 676 105Q657 119 628.0 137.5Q599 156 568.5 174.0Q538 192 514.0 204.0Q490 216 482 216Q475 216 476 217V229L712 243Q739 246 739 262Q739 272 723.5 289.5Q708 307 688 307Q684 307 680.5 306.0Q677 305 675 304Q661 302 651.0 300.0Q641 298 625 297L525 291Q532 294 541 298Q565 311 591.5 327.5Q618 344 637.5 361.5Q657 379 657 391ZM722 -33H720Q652 -17 595 7Q573 16 562 16Q548 16 548 5Q548 -8 580.0 -36.0Q612 -64 697 -104Q717 -114 733 -114Q754 -114 778 -90Q793 -74 805.0 -28.5Q817 17 825.5 78.0Q834 139 840.0 206.0Q846 273 850.0 333.5Q854 394 856.5 436.5Q859 479 859 492Q860 499 862.5 506.0Q865 513 865 521Q865 532 852.0 546.5Q839 561 815 561H806L575 547Q580 550 584 554Q592 564 602.5 586.0Q613 608 631 646L887 662Q915 665 915 681Q915 690 906.5 701.5Q898 713 886.0 722.5Q874 732 861 732Q853 732 844 729Q825 722 796 721L656 713Q658 718 662.0 731.5Q666 745 670 758Q671 761 671 767Q671 780 659.0 789.5Q647 799 632.5 805.5Q618 812 606.0 815.5Q594 819 591 819Q577 819 577 807Q577 803 581.0 795.0Q585 787 586.5 779.5Q588 772 588 766V759Q587 745 584.5 731.0Q582 717 580 708L407 697L398 762Q397 773 388.0 781.5Q379 790 355 794Q339 797 327 797Q300 797 300 782Q300 775 309 766Q317 757 323.0 745.5Q329 734 330 729L335 693L154 682Q150 682 145.5 681.5Q141 681 137 681Q119 681 103 685Q100 686 95 686Q81 686 81 673L85 660Q90 646 104.0 632.0Q118 618 143 618Q148 618 154.5 618.0Q161 618 170 619L345 630L346 624Q347 619 347.0 615.0Q347 611 347 606V584Q347 566 360.0 557.0Q373 548 385.5 545.5Q398 543 403 543Q426 543 426 567V573L417 633L565 643Q564 637 560.0 622.5Q556 608 551 592Q547 579 547 569Q547 551 557 546L330 533L332 537Q337 544 341 551Q345 557 345 563Q345 577 332.5 589.0Q320 601 305.5 609.0Q291 617 284 617Q268 617 268 601Q267 574 252.0 542.0Q237 510 214.5 477.5Q192 445 169.5 417.0Q147 389 131.5 371.0Q116 353 113 350Q95 332 95 321Q95 309 108 309Q120 309 139 321L145 325Q180 350 217.0 388.5Q254 427 285 468L785 498Q784 440 779.5 367.0Q775 294 768.0 221.5Q761 149 750.5 84.0Q740 19 726 -28Q725 -33 722 -33Z\" fill=\"#1f7a4d\" transform=\"translate(15 28.5) scale(0.01664 -0.01664) translate(-498.0 -352.5)\"/></svg>"}, {"name": "Bamboo flower", "group": "Flowers and seasons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><text x=\"5.5\" y=\"6.5\" font-family=\"Geist,sans-serif\" font-weight=\"700\" font-size=\"6.5\" fill=\"#c0392b\" text-anchor=\"middle\" dominant-baseline=\"central\">4</text><path d=\"M19 15c-.8-3.8.2-7 2.4-9 .9 3-.2 6.4-2.4 9Z\" fill=\"#1f7a4d\" transform=\"rotate(-40 19 15)\"/><path d=\"M19 15c-.8-3.8.2-7 2.4-9 .9 3-.2 6.4-2.4 9Z\" fill=\"#1f7a4d\" transform=\"rotate(0 19 15)\"/><path d=\"M19 15c-.8-3.8.2-7 2.4-9 .9 3-.2 6.4-2.4 9Z\" fill=\"#1f7a4d\" transform=\"rotate(40 19 15)\"/><path d=\"M264 460 255 39Q255 25 253.5 10.5Q252 -4 249 -16Q248 -20 247.5 -23.5Q247 -27 247 -30Q247 -53 277 -68Q297 -78 307 -78Q328 -78 328 -49L337 464L490 473Q502 474 510.5 478.5Q519 483 519.0 493.0Q519 503 509.0 515.5Q499 528 486.0 538.0Q473 548 460 548Q458 548 456.5 547.5Q455 547 453 547Q432 541 413 539L248 529Q267 562 289.5 603.5Q312 645 327.0 676.0Q342 707 342 713Q342 724 329.5 737.5Q317 751 300.5 760.5Q284 770 271 770Q255 770 255 754Q254 719 235.5 670.5Q217 622 191.0 569.5Q165 517 136.5 469.0Q108 421 85.0 386.0Q62 351 53 339Q39 320 39 307Q39 293 52.0 293.0Q65 293 88.5 315.5Q112 338 142.5 375.0Q173 412 202 456ZM699 487 698 0Q676 6 645.5 16.5Q615 27 580 45Q559 56 548 56Q534 56 534 44Q534 34 550.0 16.5Q566 -1 589.0 -20.0Q612 -39 638.5 -56.5Q665 -74 688.0 -85.5Q711 -97 725 -97Q745 -97 761.0 -78.0Q777 -59 777 -39Q777 -32 776.0 -23.5Q775 -15 775 -5V491L936 500Q947 501 956.0 505.0Q965 509 965 520Q965 530 954.0 542.5Q943 555 929.5 564.5Q916 574 906 574Q900 574 897 573Q888 571 880.0 569.0Q872 567 863 566L639 552Q658 586 680.0 634.0Q702 682 718 735V738Q718 754 703.0 765.5Q688 777 671.0 784.5Q654 792 643 792Q626 792 626 778V776Q626 772 626.5 768.5Q627 765 627 762Q627 739 614.0 694.0Q601 649 576.0 591.0Q551 533 513.5 468.0Q476 403 427 340Q414 322 414 310Q414 295 428.0 295.0Q442 295 470.5 323.5Q499 352 533.5 395.0Q568 438 596 481Z\" fill=\"#1f7a4d\" transform=\"translate(15 28.5) scale(0.01664 -0.01664) translate(-502.0 -347.5)\"/></svg>"}, {"name": "Spring", "group": "Flowers and seasons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><text x=\"5.5\" y=\"6.5\" font-family=\"Geist,sans-serif\" font-weight=\"700\" font-size=\"6.5\" fill=\"#23498f\" text-anchor=\"middle\" dominant-baseline=\"central\">1</text><path d=\"M15 16c1-2.4 3-3 4.6-2.2-.8 2-2.6 2.8-4.6 2.2Z\" fill=\"#1f7a4d\"/><circle cx=\"19.00\" cy=\"8.00\" r=\"2\" fill=\"#e48aa6\"/><circle cx=\"21.85\" cy=\"10.08\" r=\"2\" fill=\"#e48aa6\"/><circle cx=\"20.76\" cy=\"13.43\" r=\"2\" fill=\"#e48aa6\"/><circle cx=\"17.23\" cy=\"13.43\" r=\"2\" fill=\"#e48aa6\"/><circle cx=\"16.15\" cy=\"10.07\" r=\"2\" fill=\"#e48aa6\"/><circle cx=\"19\" cy=\"11\" r=\"1.2\" fill=\"#e2b43a\"/><path d=\"M628 102 624 23 382 17 377 92ZM633 237 630 167 374 157 370 224ZM661 306H655L366 290Q348 296 345 297Q356 310 372.5 332.5Q389 355 403 377L600 387Q617 363 636 338Q648 323 651 320Q674 306 661 306ZM556 451 444 446Q450 456 460.0 478.0Q470 500 476 518L513 521Q537 482 556 451ZM385 -52 686 -44Q700 -43 711.0 -41.0Q722 -39 722 -26Q722 -18 715.5 -6.5Q709 5 696 22L710 241Q711 245 713.0 250.5Q715 256 715 262Q715 266 730 236Q760 205 808.5 168.5Q857 132 888.5 114.5Q920 97 927 97Q940 97 953.5 107.0Q967 117 977.0 128.5Q987 140 987 146Q987 157 964 167Q871 211 801.0 269.0Q731 327 680 392L912 403Q923 404 932.0 408.0Q941 412 941 423Q941 430 931.0 442.0Q921 454 908.0 464.5Q895 475 882 475Q875 475 872 474Q852 466 831 465L633 455Q622 472 609.0 492.0Q596 512 588 525L726 533Q753 536 753 552Q753 561 742.5 572.5Q732 584 719.0 593.0Q706 602 696 602Q692 602 685 600Q677 597 667.5 595.5Q658 594 649 593L498 584Q501 593 505.5 611.5Q510 630 513 644L805 663Q814 664 823.0 667.5Q832 671 832.0 681.0Q832 691 821.5 703.5Q811 716 797.0 726.0Q783 736 771 736Q768 736 765.5 735.5Q763 735 761 734Q751 731 741.5 728.0Q732 725 722 724L526 711Q529 724 531.5 739.0Q534 754 537 776Q537 778 537.5 780.5Q538 783 538 786Q538 806 520.0 814.5Q502 823 484.0 825.5Q466 828 464 828Q446 828 446 813Q446 809 449 800Q456 786 456 767Q456 752 452.5 733.0Q449 714 448 707L226 693H216Q205 693 195.0 694.5Q185 696 173 697L172 698Q170 698 168 698Q154 698 154 685Q154 681 155 677Q169 641 189.0 633.5Q209 626 224 626Q229 626 234.0 626.0Q239 626 246 627L435 639Q433 628 428.0 610.5Q423 593 419 580L296 572H283Q264 572 246 575L244 576Q243 576 241 576Q229 576 229 565Q229 563 234.0 549.5Q239 536 252.0 522.0Q265 508 292 508Q297 508 302.5 508.0Q308 508 316 509L395 513Q391 504 383.0 486.0Q375 468 365 450L360 442L127 430H119Q98 430 78 435Q77 435 76.0 435.5Q75 436 72 436Q60 436 60 423Q60 419 61 416Q67 391 91 371Q98 364 108 364Q112 363 122 363Q127 363 133.0 363.5Q139 364 146 364L318 372Q223 227 42 105Q17 87 17.0 75.0Q17 63 32 63Q38 63 64.0 74.5Q90 86 128.0 108.0Q166 130 212.0 165.5Q258 201 295 240Q294 246 295.0 241.0Q296 236 296 232L310 14V5Q310 -8 309.0 -21.5Q308 -35 306 -50V-54Q306 -72 317.5 -82.0Q329 -92 342.0 -96.0Q355 -100 361 -100Q386 -100 386 -74V-71ZM651 320Q652 317 650 320Q650 320 651 320Z\" fill=\"#c0392b\" transform=\"translate(15 28.5) scale(0.01664 -0.01664) translate(-502.0 -364.0)\"/></svg>"}, {"name": "Summer", "group": "Flowers and seasons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><text x=\"5.5\" y=\"6.5\" font-family=\"Geist,sans-serif\" font-weight=\"700\" font-size=\"6.5\" fill=\"#23498f\" text-anchor=\"middle\" dominant-baseline=\"central\">2</text><circle cx=\"19\" cy=\"11\" r=\"2.8\" fill=\"#c0392b\"/><line x1=\"23.20\" y1=\"11.00\" x2=\"24.80\" y2=\"11.00\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><line x1=\"21.97\" y1=\"13.97\" x2=\"23.10\" y2=\"15.10\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><line x1=\"19.00\" y1=\"15.20\" x2=\"19.00\" y2=\"16.80\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><line x1=\"16.03\" y1=\"13.97\" x2=\"14.90\" y2=\"15.11\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><line x1=\"14.80\" y1=\"11.01\" x2=\"13.20\" y2=\"11.01\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><line x1=\"16.02\" y1=\"8.04\" x2=\"14.89\" y2=\"6.91\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><line x1=\"18.99\" y1=\"6.80\" x2=\"18.99\" y2=\"5.20\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><line x1=\"21.96\" y1=\"8.02\" x2=\"23.09\" y2=\"6.89\" stroke=\"#c0392b\" stroke-width=\"1\" stroke-linecap=\"round\"/><path d=\"M379 182 621 191Q578 148 506 104Q472 121 436.0 143.5Q400 166 379 182ZM684 406 682 368 319 352 316 389ZM689 501 686 467 313 450 310 482ZM693 597 691 561 307 542 304 577ZM438 295 747 309Q760 310 771.5 312.0Q783 314 783 326Q783 333 776.0 344.5Q769 356 753 370L770 605Q771 609 773.5 613.0Q776 617 776 623Q776 636 760.5 648.0Q745 660 723 660H716L487 648Q491 652 507 672Q511 677 511 682Q511 689 504.0 696.5Q497 704 496 704L870 726Q882 727 892.5 730.5Q903 734 903.0 745.0Q903 756 890.5 768.0Q878 780 863.5 789.0Q849 798 840 798Q835 798 828 796Q816 792 804.0 789.5Q792 787 784 786L157 749H143Q132 749 121.5 750.0Q111 751 103 753H99Q87 753 87 744Q87 742 89 737Q100 705 117.5 695.0Q135 685 159 685Q164 685 169.0 685.0Q174 685 179 686L432 701L426 684Q421 668 400 643L304 638Q248 661 230 661Q214 661 214 647Q214 641 219 628Q223 619 227.0 604.5Q231 590 232 576L248 368V354Q248 331 245 314Q244 311 244 305Q244 292 256.5 282.0Q269 272 283.0 266.5Q297 261 305 261Q323 261 323 280V283L322 290L366 292Q364 282 344.0 256.0Q324 230 289.5 199.0Q255 168 213.5 136.5Q172 105 128 77Q106 63 106 52Q106 40 121 40Q130 40 160.5 52.0Q191 64 234.0 87.5Q277 111 322 145Q382 99 438 66Q366 29 271.0 -3.0Q176 -35 84 -56Q51 -63 51 -79Q51 -94 78 -94Q80 -94 107.5 -90.5Q135 -87 179.0 -79.0Q223 -71 279.0 -57.0Q335 -43 394.5 -21.0Q454 1 508 29Q559 4 615.0 -16.5Q671 -37 723.5 -52.0Q776 -67 818.5 -77.0Q861 -87 886.5 -92.0Q912 -97 915 -97Q925 -97 935.0 -91.0Q945 -85 959 -67Q969 -54 969 -45Q969 -28 942 -24Q840 -9 746.5 14.5Q653 38 578 70Q606 87 641.5 116.0Q677 145 711 178Q717 183 726.5 189.0Q736 195 736.0 207.5Q736 220 719.0 238.5Q702 257 679 257H671L442 246Q452 251 452 270Q452 278 444 287Z\" fill=\"#c0392b\" transform=\"translate(15 28.5) scale(0.01664 -0.01664) translate(-510.0 -350.5)\"/></svg>"}, {"name": "Autumn", "group": "Flowers and seasons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><text x=\"5.5\" y=\"6.5\" font-family=\"Geist,sans-serif\" font-weight=\"700\" font-size=\"6.5\" fill=\"#23498f\" text-anchor=\"middle\" dominant-baseline=\"central\">3</text><path d=\"M19 6l1.6 3 3-1-1 3.2 2.4 1.6-3.2 1 .6 2.6-3.4-1.4-3.4 1.4.6-2.6-3.2-1 2.4-1.6-1-3.2 3 1Z\" fill=\"#d06a1c\"/><path d=\"M19 13v4\" stroke=\"#8a4a1a\" stroke-width=\".9\" stroke-linecap=\"round\"/><path d=\"M602 374Q602 383 592.5 410.0Q583 437 569.5 470.5Q556 504 542.5 533.0Q529 562 523 576Q512 598 496 598Q492 598 482.5 596.0Q473 594 463.0 587.0Q453 580 453 567Q453 563 454.5 559.0Q456 555 457 551Q474 514 492.0 465.0Q510 416 523 367Q533 339 550 339Q553 339 565.0 341.5Q577 344 589.5 352.0Q602 360 602 374ZM767 341Q768 343 769.0 343.5Q770 344 771 346Q802 375 829.0 409.0Q856 443 876.0 474.0Q896 505 907.5 529.5Q919 554 919 562Q919 578 902.5 591.5Q886 605 868.5 613.5Q851 622 845 622Q829 622 829 604Q829 602 829.5 600.5Q830 599 830 597Q831 593 831.5 589.0Q832 585 832 580Q832 563 820.5 528.0Q809 493 789.0 450.5Q769 408 742 367Q731 352 731 341Q731 329 741.0 329.0Q751 329 767 341ZM312 457 452 469Q462 470 470.5 474.0Q479 478 479.0 488.0Q479 498 467.5 511.0Q456 524 441.5 533.0Q427 542 417 542Q412 542 406 539Q389 532 370 530L312 525V661Q370 683 432 714Q445 722 445 732Q445 743 434.5 759.0Q424 775 410.5 788.0Q397 801 388 801Q378 801 372 789Q363 772 322.5 745.5Q282 719 221.5 689.0Q161 659 90 632Q66 623 66 609Q66 594 87 594Q100 594 130.5 601.5Q161 609 194.5 619.5Q228 630 242 635L241 518L120 507Q115 506 110.5 506.0Q106 506 101 506Q91 506 82.0 507.0Q73 508 66 510Q63 511 59 511Q47 511 47 499Q47 495 48.5 492.0Q50 489 55.5 476.5Q61 464 73.0 450.5Q85 437 104 437Q112 437 122.0 438.5Q132 440 144 441L222 448Q185 359 138.0 273.0Q91 187 41 121Q25 98 25.0 86.0Q25 74 36 74Q49 74 77.0 99.5Q105 125 139.0 167.0Q173 209 204 260Q235 311 241 325Q240 309 240 296Q240 263 239.5 219.0Q239 175 239.0 133.5Q239 92 239 64V37Q239 17 237.5 -5.0Q236 -27 233 -42Q233 -43 232.5 -45.0Q232 -47 232 -50Q232 -63 243.0 -74.5Q254 -86 268.0 -92.5Q282 -99 288 -99Q312 -99 312 -65V347Q326 334 354.0 302.5Q382 271 407 237Q421 218 435 218Q445 218 462.0 232.5Q479 247 479 263Q479 271 466.0 289.0Q453 307 433.0 328.5Q413 350 392.0 370.5Q371 391 352.5 404.5Q334 418 325 418Q315 418 312 416ZM680 266Q709 194 752 126Q794 58 833.5 11.5Q873 -35 901.5 -60.5Q930 -86 937 -86Q947 -86 961.5 -78.0Q976 -70 988.5 -59.5Q1001 -49 1001.0 -41.0Q1001 -33 984 -19Q897 44 825.5 145.0Q754 246 705 384Q716 464 721.0 563.0Q726 662 726 762Q726 779 708.5 789.5Q691 800 672.5 804.5Q654 809 644 809Q627 809 627 796Q627 789 634.0 779.0Q641 769 644.0 758.0Q647 747 647 738V696Q647 607 644.0 528.0Q641 449 628.0 377.0Q615 305 587.0 236.0Q559 167 509.5 98.5Q460 30 384 -42Q360 -64 360 -76Q360 -86 372 -86Q386 -86 416.0 -68.0Q446 -50 484.0 -17.5Q522 15 561.5 60.0Q601 105 634 161Q664 211 680 266Z\" fill=\"#c0392b\" transform=\"translate(15 28.5) scale(0.01664 -0.01664) translate(-513.0 -355.0)\"/></svg>"}, {"name": "Winter", "group": "Flowers and seasons", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"360\" height=\"480\" viewBox=\"0 0 30 40\"><text x=\"5.5\" y=\"6.5\" font-family=\"Geist,sans-serif\" font-weight=\"700\" font-size=\"6.5\" fill=\"#23498f\" text-anchor=\"middle\" dominant-baseline=\"central\">4</text><g stroke=\"#23498f\" stroke-width=\"1\" stroke-linecap=\"round\"><line x1=\"19\" y1=\"11\" x2=\"24.00\" y2=\"11.00\"/><line x1=\"19\" y1=\"11\" x2=\"21.50\" y2=\"15.33\"/><line x1=\"19\" y1=\"11\" x2=\"16.50\" y2=\"15.33\"/><line x1=\"19\" y1=\"11\" x2=\"14.00\" y2=\"11.00\"/><line x1=\"19\" y1=\"11\" x2=\"16.50\" y2=\"6.67\"/><line x1=\"19\" y1=\"11\" x2=\"21.50\" y2=\"6.67\"/></g><path d=\"M275 -7H267Q248 -8 248.0 -21.0Q248 -34 259.5 -48.5Q271 -63 283.0 -74.0Q295 -85 301 -88Q313 -94 322 -94Q333 -94 367.5 -83.0Q402 -72 450.5 -53.5Q499 -35 553.5 -13.5Q608 8 660.5 30.0Q713 52 754 71Q785 84 785 102Q785 116 766 116Q756 116 738 110Q707 99 657.0 84.0Q607 69 549.5 53.0Q492 37 437.0 23.5Q382 10 338.5 1.5Q295 -7 275 -7ZM630 131Q646 131 654.5 150.0Q663 169 663 181Q663 201 639 211Q587 234 535.0 253.0Q483 272 443.5 284.5Q404 297 391.0 297.0Q378 297 371.0 288.0Q364 279 362.0 269.0Q360 259 360 255Q360 242 367.0 237.0Q374 232 384 228Q437 212 497.5 188.0Q558 164 604 140Q619 131 630 131ZM385 612 629 627Q607 598 572.0 560.5Q537 523 502 490Q470 515 435.5 542.5Q401 570 372 598ZM683 698 445 682Q471 714 485.5 737.5Q500 761 500 767Q500 782 484.0 794.5Q468 807 451.5 815.0Q435 823 430 823Q413 823 413 803Q412 788 392.5 753.0Q373 718 337.5 671.0Q302 624 254.0 572.5Q206 521 147 473Q124 454 124 440Q124 428 138 428Q144 428 151.0 430.0Q158 432 169 438L174 441Q214 465 253.0 493.5Q292 522 323 551Q352 522 385.5 493.5Q419 465 448 441Q363 367 264.0 310.5Q165 254 75 212Q37 196 37 179Q37 166 55 166Q65 166 110.5 180.0Q156 194 223.0 223.0Q290 252 365.0 295.5Q440 339 507 395Q552 363 607.0 332.0Q662 301 716.5 275.5Q771 250 815.5 231.5Q860 213 888.5 203.0Q917 193 921 193Q931 193 944.5 205.5Q958 218 969.5 232.0Q981 246 981 252Q981 260 973.0 265.5Q965 271 957 273Q847 305 746.0 346.5Q645 388 563 445Q601 481 645.0 524.5Q689 568 728 620Q733 628 743.0 634.5Q753 641 753 653Q753 657 747.5 668.5Q742 680 729.5 689.5Q717 699 697 699Q694 699 690.5 698.5Q687 698 683 698Z\" fill=\"#c0392b\" transform=\"translate(15 28.5) scale(0.01664 -0.01664) translate(-509.0 -364.5)\"/></svg>"}];
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (id) => document.getElementById(id);
+
+// ---------- look parameters ----------
+// Everything the material editor can change. Lighting values multiply what the current theme sets,
+// so the table still follows home base's themes. DEFAULTS is the shipped look; BEFORE approximates
+// the look before the jade and bone refinement, for side-by-side comparison.
+const DEFAULTS = {
+  jade: { roughness: 0.2, clearcoat: 0.5, clearcoatRoughness: 0.06, ior: 1.65, env: 1.1, sss: 0.7, sssColor: '#3fbf86', wrap: 0.5, distortion: 0.35, power: 3, edgeLight: 0.35, depthDarken: 0.25, parallax: 0.035, deepMix: 0.45 },
+  bone: { roughness: 0.38, clearcoat: 0.14, clearcoatRoughness: 0.28, ior: 1.54, env: 1.0, grain: 0.12, sss: 0.25, sssColor: '#ffb27a', warmShadow: 0.08, edgeGlow: 0.35, ageing: 1, greenBounce: 0.12 },
+  carve: { depth: 1 },
+  light: { exposure: 1, key: 1, keyAngle: -69, keyHeight: 10, fill: 1, fillColor: '#dce6ff', pool: 1, ambient: 1, rim: 1, environment: 1 },
+  shadow: { strength: 1, contact: 1, ao: 0.6, aoRadius: 0.34 },
+  perf: { pixelRatio: 2, shadows: true },
+};
+const BEFORE = {
+  ...structuredClone(DEFAULTS),
+  jade: { ...DEFAULTS.jade, roughness: 0.26, clearcoat: 0.42, clearcoatRoughness: 0.04, ior: 1.5, sss: 0, edgeLight: 0, depthDarken: 0, parallax: 0, deepMix: 0 },
+  bone: { ...DEFAULTS.bone, roughness: 0.32, clearcoat: 0.32, clearcoatRoughness: 0.05, ior: 1.5, grain: 0, sss: 0, warmShadow: 0, greenBounce: 0 },
+  carve: { depth: 0.8 },
+  light: { ...DEFAULTS.light, fillColor: '#f2f5ff', fill: 1 },
+};
+const P = structuredClone(DEFAULTS);
+const TH = { key: 1.2, shadow: 0.85, fill: 0.3, pool: 2.1, hemi: 0.3, rim: 0.5, exposure: 1.02, blob: 0.78 };   // what the theme asks for
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.02;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;   // cheaper than VSM: no blur passes, no second draw of the felt
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0b0807');
+
+// ---------- lighting: a soft studio ----------
+// The environment is what the polished surfaces reflect: a soft gradient dome, a big soft box overhead,
+// a broad panel up and to the left, and the green felt below (which bounces a little green onto the ivory).
+RectAreaLightUniformsLib.init();
+function studio(th) {
+  const env = new THREE.Scene();
+  const lo = th.felt, hi = th.sky;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
+    uniforms: { lo: { value: lo }, hi: { value: hi } },
+    vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 lo, hi; varying vec3 p; void main(){ float t = smoothstep(-0.2, 1.0, p.y); gl_FragColor = vec4(mix(lo * 0.6, hi, t), 1.0); }' }));
+  env.add(dome);
+  // soft boxes have feathered edges, so the glassy coat shows them as glows, not hard shapes
+  const panelMat = (col, k, feather, bars) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { c: { value: col.clone().multiplyScalar(k) } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 c; varying vec2 vUv; void main(){
+      vec2 e = min(vUv, 1.0 - vUv); float a = smoothstep(0.0, ${feather.toFixed(3)}, min(e.x, e.y));
+      ${bars ? 'float bx = step(abs(vUv.x - 0.5), 0.012), by = step(abs(vUv.y - 0.56), 0.012); a *= 1.0 - max(bx, by) * 0.92;' : ''}
+      gl_FragColor = vec4(c * a, 1.0); }` });
+  const panel = (w, h, col, k, pos, feather = 0.45, bars = false) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), panelMat(col, k, feather, bars)); m.position.copy(pos); m.lookAt(0, 0, 0); env.add(m); };
+  panel(16, 12, th.softbox, 0.95, new THREE.Vector3(0, 10, 1.5));                         // big overhead soft box, faintly tinted by the main glow
+  panel(12, 9, th.softbox, 0.8, new THREE.Vector3(-10, 7, 2));                            // broad panel, upper left
+  panel(10, 6, th.side, 0.55, new THREE.Vector3(th.sideX * 9, 4, -5));                    // the second glow, on its side
+  panel(30, 30, th.felt, 0.6, new THREE.Vector3(0, -6, 0), 0.02);                         // the felt's bounce from below
+  panel(1.2, 1.6, th.softbox, 6, new THREE.Vector3(-1.3, 8.7, -3.6), 0.01, true);       // a window: the one crisp reflection, with its cross of bars
+  return env;
+}
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envTex = null;
+
+const area = new THREE.RectAreaLight('#fff8ef', 1.0, 10, 10);       // broad soft highlight across the tops
+area.position.set(-1, 9, 2.4); area.lookAt(0, 0, 0);
+const key = new THREE.DirectionalLight('#fff3e2', 1.2);              // soft key light from the upper left
+key.position.set(-6.5, 10, 2.5); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02;
+Object.assign(key.shadow.camera, { left: -3, right: 3, top: 4, bottom: -4, near: 4, far: 20 });
+key.shadow.intensity = 0.85;
+scene.add(key);
+const pool = new THREE.SpotLight('#ffeed6', 2.1, 0, 0.46, 1, 0);      // a gentle pool of light across the centre
+pool.position.set(0, 13, 1); pool.target.position.set(0, 0, 0); scene.add(pool, pool.target);
+const fill = new THREE.DirectionalLight('#f2f5ff', 0.3); fill.position.set(6, 5, 7); scene.add(fill);
+const side = new THREE.DirectionalLight('#ffffff', 0.3); scene.add(side);   // the second glow's colour, from its side
+const hemi = new THREE.HemisphereLight('#fff6ea', '#1d5a3e', 0.3); scene.add(hemi);   // indirect light, with the felt's colour bouncing up
+const rimLight = new THREE.DirectionalLight('#d2e2ff', 0.5); rimLight.position.set(5, 3.2, -8); scene.add(rimLight);   // cool rim that outlines each tile
+
+// ---------- textures ----------
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hash(x, y, s) { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, s, per) {
+  const ix = Math.floor(x), iy = Math.floor(y); let tx = x - ix, ty = y - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+  const m = (v) => ((v % per) + per) % per;
+  const a = hash(m(ix), m(iy), s), b = hash(m(ix + 1), m(iy), s), c = hash(m(ix), m(iy + 1), s), d = hash(m(ix + 1), m(iy + 1), s);
+  return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+}
+function fbmAt(x, y, s, per, oct) { let v = 0, a = 0.5, f = 1, t = 0; for (let o = 0; o < oct; o++) { v += vnoise(x * f, y * f, s + o, per * f) * a; t += a; a *= 0.5; f *= 2; } return v / t; }
+function paintCanvas(w, h, paint) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); const img = x.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { const [r, g, b] = paint(i % w, Math.floor(i / w), i); img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255; }
+  x.putImageData(img, 0, 0); return c;
+}
+function tex(canvas, colour = true, wrap = true) {
+  const t = new THREE.CanvasTexture(canvas); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+// Surface wear lives in the gloss, not the colour: faint smudges and micro-scratches
+function sstepI(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+function wearRoughness(size, base, spread, seed) {
+  return tex(paintCanvas(size, size, (x, y, i) => {
+    const u = x / size * 4, v = y / size * 4;
+    const smudge = fbmAt(u, v, seed, 4, 4);
+    const scratch = Math.pow(Math.abs(Math.sin((x * 0.9 + y * 0.31 + vnoise(u * 3, v * 3, seed + 9, 12) * 40) * 0.6)), 60);
+    const r = (base + (smudge - 0.5) * spread + scratch * spread * 0.6) * 255;
+    return [r, r, r];
+  }), false);
+}
+// Warm ivory melamine: soft tonal drift and the faintest growth lines
+const IS = 256;
+const ivoryCanvas = paintCanvas(IS, IS, (x, y, i) => {
+  const drift = fbmAt(x / IS * 3, y / IS * 3, 3, 3, 4), lines = Math.sin((y + drift * 50) * 0.3) * 0.5 + 0.5;
+  const honey = sstepI(0.5, 0.85, fbmAt(x / IS * 2 + 7, y / IS * 2, 5, 2, 3)) * 0.55;   // soft honey drifts in the cream
+  const v = 0.975 + (drift - 0.5) * 0.05 + lines * 0.008;
+  const cream = [247, 239, 222], warm = [240, 221, 184];
+  return cream.map((c, k) => (c + (warm[k] - c) * honey) * v);
+});
+const ivoryMap = tex(ivoryCanvas);
+const ivoryRough = wearRoughness(256, 0.38, 0.1, 21);
+// fine directional grain and microscopic pores, as a height field (used for the normal map and baked into the faces)
+const GS = 256;
+const grainH = new Float32Array(GS * GS);
+for (let y = 0; y < GS; y++) for (let x = 0; x < GS; x++) {
+  const i = y * GS + x, wob = vnoise(x / GS * 6, y / GS * 6, 91, 6) * 6;
+  const grain = vnoise(x / GS * 4, (y + wob) / GS * 40, 93, 4) * 0.75 + vnoise(x / GS * 10, (y + wob) / GS * 72, 95, 10) * 0.25;
+  const pore = hash(x, y, 97) > 0.996 ? -0.9 : 0;
+  grainH[i] = grain + pore;
+}
+function grainNormalCanvas(strength) {
+  return paintCanvas(GS, GS, (x, y, i) => {
+    const hx = grainH[y * GS + ((x + 1) % GS)] - grainH[y * GS + ((x + GS - 1) % GS)];
+    const hy = grainH[((y + 1) % GS) * GS + x] - grainH[((y + GS - 1) % GS) * GS + x];
+    let nx = -hx * strength, ny = hy * strength, nz = 1; const l = Math.hypot(nx, ny, nz);
+    return [(nx / l * 0.5 + 0.5) * 255, (ny / l * 0.5 + 0.5) * 255, (nz / l * 0.5 + 0.5) * 255];
+  });
+}
+const grainNormal = tex(grainNormalCanvas(1.2), false); grainNormal.repeat.set(1.5, 1.5);
+const jadeRough = wearRoughness(256, 0.2, 0.05, 41);
+// Vintage jade resin: soft cloudy marbling inside, sparse mineral flecks, a little drift in saturation.
+// One large field; each tile shows its own patch of it.
+const sstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+const JS = 512, JP = 4;
+const jadeCanvas = paintCanvas(JS, JS, (x, y, i) => {
+  const u = x / JS * JP, v = y / JS * JP;
+  const q1 = fbmAt(u, v, 11, JP, 4), q2 = fbmAt(u + 5.2, v + 1.3, 23, JP, 4);
+  const n = fbmAt(u + 1.2 * q1, v + 1.2 * q2, 37, JP, 5);               // marbling body
+  const cloud = sstep(0.58, 0.88, fbmAt(u + 2 * q2, v + 2 * q1, 61, JP, 4)) * 0.13; // milky depth
+  const sat = fbmAt(u * 0.5 + 3, v * 0.5, 71, JP / 2, 2);                // drift in saturation
+  const f = hash(x, y, 81), fleck = f > 0.99945 ? 1 : 0, speck = f < 0.0008 ? 1 : 0;
+  const dark = [4, 66, 45], mid = [7, 96, 66], light = [14, 116, 82], milk = [84, 150, 122], pale = [170, 210, 190];
+  const t = sstep(0.22, 0.82, n);
+  return dark.map((c, k) => {
+    let col = t < 0.5 ? c + (mid[k] - c) * t * 2 : mid[k] + (light[k] - mid[k]) * (t - 0.5) * 2;
+    const g = col * 0.3 + 0.7 * [col, col, col][k]; col = g + (col - g) * (0.85 + sat * 0.3);
+    col += (milk[k] - col) * cloud;
+    if (fleck) col += (pale[k] - col) * 0.35; if (speck) col *= 0.6;
+    return col;
+  });
+});
+const jadeMap = tex(jadeCanvas);
+// Bottle-green felt: at this distance it reads almost smooth. A soft mottled nap, a fine fuzz,
+// and a velvet sheen that lifts where the light grazes it.
+const FS = 512;
+const feltCanvas = paintCanvas(FS, FS, (x, y, i) => {
+  const u = x / FS, v = y / FS;
+  const nap = fbmAt(u * 3, v * 3, 13, 3, 4), drift = fbmAt(u * 1.2 + 4, v * 1.2, 19, 1.2, 2);
+  const fuzz = fbmAt(u * 96, v * 96, 29, 96, 2) * 0.6 + hash(x, y, 4) * 0.4;
+  const k = 0.88 + (nap - 0.5) * 0.12 + (drift - 0.5) * 0.08 + (fuzz - 0.5) * 0.07;
+  const g = 236 * k; return [g, g, g];   // neutral: the theme gives the felt its colour
+});
+const feltFuzz = paintCanvas(FS, FS, (x, y, i) => { const v = 128 + (fbmAt(x / FS * 128, y / FS * 128, 31, 128, 2) - 0.5) * 120; return [v, v, v]; });
+const feltMap = tex(feltCanvas); feltMap.repeat.set(5, 5);
+const feltBump = tex(feltFuzz, false); feltBump.repeat.set(5, 5);
+
+// ---------- table ----------
+const table = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshPhysicalMaterial({ map: feltMap, bumpMap: feltBump, bumpScale: 0.25, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.85, sheenColor: new THREE.Color('#ffffff') }));
+table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
+
+// ---------- the app's themes ----------
+// home base's colours change: seven themes, each with a dark and a light set, shifting through the
+// morning, the day and the evening, and the glows move with the time of day. The table takes all of
+// its colour from the theme in force (copied from src/lib/ui/theme.ts and tokens.css); the tiles stay jade.
+const PALETTES = {
+  ember: { dark: { ground: '#0b0807', accent: '#f4a86e', glows: ['rgb(218 100 36 / 0.6)', 'rgb(112 26 40 / 0.55)', 'rgb(160 72 30 / 0.28)'] }, light: { ground: '#f7f0ea', accent: '#a84b17', glows: ['rgb(255 160 104 / 0.5)', 'rgb(232 128 140 / 0.36)', 'rgb(250 196 140 / 0.42)'] } },
+  tide: { dark: { ground: '#080b0f', accent: '#a6cbec', glows: ['rgb(64 112 168 / 0.58)', 'rgb(52 122 106 / 0.42)', 'rgb(200 152 82 / 0.26)'] }, light: { ground: '#eef3f7', accent: '#285f96', glows: ['rgb(130 182 236 / 0.5)', 'rgb(120 206 186 / 0.38)', 'rgb(244 206 150 / 0.4)'] } },
+  dune: { dark: { ground: '#0a0909', accent: '#efc49c', glows: ['rgb(176 112 76 / 0.46)', 'rgb(84 52 64 / 0.48)', 'rgb(120 96 72 / 0.24)'] }, light: { ground: '#f6f1eb', accent: '#8f5a24', glows: ['rgb(236 190 150 / 0.5)', 'rgb(206 168 184 / 0.36)', 'rgb(226 206 176 / 0.44)'] } },
+  rose: { dark: { ground: '#0d0809', accent: '#f2a7c0', glows: ['rgb(200 70 112 / 0.52)', 'rgb(104 30 72 / 0.5)', 'rgb(176 86 104 / 0.26)'] }, light: { ground: '#f8eff2', accent: '#a8365f', glows: ['rgb(246 150 184 / 0.48)', 'rgb(212 150 216 / 0.34)', 'rgb(252 190 170 / 0.4)'] } },
+  fern: { dark: { ground: '#070a08', accent: '#acd8a2', glows: ['rgb(62 132 82 / 0.5)', 'rgb(30 82 66 / 0.48)', 'rgb(140 150 70 / 0.24)'] }, light: { ground: '#eff4ee', accent: '#38712f', glows: ['rgb(150 210 150 / 0.48)', 'rgb(120 200 190 / 0.34)', 'rgb(220 226 150 / 0.4)'] } },
+  dusk: { dark: { ground: '#09080d', accent: '#c5b4f4', glows: ['rgb(110 82 196 / 0.54)', 'rgb(48 40 124 / 0.5)', 'rgb(170 100 152 / 0.26)'] }, light: { ground: '#f2f0f8', accent: '#5f45b8', glows: ['rgb(176 156 246 / 0.48)', 'rgb(140 170 240 / 0.34)', 'rgb(240 176 214 / 0.4)'] } },
+  slate: { dark: { ground: '#0a0a0a', accent: '#d9d3cc', glows: ['rgb(120 120 128 / 0.4)', 'rgb(68 70 82 / 0.44)', 'rgb(112 106 100 / 0.22)'] }, light: { ground: '#f2f1ef', accent: '#4f4a44', glows: ['rgb(196 196 204 / 0.5)', 'rgb(176 186 200 / 0.36)', 'rgb(214 206 196 / 0.42)'] } },
+};
+const SHAPES = {
+  morning: ['50% 30% at 20% 14.3%', '39.3% 28.6% at 85.7% 38.6%', '50% 27.1% at 53.6% 88.6%'],
+  day: ['46.4% 28.6% at 71.4% 17.1%', '42.9% 30% at 14.3% 60%', '50% 25.7% at 53.6% 88.6%'],
+  evening: ['46.4% 30% at 80% 18.6%', '42.9% 30% at 14.3% 62.9%', '50% 25.7% at 57.1% 88.6%'],
+};
+const DEFAULT_THEME = { morning: 'tide', day: 'dune', evening: 'ember' };   // what everyone starts with
+let washMode = 'rapier';
+// switching mid-wash carries the tiles across from where they are
+function setWashMode(m) {
+  if (m === washMode) return; washMode = m;
+  if (phase !== 'wash' && phase !== 'drop') return;
+  for (const t of tiles) {
+    PE.setFromQuaternion(t.g.quaternion, 'YXZ');
+    t.x = t.g.position.x; t.z = t.g.position.z; t.rot = PE.y; t.vx = t.vz = 0; t.y = REST; t.flip = Math.PI;
+    if (m === 'rapier') { PQ.setFromEuler(new THREE.Euler(0, t.rot, Math.PI)); addBody(t, { x: t.x, y: REST + 0.02, z: t.z }, PQ, true); }
+    else { dropBody(t); sync(t); }
+  }
+  physicsOn = m === 'rapier'; physAcc = 0; kick();
+}
+const themeState = { auto: true, palette: 'ember', mode: 'dark', daypart: 'evening' };
+function daypartNow() {
+  const h = Number(new Intl.DateTimeFormat('en-AU', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Australia/Sydney' }).format(new Date()));
+  return h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'day' : 'evening';
+}
+const rgba = (str) => { if (str[0] === '#') { const n = parseInt(str.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; } return str.match(/[\d.]+/g).slice(0, 3).map(Number); };
+const mixRGB = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const srgb = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
+const glowAt = (shape) => { const m = shape.match(/at ([\d.]+)% ([\d.]+)%/); return [Number(m[1]) / 100 * 1.4 - 0.2, Number(m[2]) / 100 * 1.4 - 0.2]; };   // where on screen a glow sits, 0..1
+function applyTheme() {
+  if (themeState.auto) {
+    themeState.daypart = daypartNow(); themeState.palette = DEFAULT_THEME[themeState.daypart];
+    themeState.mode = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  const { palette, mode, daypart } = themeState, P = PALETTES[palette][mode], dark = mode === 'dark';
+  const ground = rgba(P.ground), g = P.glows.map(rgba), shapes = SHAPES[daypart];
+  // the page wears the app's own tokens
+  const root = document.documentElement, css = (k, v) => root.style.setProperty(k, v);
+  root.dataset.mode = mode;
+  css('--ground', P.ground); css('--accent', P.accent); css('--on-accent', dark ? '#1a0f08' : '#ffffff');
+  P.glows.forEach((v, i) => css(`--glow${i + 1}`, v)); shapes.forEach((v, i) => css(`--shape${i + 1}`, v));
+  // the felt: the app's ground, dyed by the theme's main glow
+  const felt = dark ? mixRGB(ground, g[0], 0.24) : mixRGB(ground, g[0], 0.24).map((v) => v * 0.96);
+  table.material.color.copy(srgb(felt));
+  table.material.sheenColor.copy(srgb(mixRGB(felt, [255, 255, 255], dark ? 0.22 : 0.45)));
+  scene.background = srgb(ground);
+  // the pool of light takes the main glow's colour and leans toward where that glow sits now
+  const [sx, sy] = glowAt(shapes[0]), wx = (sx - 0.5) * 4, wz = (sy - 0.5) * 6;
+  pool.color.copy(srgb(mixRGB([255, 250, 242], g[0], dark ? 0.3 : 0.16)));
+  // it stays in front of the tiles so it never glares back at you off their polished tops
+  pool.position.set(wx * 1.1, 13, 3.2); pool.target.position.set(wx * 0.35, 0, wz * 0.22); TH.pool = dark ? 2.1 : 1.1;
+  key.color.copy(srgb(mixRGB([255, 246, 232], g[0], 0.08))); TH.key = dark ? 1.2 : 1.45; TH.shadow = dark ? 0.85 : 0.5; TH.fill = dark ? 0.32 : 0.24;
+  const [tx] = glowAt(shapes[1]);
+  side.color.copy(srgb(mixRGB([255, 255, 255], g[1], 0.6))); side.intensity = dark ? 0.45 : 0.22; side.position.set((tx - 0.5) * 16, 3.5, 2);
+  hemi.color.copy(srgb(mixRGB([255, 250, 244], g[0], 0.12))); hemi.groundColor.copy(srgb(felt)); TH.hemi = dark ? 0.24 : 0.5;
+  TH.rim = dark ? 0.5 : 0.2; TH.exposure = dark ? 1.02 : 0.9; TH.blob = dark ? 0.78 : 0.4;
+  // what the polished tiles reflect: the same room, in the same colours
+  const th = { felt: srgb(felt), sky: srgb(dark ? mixRGB([66, 64, 61], g[0], 0.15) : mixRGB([206, 204, 200], g[0], 0.12)),
+    softbox: srgb(mixRGB([255, 250, 242], g[0], 0.12)), side: srgb(mixRGB([255, 255, 255], g[1], 0.5)), sideX: tx < 0.5 ? -1 : 1 };
+  const old = envTex; envTex = pmrem.fromScene(studio(th), 0.04).texture; scene.environment = envTex; if (old) old.dispose();
+  // tile materials hold the environment themselves, so their reflection strength can be tuned on its own
+  if (typeof ivoryMat !== 'undefined') for (const m of tileMaterials()) { m.envMap = envTex; }
+  renderThemeUI(); applyParams();
+}
+const NAMES = { ember: 'Ember', tide: 'Tide', dune: 'Dune', rose: 'Rose', fern: 'Fern', dusk: 'Dusk', slate: 'Slate' };
+function renderThemeUI() {
+  const { palette, mode, daypart, auto } = themeState;
+  $('chips').innerHTML = Object.keys(PALETTES).map((id) => { const p = PALETTES[id][mode];
+    return `<button class="chip" type="button" data-p="${id}" aria-pressed="${palette === id}"><i style="background:radial-gradient(circle at 32% 30%, ${p.glows[0].replace(/\/ [\d.]+\)/, ')')}, ${p.ground} 78%)"></i>${NAMES[id]}</button>`; }).join('');
+  $('modes').innerHTML = [['auto', 'Automatic'], ['dark', 'Dark'], ['light', 'Light']].map(([m, l]) => `<button type="button" data-m="${m}" aria-pressed="${m === 'auto' ? auto : !auto && mode === m}">${l}</button>`).join('');
+  $('engines').innerHTML = [['rapier', 'Rapier physics'], ['shaped', 'Hand-shaped']].map(([e, l]) => `<button type="button" data-e="${e}" aria-pressed="${washMode === e}">${l}</button>`).join('');
+  $('dayparts').innerHTML = [['morning', 'Morning'], ['day', 'Day'], ['evening', 'Evening']].map(([d, l]) => `<button type="button" data-d="${d}" aria-pressed="${daypart === d}">${l}</button>`).join('');
+}
+$('theme').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.e) { setWashMode(b.dataset.e); renderThemeUI(); return; }
+  if (b.dataset.m === 'auto') themeState.auto = true;
+  else { themeState.auto = false; if (b.dataset.p) themeState.palette = b.dataset.p; if (b.dataset.m) themeState.mode = b.dataset.m; if (b.dataset.d) themeState.daypart = b.dataset.d; }
+  applyTheme();
+});
+$('themeBtn').addEventListener('click', () => { const open = $('theme').classList.toggle('hide') === false; $('themeBtn').setAttribute('aria-expanded', open); });
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (themeState.auto) applyTheme(); });
+setInterval(() => { if (themeState.auto && daypartNow() !== themeState.daypart) applyTheme(); }, 60000);
+
+
+// ---------- the tile: 38 × 28 × 20 mm, a quarter of it green ----------
+// Corners rounded 2.5 mm in plan, edges softened with a 1.1 mm rounded bevel.
+const MM = 1 / 28;
+const W = 28 * MM, L = 38 * MM, T = 20 * MM, JDT = T * 0.25, IVT = T - JDT, GAP = 0.16;
+const CORNER = 2.5 * MM, BEV = 1.1 * MM, REST = T / 2, SEAM = -T / 2 + JDT;
+// Tops and bottoms take 0..1 across the whole tile, so the face drawing lines up; sides use their own lengths.
+const tileUV = {
+  generateTopUV(g, v, a, b, c) { return [a, b, c].map((k) => new THREE.Vector2((v[k * 3] + W / 2) / W, (v[k * 3 + 1] + L / 2) / L)); },
+  generateSideWallUV(g, v, a, b, c, d) {
+    const P = (k) => [v[k * 3], v[k * 3 + 1], v[k * 3 + 2]], [A, B, C, D] = [a, b, c, d].map(P);
+    const alongX = Math.abs(A[1] - B[1]) < Math.abs(A[0] - B[0]);
+    return [A, B, C, D].map((p) => new THREE.Vector2(alongX ? p[0] : p[1], p[2]));
+  },
+};
+function slab(bottom, top) {
+  // rounded rectangle, shrunk by the bevel so the outside lands on the true size
+  const w = W / 2 - BEV, l = L / 2 - BEV, r = CORNER - BEV, sh = new THREE.Shape();
+  sh.moveTo(-w + r, -l); sh.lineTo(w - r, -l); sh.quadraticCurveTo(w, -l, w, -l + r); sh.lineTo(w, l - r); sh.quadraticCurveTo(w, l, w - r, l);
+  sh.lineTo(-w + r, l); sh.quadraticCurveTo(-w, l, -w, l - r); sh.lineTo(-w, -l + r); sh.quadraticCurveTo(-w, -l, -w + r, -l);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: top - bottom - 2 * BEV, bevelEnabled: true, bevelThickness: BEV, bevelSize: BEV, bevelSegments: 4, curveSegments: 6, UVGenerator: tileUV });
+  g.rotateX(-Math.PI / 2); g.translate(0, bottom + BEV, 0); g.computeVertexNormals();
+  return g;
+}
+// The two layers overlap by most of a bevel, so they meet in a fine line rather than a groove.
+const BURY = BEV * 0.8;
+const ivoryGeo = slab(SEAM - BURY, T / 2);
+const jadeGeo = slab(-T / 2, SEAM + BURY);
+// Every tile darkens a little near its neighbours (on the sides that face them) and near the felt,
+// the way real ambient light is blocked in tight gaps. All tiles share one list of where the others are.
+const AO = { tiles: { value: Array.from({ length: 20 }, () => new THREE.Vector4(0, 0, 0, -9)) }, count: { value: 0 } };
+// One set of uniforms shared by every tile material, so the editor changes every tile at once.
+const U = {
+  uKeyDir: { value: new THREE.Vector3(-0.5, 0.8, 0.2) }, uKeyColor: { value: new THREE.Color(1, 1, 1) },
+  uAoStrength: { value: 0.6 }, uAoRadius: { value: 0.34 },
+  // jade: light trapped inside
+  uJadeSss: { value: 0.55 }, uJadeSssColor: { value: new THREE.Color('#3fbf86') }, uJadeWrap: { value: 0.5 },
+  uJadeDistort: { value: 0.35 }, uJadePower: { value: 3 }, uJadeEdge: { value: 0.35 }, uJadeDepth: { value: 0.25 },
+  uJadeParallax: { value: 0.035 }, uJadeDeepMix: { value: 0.45 },
+  // bone: light gently absorbed
+  uBoneSss: { value: 0.25 }, uBoneSssColor: { value: new THREE.Color('#ffb27a') }, uBoneWarmShadow: { value: 0.08 },
+  uBoneEdge: { value: 0.35 }, uBoneAge: { value: 1 }, uBoneGreen: { value: 0.12 }, uJadeTint: { value: new THREE.Color('#0d6b47') },
+};
+function tileShader(mat, ivory) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTiles = AO.tiles; sh.uniforms.uTileCount = AO.count;
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAoWorld;\nvarying vec3 vLocal;\nvarying vec3 vViewObj;\nvarying vec3 vObjN;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vAoWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vLocal = transformed; vObjN = objectNormal;
+        vViewObj = transformed - (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;`);
+    let f = sh.fragmentShader.replace('#include <common>', `#include <common>
+      ${ivory ? '#define TILE_BONE' : '#define TILE_JADE'}
+      varying vec3 vAoWorld; varying vec3 vLocal; varying vec3 vViewObj; varying vec3 vObjN;
+      uniform vec4 uTiles[20]; uniform int uTileCount; uniform float uAoStrength, uAoRadius;
+      uniform vec3 uKeyDir, uKeyColor;
+      uniform float uJadeSss, uJadeWrap, uJadeDistort, uJadePower, uJadeEdge, uJadeDepth, uJadeParallax, uJadeDeepMix; uniform vec3 uJadeSssColor;
+      uniform float uBoneSss, uBoneWarmShadow, uBoneEdge, uBoneAge, uBoneGreen; uniform vec3 uBoneSssColor, uJadeTint;
+      #ifdef USE_MAP
+      uniform mat3 mapTransform;
+      #endif
+      float tileThin() {   // 1 at the rounded edges and corners, 0 across the broad faces: where the material is thinnest
+        vec3 la = abs(vLocal);
+        float nx = smoothstep(${(W / 2 - 0.08).toFixed(4)}, ${(W / 2).toFixed(4)}, la.x), nz = smoothstep(${(L / 2 - 0.08).toFixed(4)}, ${(L / 2).toFixed(4)}, la.z);
+        float ny = smoothstep(${(T / 2 - 0.07).toFixed(4)}, ${(T / 2).toFixed(4)}, la.y);
+        return max(max(nx * nz, nx * ny), nz * ny);
+      }`);
+    // jade: a polished surface over a few millimetres of cloudy stone, seen at two depths so it shifts as the tile turns
+    f = f.replace('#include <map_fragment>', `#ifdef TILE_JADE
+      #ifdef USE_MAP
+        vec4 shallowC = texture2D(map, vMapUv);
+        vec3 vo = normalize(vViewObj);
+        float onBroad = smoothstep(0.6, 0.95, abs(vObjN.y));
+        vec2 off = vec2(vo.x, -vo.z) / max(abs(vo.y), 0.3) * uJadeParallax * onBroad;
+        vec4 deepC = texture2D(map, vMapUv + mat2(mapTransform) * off, 1.5);
+        vec3 jadeC = mix(shallowC.rgb, deepC.rgb * 0.78, uJadeDeepMix);
+        float thinJ = tileThin();
+        jadeC = mix(jadeC * (1.0 - uJadeDepth * 0.5), jadeC * 1.35 + vec3(0.01, 0.03, 0.02), thinJ * uJadeEdge);   // deep where thick, lighter at the edges
+        diffuseColor.rgb *= jadeC;
+      #endif
+    #else
+      #include <map_fragment>
+    #endif`);
+    // bone ages warmer toward its base, where it meets the jade
+    f = f.replace('#include <color_fragment>', `#include <color_fragment>
+      #ifdef TILE_BONE
+        float hB = smoothstep(${SEAM.toFixed(4)}, ${(SEAM + IVT * 0.9).toFixed(4)}, vLocal.y);
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.94, 0.88, 0.76), vec3(1.0), hB), uBoneAge);
+      #endif`);
+    f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      float aoN = 1.0;
+      for (int i = 0; i < 20; i++) {
+        if (i >= uTileCount) break;
+        vec4 c = uTiles[i]; vec2 d2 = vAoWorld.xz - c.xy; float cs = cos(c.z), sn = sin(c.z);
+        vec2 l = vec2(cs * d2.x - sn * d2.y, sn * d2.x + cs * d2.y);
+        vec2 q = abs(l) - vec2(${(W / 2).toFixed(4)}, ${(L / 2).toFixed(4)});
+        float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+        if (vAoWorld.y < c.w + 0.02) { float o = clamp(1.0 - dist / uAoRadius, 0.0, 1.0) * smoothstep(0.004, 0.05, dist); aoN *= 1.0 - o * o * uAoStrength; }
+      }
+      aoN *= mix(1.0 - uAoStrength * 0.5, 1.0, smoothstep(0.0, 0.24, vAoWorld.y));
+      reflectedLight.indirectDiffuse *= aoN; reflectedLight.indirectSpecular *= aoN; reflectedLight.directDiffuse *= mix(1.0, aoN, 0.45);
+      vec3 Nw = normalize((vec4(normal, 0.0) * viewMatrix).xyz), Vw = normalize(cameraPosition - vAoWorld), Lw = normalize(uKeyDir);
+      float thinT = tileThin();
+      #ifdef TILE_JADE
+        // approximate subsurface scattering: light wraps past the terminator, and shines back through thin edges
+        float wrapJ = saturate((dot(Nw, Lw) + uJadeWrap) / (1.0 + uJadeWrap)) - saturate(dot(Nw, Lw));
+        float backJ = pow(saturate(dot(Vw, -normalize(Lw + Nw * uJadeDistort))), uJadePower);
+        float dens = 0.65 + 0.7 * dot(diffuseColor.rgb, vec3(2.2, 1.0, 1.6));   // lighter stone transmits more
+        vec3 sss = uJadeSssColor * uKeyColor * (wrapJ * 0.6 + 0.2 + backJ * (0.5 + thinT * 1.8)) * dens;
+        reflectedLight.indirectDiffuse += sss * uJadeSss * aoN;
+      #endif
+      #ifdef TILE_BONE
+        // shallow scattering: a soft warm wrap into the shadow side, warmth kept in the shade, a glow through thin edges
+        float wrapB = saturate((dot(Nw, Lw) + 0.6) / 1.6) - saturate(dot(Nw, Lw));
+        reflectedLight.indirectDiffuse += uBoneSssColor * uKeyColor * wrapB * uBoneSss * diffuseColor.rgb;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.82, 0.6) * uBoneWarmShadow * aoN;
+        float rimB = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.0);
+        reflectedLight.indirectDiffuse += vec3(1.0, 0.85, 0.64) * rimB * thinT * uBoneEdge * diffuseColor.rgb;
+        // a little green thrown up from the jade onto the bone just above it
+        float nearJade = 1.0 - smoothstep(${SEAM.toFixed(4)}, ${(SEAM + 0.16).toFixed(4)}, vLocal.y);
+        reflectedLight.indirectDiffuse += uJadeTint * nearJade * uBoneGreen * diffuseColor.rgb;
+      #endif`);
+    sh.fragmentShader = f;
+  };
+  mat.customProgramCacheKey = () => 'tile-v2-' + (ivory ? 'bone' : 'jade');
+  return mat;
+}
+const UPV = new THREE.Vector3();
+function updateAO() {
+  let n = 0;
+  for (const t of tiles) {
+    if (!t.g.visible || n >= 20) continue;
+    UPV.set(0, 1, 0).applyQuaternion(t.g.quaternion);
+    if (Math.abs(UPV.y) < 0.97 || t.g.position.y > REST + 0.08) continue;
+    PE.setFromQuaternion(t.g.quaternion, 'YXZ');
+    AO.tiles.value[n++].set(t.g.position.x, t.g.position.z, PE.y, t.g.position.y + T / 2);
+  }
+  AO.count.value = n;
+}
+const ivoryMat = new THREE.MeshPhysicalMaterial({ map: ivoryMap, roughnessMap: ivoryRough, roughness: 1, metalness: 0, normalMap: grainNormal, normalScale: new THREE.Vector2(0.12, 0.12), clearcoat: 0.14, clearcoatRoughness: 0.28, ior: 1.54 });
+ivoryMap.repeat.set(1.2, 1.2);
+tileShader(ivoryMat, true);
+const jadeBase = new THREE.MeshPhysicalMaterial({ map: jadeMap, roughnessMap: jadeRough, roughness: 1, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.06, ior: 1.65 });
+
+// Carved faces: the drawing is cut into the porcelain, painted matte at the bottom of the cut.
+const FW = 440, FH = Math.round(FW * L / W);   // 440 px: a third of the memory of 600 px, still crisp on a phone
+const faceMats = new Map();
+function blur(src, w, h, r) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), k = 2 * r + 1;
+  for (let y = 0; y < h; y++) { let acc = 0; for (let x = -r; x <= r; x++) acc += src[y * w + Math.min(w - 1, Math.max(0, x))]; for (let x = 0; x < w; x++) { tmp[y * w + x] = acc / k; acc += src[y * w + Math.min(w - 1, x + r + 1)] - src[y * w + Math.max(0, x - r)]; } }
+  for (let x = 0; x < w; x++) { let acc = 0; for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x]; for (let y = 0; y < h; y++) { out[y * w + x] = acc / k; acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; } }
+  return out;
+}
+const ivoryRoughCanvas = ivoryRough.image;
+function loadFace(face) {
+  if (faceMats.has(face.name)) return Promise.resolve(faceMats.get(face.name));
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const ink = document.createElement('canvas'); ink.width = FW; ink.height = FH;
+      const ix = ink.getContext('2d'); const iw = FW * 0.78, ih = iw * 4 / 3;
+      ix.drawImage(img, (FW - iw) / 2, (FH - ih) / 2, iw, ih);
+      const id = ix.getImageData(0, 0, FW, FH).data;
+      const a = new Float32Array(FW * FH); for (let i = 0; i < a.length; i++) a[i] = id[i * 4 + 3] / 255;
+      const wall = blur(blur(a, FW, FH, 1), FW, FH, 1), core = blur(a, FW, FH, 2), halo = blur(a, FW, FH, 3);
+      const col = document.createElement('canvas'); col.width = FW; col.height = FH;
+      const cx = col.getContext('2d'); cx.drawImage(ivoryCanvas, 0, 0, FW, FH);
+      const rc = document.createElement('canvas'); rc.width = FW; rc.height = FH; const rx = rc.getContext('2d'); rx.drawImage(ivoryRoughCanvas, 0, 0, FW, FH);
+      const cd = cx.getImageData(0, 0, FW, FH), c = cd.data, rd = rx.getImageData(0, 0, FW, FH), rr = rd.data;
+      const nrm = new Uint8ClampedArray(FW * FH * 4);
+      for (let i = 0; i < a.length; i++) {
+        const p = a[i];
+        const shade = 1 - Math.min(1, halo[i] * 1.5) * 0.1 * (1 - p);
+        const deep = 0.66 + 0.34 * Math.min(1, Math.max(0, (core[i] - 0.45) / 0.5));
+        const lum = id[i * 4] * 0.3 + id[i * 4 + 1] * 0.59 + id[i * 4 + 2] * 0.11;
+        for (let k = 0; k < 3; k++) c[i * 4 + k] = c[i * 4 + k] * shade * (1 - p) + (lum + (id[i * 4 + k] - lum) * 0.8) * 0.82 * deep * p;
+        const base = rr[i * 4 + 1];
+        rr[i * 4] = 255 * (1 - p);                 // R: clearcoat, none in the paint
+        rr[i * 4 + 1] = base * (1 - p) + 200 * p;  // G: roughness, matte paint
+      }
+      cx.putImageData(cd, 0, 0); rx.putImageData(rd, 0, 0);
+      const k = 7.5;
+      for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+        const i = y * FW + x;
+        const hx = wall[y * FW + Math.min(FW - 1, x + 1)] - wall[y * FW + Math.max(0, x - 1)];
+        const hy = wall[Math.min(FH - 1, y + 1) * FW + x] - wall[Math.max(0, y - 1) * FW + x];
+        const gx = (x * 1.6) % GS | 0, gy = (y * 1.6) % GS | 0;   // the bone's grain, baked in around the carving
+        const ghx = (grainH[gy * GS + (gx + 1) % GS] - grainH[gy * GS + (gx + GS - 1) % GS]) * 0.12 * (1 - a[i]), ghy = (grainH[((gy + 1) % GS) * GS + gx] - grainH[((gy + GS - 1) % GS) * GS + gx]) * 0.12 * (1 - a[i]);
+        let nx = hx * k - ghx, ny = -hy * k + ghy, nz = 1; const l = Math.hypot(nx, ny, nz);
+        nrm[i * 4] = (nx / l * 0.5 + 0.5) * 255; nrm[i * 4 + 1] = (ny / l * 0.5 + 0.5) * 255; nrm[i * 4 + 2] = (nz / l * 0.5 + 0.5) * 255; nrm[i * 4 + 3] = 255;
+      }
+      const nc = document.createElement('canvas'); nc.width = FW; nc.height = FH; nc.getContext('2d').putImageData(new ImageData(nrm, FW, FH), 0, 0);
+      const nTex = tex(nc, false, false), rTex = tex(rc, false, false), cTex = tex(col, true, false);
+      const m = new THREE.MeshPhysicalMaterial({ map: cTex, normalMap: nTex, normalScale: new THREE.Vector2(P.carve.depth, P.carve.depth), roughnessMap: rTex, roughness: P.bone.roughness / 0.38, metalness: 0, clearcoat: P.bone.clearcoat, clearcoatMap: rTex, clearcoatRoughness: P.bone.clearcoatRoughness, clearcoatNormalMap: nTex, ior: P.bone.ior, envMap: envTex, envMapIntensity: P.bone.env });
+      tileShader(m, true); faceMats.set(face.name, m); res(m);
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(face.svg);
+  });
+}
+
+// A soft contact shadow under each tile
+const BW = W + 0.4, BH = L + 0.4;
+const blobTex = (() => {
+  const w = 128, h = Math.round(128 * BH / BW), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'), img = x.createImageData(w, h), r = CORNER;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const px = (i / w - 0.5) * BW, pz = (j / h - 0.5) * BH;
+    const qx = Math.abs(px) - (W / 2 - r), qz = Math.abs(pz) - (L / 2 - r);
+    const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
+    const v = Math.max(0, Math.min(1, 1 - (d + 0.015) / 0.14));
+    img.data[(j * w + i) * 4 + 3] = 255 * Math.pow(v, 1.8);
+  }
+  x.putImageData(img, 0, 0); return new THREE.CanvasTexture(c);
+})();
+const blobGeo = new THREE.PlaneGeometry(BW, BH); blobGeo.rotateX(-Math.PI / 2);
+let blobStrength = 0.78;
+const blobBase = new THREE.MeshBasicMaterial({ color: '#000', map: blobTex, transparent: true, depthWrite: false, opacity: 0.78 });
+
+let tileSeed = 1;
+const jadeMats = new Set();
+function makeTile() {
+  const g = new THREE.Group();
+  const r = rng(tileSeed++ * 7919);
+  const iv = new THREE.Mesh(ivoryGeo, [ivoryMat, ivoryMat]); iv.castShadow = iv.receiveShadow = true;
+  // each tile shows its own patch of the jade, turned its own way
+  const jm = jadeBase.clone(); const jt = jadeMap.clone(); jt.repeat.set(0.45, 0.45); jt.center.set(0.5, 0.5); jt.offset.set(r(), r()); jt.rotation = r() * Math.PI * 2;
+  jm.map = jt; jm.envMap = envTex; tileShader(jm, false); jadeMats.add(jm);
+  const jd = new THREE.Mesh(jadeGeo, jm); jd.castShadow = jd.receiveShadow = true;
+  g.add(iv, jd); scene.add(g);
+  const blob = new THREE.Mesh(blobGeo, blobBase.clone()); blob.renderOrder = 1; scene.add(blob);
+  const tile = { g, iv, blob, body: null, faceName: null, up: false, busy: false, gone: false, x: 0, z: 0, y: REST, rot: 0, flip: Math.PI, s: 1 };
+  iv.userData.tile = jd.userData.tile = tile;
+  return tile;
+}
+const UP = new THREE.Vector3(), EUL = new THREE.Euler();
+function shadowFor(t) {
+  const lift = Math.max(0, t.g.position.y - REST);
+  UP.set(0, 1, 0).applyQuaternion(t.g.quaternion); const flat = Math.abs(UP.y);
+  EUL.setFromQuaternion(t.g.quaternion, 'YXZ');
+  t.blob.position.set(t.g.position.x, 0.003, t.g.position.z); t.blob.rotation.y = EUL.y;
+  t.blob.scale.setScalar(t.g.scale.x * (1 + lift * 0.35));
+  t.blob.material.opacity = blobStrength * Math.max(0, 1 - lift * 1.1) * Math.pow(flat, 4);
+  t.blob.visible = t.g.visible && t.blob.material.opacity > 0.01;
+}
+function sync(t) { t.g.position.set(t.x, t.y, t.z); t.g.rotation.set(0, t.rot, t.flip); t.g.scale.setScalar(t.s); shadowFor(t); }
+function setFace(t, name) { t.faceName = name; t.iv.material = [faceMats.get(name), ivoryMat]; }
+function removeTile(t) { scene.remove(t.g, t.blob); dropBody(t); jadeMats.delete(t.g.children[1].material); }
+
+// ---------- physics: Rapier ----------
+// Each tile is a solid block with the tile's own rounded edges (a round cuboid), sliding on felt.
+// In the wash the tiles are kept flat (they can spin but never tip) and are pushed only while you swirl.
+mark('textures + materials built'); await RAPIER.init(); mark('physics ready');
+const world = new RAPIER.World({ x: 0, y: -200, z: 0 });
+world.timestep = 1 / 120; world.numSolverIterations = 8;
+world.createCollider(RAPIER.ColliderDesc.cuboid(30, 0.5, 30).setTranslation(0, -0.5, 0).setFriction(0.55));
+const BX = 2.05, BZ = 3.15;   // the play area, kept on screen by invisible walls
+for (const [x, z, hx, hz] of [[-BX - 0.5, 0, 0.5, 10], [BX + 0.5, 0, 0.5, 10], [0, -BZ - 0.5, 10, 0.5], [0, BZ + 0.5, 10, 0.5]])
+  world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 3, hz).setTranslation(x, 3, z).setFriction(0.1));
+const tileCollider = () => RAPIER.ColliderDesc.roundCuboid(W / 2 - BEV, T / 2 - BEV, L / 2 - BEV, BEV).setDensity(1 / (W * T * L)).setFriction(0.32).setRestitution(0.08);
+function addBody(t, pos, quat, flat) {
+  const b = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
+    .setLinearDamping(0.3).setAngularDamping(1.2).setCcdEnabled(true).enabledRotations(!flat, true, !flat));
+  world.createCollider(tileCollider(), b);
+  t.body = b; return b;
+}
+function dropBody(t) { if (t.body) { world.removeRigidBody(t.body); t.body = null; } }
+let physicsOn = false, physAcc = 0;
+function stepPhysics(dt) {
+  physAcc = Math.min(physAcc + dt, 4 / 120);
+  while (physAcc >= 1 / 120) { world.step(); physAcc -= 1 / 120; }
+  let awake = false;
+  for (const t of tiles) {
+    const b = t.body; if (!b) continue;
+    const p = b.translation(), q = b.rotation();
+    if (![p.x, p.y, p.z].every(Number.isFinite)) { b.setTranslation({ x: 0, y: 2, z: 0 }, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); continue; }
+    t.g.position.set(p.x, p.y, p.z); t.g.quaternion.set(q.x, q.y, q.z, q.w); shadowFor(t);
+    if (!b.isSleeping()) awake = true;
+  }
+  return awake;
+}
+const PV = new THREE.Vector3(), PQ = new THREE.Quaternion(), PE = new THREE.Euler();
+// The Rapier wash: the same swirl, but as pushes on real blocks, so they knock, spin and slide past each other.
+function swirlPush(dt) {
+  updateSwirl(dt);
+  const fsp = finger.down ? Math.hypot(finger.vx || 0, finger.vz || 0) : 0;
+  const active = swirl.omega !== 0 || fsp > 0.3;
+  let moving = active;
+  for (const t of tiles) {
+    const b = t.body; if (!b) continue;
+    const p = b.translation(), v = b.linvel();
+    const cx = p.x, cz = p.z / K_SWIRL, rho = Math.hypot(cx, cz) || 0.001;
+    const tx = -cz / rho, tz = cx / rho, rx = cx / rho, rz = cz / rho;
+    const w = swirl.omega * (t.r0 === RING_IN ? 1.25 : 1);
+    const hold = Math.min(1, Math.abs(swirl.omega) / 1.2) * 4.5;
+    let dx = tx * w * rho + rx * (t.r0 - rho) * hold, dz = (tz * w * rho + rz * (t.r0 - rho) * hold) * K_SWIRL;
+    // tiles near your finger are also dragged the way you swipe, whatever the direction
+    const ox = p.x - finger.tx, oz = p.z - finger.tz, fd = Math.hypot(ox, oz);
+    if (fsp > 0.3 && fd < 1.6) { const wgt = 1 - fd / 1.6; dx += finger.vx * wgt; dz += finger.vz * wgt; }
+    if (active) {
+      b.setLinearDamping(0.3); b.setAngularDamping(1.2);
+      const k = 1 - Math.exp(-dt * 24), m = b.mass();
+      b.applyImpulse({ x: (dx - v.x) * k * m, y: 0, z: (dz - v.z) * k * m }, true);
+      // and a light turn toward the way it travels
+      const sp = Math.hypot(v.x, v.z);
+      if (sp > 0.2) { PQ.set(...['x', 'y', 'z', 'w'].map((c) => b.rotation()[c])); PE.setFromQuaternion(PQ, 'YXZ');
+        let diff = Math.atan2(v.x, v.z) - PE.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); if (diff > Math.PI / 2) diff -= Math.PI; if (diff < -Math.PI / 2) diff += Math.PI;
+        b.applyTorqueImpulse({ x: 0, y: diff * 0.025 * Math.min(1, sp / 2), z: 0 }, true); }
+      moving = true;
+    } else { b.setLinearDamping(14); b.setAngularDamping(14); }   // no swirl, no drift: the felt stops them at once
+  }
+  return moving;
+}
+
+// ---------- camera ----------
+const camera = new THREE.PerspectiveCamera(18, 1, 0.1, 300);
+let pixelRatio = Math.min(devicePixelRatio, 2);
+
+// ---------- pushing the look parameters into the scene ----------
+function tileMaterials() { return [ivoryMat, jadeBase, ...jadeMats, ...faceMats.values()]; }
+function applyParams(p = P) {
+  const J = p.jade, B = p.bone, Li = p.light;
+  for (const m of [jadeBase, ...jadeMats]) { m.roughness = J.roughness / 0.2; m.clearcoat = J.clearcoat; m.clearcoatRoughness = J.clearcoatRoughness; m.ior = J.ior; m.envMapIntensity = J.env * Li.environment; }
+  U.uJadeSss.value = J.sss; U.uJadeSssColor.value.set(J.sssColor); U.uJadeWrap.value = J.wrap; U.uJadeDistort.value = J.distortion; U.uJadePower.value = J.power;
+  U.uJadeEdge.value = J.edgeLight; U.uJadeDepth.value = J.depthDarken; U.uJadeParallax.value = J.parallax; U.uJadeDeepMix.value = J.deepMix;
+  for (const m of [ivoryMat, ...faceMats.values()]) { m.roughness = B.roughness / 0.38; m.clearcoat = B.clearcoat; m.clearcoatRoughness = B.clearcoatRoughness; m.ior = B.ior; m.envMapIntensity = B.env * Li.environment; }
+  ivoryMat.normalScale.setScalar(B.grain);
+  for (const m of faceMats.values()) m.normalScale.setScalar(p.carve.depth);
+  U.uBoneSss.value = B.sss; U.uBoneSssColor.value.set(B.sssColor); U.uBoneWarmShadow.value = B.warmShadow; U.uBoneEdge.value = B.edgeGlow; U.uBoneAge.value = B.ageing; U.uBoneGreen.value = B.greenBounce;
+  // lights: the theme's values, scaled by the editor
+  const a = THREE.MathUtils.degToRad(Li.keyAngle), r = 6.96;
+  key.position.set(Math.sin(a) * r, Li.keyHeight, Math.cos(a) * r); key.intensity = TH.key * Li.key;
+  key.shadow.intensity = Math.min(1, TH.shadow * p.shadow.strength);
+  fill.position.set(-Math.sin(a) * r * 0.9, 6, -Math.cos(a) * r * 0.9); fill.color.set(Li.fillColor); fill.intensity = TH.fill * Li.fill;   // opposite the key, cooler
+  pool.intensity = TH.pool * Li.pool; hemi.intensity = TH.hemi * Li.ambient; rimLight.intensity = TH.rim * Li.rim;
+  scene.environmentIntensity = 1.1 * Li.environment; renderer.toneMappingExposure = TH.exposure * Li.exposure;
+  blobStrength = TH.blob * p.shadow.contact; U.uAoStrength.value = p.shadow.ao; U.uAoRadius.value = p.shadow.aoRadius;
+  U.uKeyDir.value.copy(key.position).normalize(); U.uKeyColor.value.copy(key.color).multiplyScalar(key.intensity);
+  // performance switches
+  if (renderer.shadowMap.enabled !== p.perf.shadows) { renderer.shadowMap.enabled = p.perf.shadows; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); }
+  const pr = Math.min(devicePixelRatio, p.perf.pixelRatio);
+  if (Math.abs(pr - renderer.getPixelRatio()) > 0.01) { pixelRatio = pr; renderer.setPixelRatio(pr); fitW = 0; placeCamera(); }
+  if (typeof tiles !== 'undefined') for (const t of tiles) shadowFor(t);
+  kick();
+}
+
+// ---------- cinematic camera moves ----------
+const cine = { dist: 1, pitch: 0, yaw: 0 };
+function shot(to, dur, delay = 0) {
+  if (REDUCE) { Object.assign(cine, to); placeCamera(); return Promise.resolve(); }
+  const from = { ...cine };
+  return tween(dur, (p) => { const e = ease.inOut(p); for (const k in to) cine[k] = from[k] + (to[k] - from[k]) * e; placeCamera(); }, delay);
+}
+
+// ---------- the wash: a guided swirl ----------
+// Tiles flow around in a vortex that follows the circles your finger draws. Motion is shaped by hand
+// (no collisions to go wrong): each tile is steered around its ring, eased apart from its neighbours,
+// and turned to face the way it travels. Lift your finger and the swirl coasts to a stop.
+const K_SWIRL = 1.5, RING_IN = 0.52, RING_OUT = 1.42;
+const swirl = { omega: 0, fa: null };
+// tiles are rectangles, so they are kept apart as rectangles (separating axes), with a hair of space
+const HW = W / 2 + 0.03, HL = L / 2 + 0.03;
+function collide(a, b) {
+  const ax = [[Math.cos(a.rot), -Math.sin(a.rot)], [Math.sin(a.rot), Math.cos(a.rot)]], bx = [[Math.cos(b.rot), -Math.sin(b.rot)], [Math.sin(b.rot), Math.cos(b.rot)]];
+  const dx = b.x - a.x, dz = b.z - a.z; let best = null;
+  for (const n of [...ax, ...bx]) {
+    const ra = HW * Math.abs(ax[0][0] * n[0] + ax[0][1] * n[1]) + HL * Math.abs(ax[1][0] * n[0] + ax[1][1] * n[1]);
+    const rb = HW * Math.abs(bx[0][0] * n[0] + bx[0][1] * n[1]) + HL * Math.abs(bx[1][0] * n[0] + bx[1][1] * n[1]);
+    const dn = dx * n[0] + dz * n[1], o = ra + rb - Math.abs(dn);
+    if (o <= 0) return null;
+    if (!best || o < best.o) best = { o, nx: dn < 0 ? -n[0] : n[0], nz: dn < 0 ? -n[1] : n[1] };
+  }
+  return best;
+}
+function relax(iter) {
+  for (let k = 0; k < iter; k++) for (let i = 0; i < tiles.length; i++) for (let j = i + 1; j < tiles.length; j++) {
+    const a = tiles[i], b = tiles[j], c = collide(a, b);
+    if (c) { const o = c.o / 2; a.x -= c.nx * o; a.z -= c.nz * o; b.x += c.nx * o; b.z += c.nz * o; }
+  }
+}
+function updateSwirl(dt) {
+  if (finger.down) {
+    const fx = finger.tx, fz = finger.tz / K_SWIRL, a = Math.atan2(fz, fx), r = Math.hypot(fx, fz);
+    if (swirl.fa !== null && r > 0.2) {
+      let da = a - swirl.fa; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const fo = Math.max(-5, Math.min(5, da / dt));
+      swirl.omega += (fo - swirl.omega) * (1 - Math.exp(-dt * 28));
+    }
+    swirl.fa = a;
+    if (performance.now() - (finger.movedAt || 0) > 70) { swirl.omega = 0; finger.vx = finger.vz = 0; }   // a still finger means still tiles
+    if (Math.abs(swirl.omega) < 0.12) swirl.omega = 0;
+  } else { swirl.fa = null; swirl.omega = 0; finger.vx = finger.vz = 0; }   // no coasting: lift your finger and the tiles stop
+  if (phase === 'wash' && finger.down) wash += (Math.abs(swirl.omega) + Math.hypot(finger.vx || 0, finger.vz || 0) * 0.18) * dt;
+}
+function stepSwirl(dt) {
+  updateSwirl(dt);
+  let moving = Math.abs(swirl.omega) > 0;
+  for (const t of tiles) {
+    const cx = t.x, cz = t.z / K_SWIRL, rho = Math.hypot(cx, cz) || 0.001;
+    const tx = -cz / rho, tz = cx / rho, rx = cx / rho, rz = cz / rho;
+    const w = swirl.omega * (t.r0 === RING_IN ? 1.25 : 1);                 // the inner ring turns a little faster
+    // flow around the ring; the pull back to the ring only acts while you are swirling, so a still finger means still tiles
+    const hold = Math.min(1, Math.abs(swirl.omega) / 1.2) * 4.5;
+    const dx = tx * w * rho + rx * (t.r0 - rho) * hold, dz = tz * w * rho + rz * (t.r0 - rho) * hold;
+    const blend = swirl.omega === 0 ? 1 : 1 - Math.exp(-dt * 14);
+    t.vx += (dx - t.vx) * blend; t.vz += (dz * K_SWIRL - t.vz) * blend;
+  }
+  if (swirl.omega !== 0) for (let i = 0; i < tiles.length; i++) for (let j = i + 1; j < tiles.length; j++) {   // ease apart, never overlap
+    const a = tiles[i], b = tiles[j], c = collide(a, b);
+    if (c) { const { nx, nz } = c, o = c.o * 0.35; a.x -= nx * o; a.z -= nz * o; b.x += nx * o; b.z += nz * o;
+      const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv < 0) { a.vx += nx * rv * 0.5; a.vz += nz * rv * 0.5; b.vx -= nx * rv * 0.5; b.vz -= nz * rv * 0.5; } }
+  }
+  for (const t of tiles) {
+    t.x += t.vx * dt; t.z += t.vz * dt;
+    const sp = Math.hypot(t.vx, t.vz);
+    if (sp < 0.02) { t.vx = t.vz = 0; }
+    else {                                                      // turn to face the way it travels
+      let diff = Math.atan2(t.vx, t.vz) - t.rot; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      if (diff > Math.PI / 2) diff -= Math.PI; if (diff < -Math.PI / 2) diff += Math.PI;
+      t.rot += diff * Math.min(1, dt * (0.8 + sp * 1.6));
+      moving = true;
+    }
+    t.y = REST; sync(t);
+  }
+  return moving;
+}
+
+// ---------- tweens ----------
+const tweens = [];
+const ease = { out: (p) => 1 - Math.pow(1 - p, 3), inOut: (p) => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2 };
+function tween(dur, fn, delay = 0) { return new Promise((res) => { tweens.push({ t0: performance.now() + delay, dur: REDUCE ? Math.min(dur, 180) : dur, fn, res }); kick(); }); }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- camera: 65°, long lens ----------
+const target = new THREE.Vector3(0, 0, 0.08);
+const COLS = 3, ROWS = 4;
+const slots = []; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) slots.push({ x: (c - (COLS - 1) / 2) * (W + GAP), z: (r - (ROWS - 1) / 2) * (L + GAP) });
+const EL = THREE.MathUtils.degToRad(65);
+let sway = { yaw: 0, pitch: 0, vy: 0, vp: 0 }, fitDist = 0, fitW = 0, fitH = 0;
+function placeCamera() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  const hx = (COLS * W + (COLS - 1) * GAP) / 2 + 0.3, hz = (ROWS * L + (ROWS - 1) * GAP) / 2 + 0.3;
+  const pts = []; for (const x of [-hx, hx]) for (const z of [-hz, hz]) for (const y of [0, T]) pts.push(new THREE.Vector3(x, y, z));
+  const put = (dist, yaw, pitch) => { const el = EL + pitch; camera.position.set(target.x + Math.sin(yaw) * Math.cos(el) * dist, target.y + Math.sin(el) * dist, target.z + Math.cos(yaw) * Math.cos(el) * dist); camera.lookAt(target); camera.updateMatrixWorld(); };
+  if (!fitDist || w !== fitW || h !== fitH) {
+    let lo = 4, hi = 140;
+    for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2; put(mid, 0, 0); const ok = pts.every((p) => { const v = p.clone().project(camera); return Math.abs(v.x) < 0.94 && v.y < 0.74 && v.y > -0.7; }); if (ok) hi = mid; else lo = mid; }
+    fitDist = hi; fitW = w; fitH = h;
+  }
+  put(fitDist * cine.dist, sway.yaw + cine.yaw, sway.pitch + cine.pitch);
+}
+addEventListener('resize', () => { placeCamera(); kick(); });
+
+// ---------- game ----------
+let phase = 'loading', round = 1, flips = 0, tiles = [], wash = 0, upTiles = [], startTime = 0;
+const WASH_NEED = 6, WASH_VIEW = 1.16;
+const day = new Date(Date.now() - 2 * 3600e3).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+let ds = 2166136261; for (const ch of day) ds = Math.imul(ds ^ ch.charCodeAt(0), 16777619);
+const dayRand = (() => { let s = ds >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
+const order = FACES.map((f, i) => i); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(dayRand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+const todays = [0, 1, 2].map((r) => order.slice(r * 6, r * 6 + 6).map((i) => FACES[i]));
+$('number').textContent = '#' + (Math.round((Date.parse(day) - Date.parse('2026-12-20')) / 864e5) + 1);
+
+function ui() {
+  $('status').textContent = `Round ${round} of 3 · ${flips} ${flips === 1 ? 'flip' : 'flips'}`;
+  const washing = phase === 'wash';
+  $('meter').classList.toggle('hide', !washing);
+  $('meterFill').style.width = `${Math.min(1, wash / WASH_NEED) * 100}%`;
+  $('action').classList.toggle('hide', !(washing && wash >= WASH_NEED));
+  if (washing && wash >= WASH_NEED && $('hint').textContent !== 'Washed. Tap Deal when you are ready') hint('Washed. Tap Deal when you are ready');
+}
+function hint(t) { $('hint').textContent = t; }
+const V = new THREE.Vector3(), Q = new THREE.Quaternion();
+
+async function newRound() {
+  await Promise.all(todays[round - 1].map(loadFace));
+  tiles.forEach(removeTile); tiles = []; wash = 0; upTiles = [];
+  phase = 'drop'; ui(); hint(round === 1 ? 'Draw circles to wash the tiles' : 'Fresh tiles. Swirl them again');
+  swirl.omega = 0; swirl.fa = null;
+  // opening shot: low and close, sweeping up to the table as the tiles fall; later rounds come in from a new angle
+  if (round === 1) { Object.assign(cine, { dist: 0.48, pitch: -0.62, yaw: 0.6 }); placeCamera(); shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 2600, 150); }
+  else { const side = round === 2 ? -1 : 1; Object.assign(cine, { dist: 0.78, pitch: -0.3, yaw: 0.4 * side }); placeCamera(); shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 1900, 100); }
+  physicsOn = false;
+  // tiles fall flat into two loose rings: four inside, eight around them
+  const spin = Math.random() * Math.PI * 2;
+  for (let i = 0; i < 12; i++) {
+    const t = makeTile(); tiles.push(t);
+    const inner = i < 4, n = inner ? 4 : 8, k = inner ? i : i - 4;
+    const a = spin + (k / n) * Math.PI * 2 + (inner ? 0.4 : 0) + (Math.random() - 0.5) * 0.25;
+    t.r0 = inner ? RING_IN : RING_OUT;
+    t.x = Math.cos(a) * t.r0; t.z = Math.sin(a) * t.r0 * K_SWIRL; t.vx = t.vz = 0;
+    t.rot = Math.atan2(-Math.sin(a), Math.cos(a) / K_SWIRL) + (Math.random() - 0.5) * 0.4; t.flip = Math.PI;
+  }
+  relax(40);
+  if (washMode === 'rapier') {
+    physicsOn = true; physAcc = 0; world.gravity = { x: 0, y: -200, z: 0 };
+    tiles.forEach((t) => { t.g.visible = false; t.blob.visible = false; });   // hidden until it starts to fall
+    tiles.forEach((t, i) => setTimeout(() => {
+      PQ.setFromEuler(new THREE.Euler(0, t.rot, Math.PI));
+      addBody(t, { x: t.x, y: 1.6 + Math.random() * 1.4, z: t.z }, PQ, true);
+      const p0 = t.body.translation(); t.g.position.set(p0.x, p0.y, p0.z); t.g.quaternion.copy(PQ); t.g.visible = true; shadowFor(t);
+      t.body.setAngvel({ x: 0, y: (Math.random() - 0.5) * 2, z: 0 }, true); kick();
+    }, i * 55 + Math.random() * 40));
+  } else for (let i = 0; i < 12; i++) {
+    const t = tiles[i];
+    const y0 = 2.4 + Math.random() * 1.6, d = i * 55 + Math.random() * 40;
+    t.y = y0; sync(t);
+    tween(560, (p) => {
+      const fall = Math.min(1, p / 0.72), e = fall * fall;
+      t.y = REST + (y0 - REST) * (1 - e) + (p > 0.72 ? Math.sin((p - 0.72) / 0.28 * Math.PI) * 0.06 : 0);
+      if (p >= 1) t.y = REST; sync(t);
+    }, d);
+  }
+  kick();
+  await wait(REDUCE ? 300 : round === 1 ? 2300 : 1500);
+  document.body.classList.add('play');
+  if (REDUCE) { await settle(); return; }
+  phase = 'wash'; ui(); kick();
+}
+
+async function settle() {
+  phase = 'settle'; ui(); hint(''); swirl.omega = 0;
+  shot({ dist: 1 }, 700);
+  physicsOn = false;
+  const free = slots.map((s, i) => i), pairs = [];
+  const byDist = [...tiles].sort((a, b) => Math.hypot(b.g.position.x, b.g.position.z) - Math.hypot(a.g.position.x, a.g.position.z));
+  for (const t of byDist) { let best = 0, bd = 1e9; free.forEach((si, k) => { const d = Math.hypot(slots[si].x - t.g.position.x, slots[si].z - t.g.position.z); if (d < bd) { bd = d; best = k; } }); pairs.push([t, slots[free.splice(best, 1)[0]]]); }
+  const names = todays[round - 1].flatMap((f) => [f.name, f.name]);
+  for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+  tiles.forEach((t, i) => { setFace(t, names[i]); dropBody(t); });
+  const qEnd = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI));
+  await Promise.all(pairs.map(([t, s], i) => {
+    const p0 = t.g.position.clone(), q0 = t.g.quaternion.clone(), q = new THREE.Quaternion();
+    return tween(600, (p) => {
+      const e = ease.inOut(p);
+      t.g.position.set(p0.x + (s.x - p0.x) * e, p0.y + (REST - p0.y) * e + Math.sin(p * Math.PI) * 0.45, p0.z + (s.z - p0.z) * e);
+      q.slerpQuaternions(q0, qEnd, e); t.g.quaternion.copy(q); shadowFor(t);
+      if (p >= 1) { t.x = s.x; t.z = s.z; t.y = REST; t.rot = 0; t.flip = Math.PI; sync(t); }
+    }, i * 40);
+  }));
+  phase = 'play'; startTime = startTime || performance.now(); ui(); hint('Flip two tiles to find a pair');
+}
+
+async function flipUp(t) {
+  t.busy = true; flips++; ui();
+  const f0 = t.flip;
+  await tween(500, (p) => { t.flip = f0 - Math.PI * ease.inOut(p); t.y = REST + Math.sin(p * Math.PI) * 0.8; sync(t); });
+  t.flip = 0; t.up = true; t.busy = false; sync(t);
+}
+async function flipDown(t, delay) {
+  t.busy = true;
+  await tween(440, (p) => { t.flip = Math.PI * ease.inOut(p); t.y = REST + Math.sin(p * Math.PI) * 0.6; sync(t); }, delay);
+  t.flip = Math.PI; t.up = false; t.busy = false; sync(t);
+}
+async function pick(t) {
+  if (phase !== 'play' || t.busy || t.up || t.gone || upTiles.length >= 2) return;
+  upTiles.push(t); await flipUp(t);
+  if (upTiles.length < 2 || upTiles.some((u) => u.busy)) return;
+  const [a, b] = upTiles;
+  if (a.faceName === b.faceName) {
+    a.gone = b.gone = true; upTiles = []; hint('');
+    shot({ dist: 0.93 }, 380).then(() => shot({ dist: 1 }, 900));
+    const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    await Promise.all([a, b].map((t, k) => { const x0 = t.x, z0 = t.z; return tween(760, (p) => {
+      const lift = ease.out(Math.min(1, p * 1.6)), go = Math.max(0, (p - 0.45) / 0.55);
+      t.x = x0 + (mx + (k ? 0.52 : -0.52) - x0) * lift; t.z = z0 + (mz - z0) * lift;
+      t.y = REST + lift * 1.2 + go * go * 4; t.rot = Math.sin(lift * Math.PI) * (k ? 0.1 : -0.1); t.s = 1 + lift * 0.06 - go * go * 0.9; sync(t);
+    }); }));
+    [a, b].forEach((t) => { t.g.visible = false; t.blob.visible = false; });
+    if (tiles.every((t) => t.gone)) return roundDone();
+    hint('A pair. Keep going');
+  } else {
+    await wait(REDUCE ? 500 : 650);
+    upTiles = [];
+    await Promise.all([flipDown(a, 0), flipDown(b, 60)]);
+  }
+}
+async function roundDone() {
+  if (round < 3) { round++; ui(); await wait(350); return newRound(); }
+  phase = 'done'; ui(); hint('');
+  const secs = Math.round((performance.now() - startTime) / 1000);
+  $('doneText').textContent = `${flips} flips · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  tiles.forEach(removeTile); tiles = [];
+  const all = todays.flat(); await Promise.all(all.map(loadFace));
+  physicsOn = true; world.gravity = { x: 0, y: -75, z: 0 };   // gentler for the finale, so you can watch them land
+  // celebration: the day's tiles tumble onto the felt, face up, and settle on each other
+  all.forEach((f, i) => setTimeout(() => {
+    if (phase !== 'done') return;
+    const t = makeTile(); setFace(t, f.name); tiles.push(t);
+    V.set((Math.random() - 0.5) * 2.4, 3.2 + Math.random() * 1.6, (Math.random() - 0.5) * 3.6);
+    Q.setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.9, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.9, 'YXZ'));
+    addBody(t, V, Q, false); t.body.setAngvel({ x: (Math.random() - 0.5) * 4, y: 0, z: (Math.random() - 0.5) * 4 }, true); kick();
+  }, i * 170));
+  shot({ dist: 0.84, yaw: 0.55, pitch: -0.16 }, 5200);
+  setTimeout(() => { if (phase === 'done') { physicsOn = false; kick(); } }, all.length * 170 + 5000);   // then everything is still
+  await wait(REDUCE ? 200 : 700);
+  $('done').classList.remove('hide');
+  $('action').textContent = 'Play again'; $('action').classList.remove('hide');
+}
+
+// ---------- input ----------
+const finger = { down: false, tx: 0, tz: 0, sx: 0, sy: 0, moved: 0, id: null, liftAt: 0 };
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -REST), hit = new THREE.Vector3();
+function toTable(e) { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(plane, hit) ? hit.clone() : null; }
+const canvas = renderer.domElement;
+canvas.addEventListener('pointerdown', (e) => {
+  if (!$('theme').classList.contains('hide')) { $('theme').classList.add('hide'); $('themeBtn').setAttribute('aria-expanded', 'false'); }
+  if (finger.id !== null) return;
+  finger.id = e.pointerId; canvas.setPointerCapture(e.pointerId);
+  finger.moved = 0; finger.sx = e.clientX; finger.sy = e.clientY;
+  const p = toTable(e);
+  finger.down = phase === 'wash' && !!p;
+  if (finger.down) { finger.tx = p.x; finger.tz = p.z; finger.vx = finger.vz = 0; finger.lastT = performance.now(); swirl.fa = null; }
+  kick();
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== finger.id) return;
+  finger.moved = Math.max(finger.moved, Math.hypot(e.clientX - finger.sx, e.clientY - finger.sy));
+  if (phase === 'play' && !REDUCE && finger.moved > 8) { sway.yaw = THREE.MathUtils.clamp((e.clientX - finger.sx) / innerWidth * 0.5, -0.22, 0.22); sway.pitch = THREE.MathUtils.clamp((finger.sy - e.clientY) / innerHeight * 0.4, -0.14, 0.1); placeCamera(); kick(); return; }
+  const p = toTable(e); if (!p) return;
+  const tn = performance.now(), de = Math.max(0.008, (tn - (finger.lastT || tn)) / 1000);
+  if (finger.lastT) { finger.vx += ((p.x - finger.tx) / de - finger.vx) * 0.55; finger.vz += ((p.z - finger.tz) / de - finger.vz) * 0.55; }
+  const fs = Math.hypot(finger.vx, finger.vz); if (fs > 14) { finger.vx *= 14 / fs; finger.vz *= 14 / fs; }
+  finger.lastT = tn; finger.tx = p.x; finger.tz = p.z; finger.movedAt = tn; kick();
+});
+function release(e) {
+  if (e.pointerId !== finger.id) return;
+  finger.id = null; finger.down = false; finger.liftAt = performance.now();
+  if (phase === 'play' && finger.moved < 10) {
+    ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+    const h = ray.intersectObjects(tiles.filter((t) => !t.gone).map((t) => t.g), true)[0];
+    if (h) pick(h.object.userData.tile);
+  }
+  kick();
+}
+canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+$('action').addEventListener('click', () => {
+  if (phase === 'wash') return settle();
+  if (phase === 'done') { phase = 'restart'; $('done').classList.add('hide'); $('action').classList.add('hide'); $('action').textContent = 'Deal'; round = 1; flips = 0; startTime = 0; document.body.classList.remove('play'); newRound(); }
+});
+
+// ---------- loop (only draws while something moves) ----------
+let liveFps = 0;
+let last = null, quietSince = 0, running = false, slowAvg = 1 / 60, framesSeen = 0, prevFrame = null;
+function kick() { quietSince = performance.now(); if (!running) { running = true; last = null; prevFrame = null; requestAnimationFrame(frame); } }
+function frame(now) {
+  if (last === null) last = now - 1000 / 60;
+  const dt = Math.min(0.033, Math.max(1 / 240, (now - last) / 1000)); last = now;
+  let busy = tweens.length > 0 || finger.down;
+  for (let i = tweens.length - 1; i >= 0; i--) { const w = tweens[i]; if (now < w.t0) continue; const p = Math.min(1, (now - w.t0) / w.dur); w.fn(p); if (p >= 1) { tweens.splice(i, 1); w.res(); } }
+  if (phase === 'wash') {
+    busy = (washMode === 'rapier' ? swirlPush(dt) : stepSwirl(dt)) || busy; ui();
+  }
+  if (physicsOn) busy = stepPhysics(dt) || busy;
+  if (finger.id === null && (Math.abs(sway.yaw) > 0.0005 || Math.abs(sway.pitch) > 0.0005)) {
+    sway.vy += (-sway.yaw * 90 - sway.vy * 11) * dt; sway.vp += (-sway.pitch * 90 - sway.vp * 11) * dt;
+    sway.yaw += sway.vy * dt; sway.pitch += sway.vp * dt; placeCamera(); busy = true;
+  }
+  if (busy) {
+    quietSince = now;
+    slowAvg = slowAvg * 0.94 + ((now - (prevFrame ?? now)) / 1000) * 0.06;
+    if (++framesSeen > 40 && slowAvg > 1 / 50 && pixelRatio > 1.01) {
+      pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); P.perf.pixelRatio = pixelRatio; fitW = 0; placeCamera(); framesSeen = 0; slowAvg = 1 / 60;
+    }
+  }
+  if (prevFrame !== null && busy) liveFps = liveFps * 0.9 + (1000 / Math.max(1, now - prevFrame)) * 0.1; else if (!busy) liveFps = 0;
+  prevFrame = now;
+  updateAO();
+  renderer.render(scene, camera);
+  if (now - quietSince < 600) requestAnimationFrame(frame); else running = false;
+}
+// ---------- benchmark ----------
+// Draws every frame for a fixed time while the camera orbits the dealt grid, and reports frame times and GPU load.
+function textureBytes() {
+  const seen = new Set(); let bytes = 0;
+  scene.traverse((o) => { const ms = o.material ? [].concat(o.material) : []; for (const m of ms) for (const k of ['map', 'normalMap', 'roughnessMap', 'clearcoatMap', 'clearcoatNormalMap', 'bumpMap', 'emissiveMap']) {
+    const t = m[k]; if (!t || !t.image || seen.has(t.source.uuid)) continue; seen.add(t.source.uuid); bytes += (t.image.width || 0) * (t.image.height || 0) * 4 * 1.33; } });
+  for (const t of faceMats.values()) for (const k of ['map', 'normalMap', 'roughnessMap']) { const x = t[k]; if (x && !seen.has(x.source.uuid)) { seen.add(x.source.uuid); bytes += x.image.width * x.image.height * 4 * 1.33; } }
+  return Math.round(bytes / 1048576);
+}
+async function bench(ms = 6000) {
+  const times = []; let last = performance.now(); const t0 = last; let calls = 0, tris = 0, frames = 0;
+  const yaw0 = sway.yaw;
+  await new Promise((res) => { const tick = (now) => {
+    times.push(now - last); last = now;
+    sway.yaw = Math.sin((now - t0) / 1600) * 0.2; placeCamera(); updateAO();
+    renderer.info.reset(); renderer.render(scene, camera); calls += renderer.info.render.calls; tris += renderer.info.render.triangles; frames++;
+    if (now - t0 < ms) requestAnimationFrame(tick); else res(); }; requestAnimationFrame(tick); });
+  sway.yaw = yaw0; placeCamera(); kick();
+  times.shift(); times.sort((a, b) => a - b);
+  const avg = times.reduce((a, b) => a + b, 0) / times.length, p95 = times[Math.floor(times.length * 0.95)];
+  return { frames, avgMs: +avg.toFixed(1), p95Ms: +p95.toFixed(1), fps: +(1000 / avg).toFixed(1), drawCalls: Math.round(calls / frames), triangles: Math.round(tris / frames),
+    programs: renderer.info.programs.length, textures: renderer.info.memory.textures, textureMB: textureBytes(), pixelRatio: renderer.getPixelRatio(), timings: TIMINGS };
+}
+window.__mj = { bench, look: (k) => applyParams(k === 'before' ? BEFORE : P), openEditor, dbg: { renderer, scene, key, table, ivoryMat, AO, THREE, faceMats, get tiles() { return tiles; } }, finale: () => { round = 3; startTime = performance.now(); roundDone(); }, kick, get phase() { return phase; }, get tiles() { return tiles; }, camera, settle, pick, get wash() { return wash; } };
+
+// ---------- development-only material editor ----------
+// Loads lil-gui only when asked for: #dev in the address, or a long press on the title.
+let gui = null;
+async function openEditor() {
+  if (gui) { gui.show(gui._hidden); return; }
+  const { default: GUI } = await import('https://cdn.jsdelivr.net/npm/lil-gui@0.20.0/dist/lil-gui.esm.min.js');
+  gui = new GUI({ title: 'Material editor (dev)' });
+  const on = () => applyParams();
+  const J = gui.addFolder('Jade: polished stone, light trapped inside');
+  J.add(P.jade, 'roughness', 0.05, 0.6, 0.01).onChange(on); J.add(P.jade, 'clearcoat', 0, 1, 0.01).name('glassy coat').onChange(on);
+  J.add(P.jade, 'clearcoatRoughness', 0, 0.5, 0.01).name('coat roughness').onChange(on); J.add(P.jade, 'ior', 1, 2.33, 0.01).name('IOR').onChange(on);
+  J.add(P.jade, 'env', 0, 3, 0.05).name('reflections').onChange(on);
+  J.add(P.jade, 'sss', 0, 2, 0.01).name('subsurface glow').onChange(on); J.addColor(P.jade, 'sssColor').name('subsurface colour').onChange(on);
+  J.add(P.jade, 'wrap', 0, 1, 0.01).name('wrap into shadow').onChange(on); J.add(P.jade, 'distortion', 0, 1, 0.01).name('back-light spread').onChange(on);
+  J.add(P.jade, 'power', 1, 12, 0.1).name('back-light focus').onChange(on); J.add(P.jade, 'edgeLight', 0, 1, 0.01).name('thin-edge lightness').onChange(on);
+  J.add(P.jade, 'depthDarken', 0, 1, 0.01).name('depth in thick areas').onChange(on);
+  J.add(P.jade, 'parallax', 0, 0.12, 0.001).name('inner depth (parallax)').onChange(on); J.add(P.jade, 'deepMix', 0, 1, 0.01).name('inner layer mix').onChange(on);
+  const B = gui.addFolder('Bone: warm, satin, light gently absorbed');
+  B.add(P.bone, 'roughness', 0.1, 0.8, 0.01).onChange(on); B.add(P.bone, 'clearcoat', 0, 1, 0.01).name('glassy coat').onChange(on);
+  B.add(P.bone, 'clearcoatRoughness', 0, 0.6, 0.01).name('coat roughness').onChange(on); B.add(P.bone, 'ior', 1, 2, 0.01).name('IOR').onChange(on);
+  B.add(P.bone, 'env', 0, 3, 0.05).name('reflections').onChange(on); B.add(P.bone, 'grain', 0, 1.5, 0.01).name('grain and pores').onChange(on);
+  B.add(P.bone, 'sss', 0, 1.5, 0.01).name('shallow scattering').onChange(on); B.addColor(P.bone, 'sssColor').name('scatter colour').onChange(on);
+  B.add(P.bone, 'warmShadow', 0, 0.4, 0.005).name('warmth in shade').onChange(on); B.add(P.bone, 'edgeGlow', 0, 1.5, 0.01).name('edge translucency').onChange(on);
+  B.add(P.bone, 'ageing', 0, 2, 0.01).name('ageing toward base').onChange(on); B.add(P.bone, 'greenBounce', 0, 0.6, 0.005).name('green bounce from jade').onChange(on);
+  const C = gui.addFolder('Carving'); C.add(P.carve, 'depth', 0, 2.5, 0.01).name('engraving depth').onChange(on);
+  const Lf = gui.addFolder('Lighting (× the theme)');
+  Lf.add(P.light, 'exposure', 0.4, 1.8, 0.01).onChange(on); Lf.add(P.light, 'key', 0, 2.5, 0.01).name('key light').onChange(on);
+  Lf.add(P.light, 'keyAngle', -180, 180, 1).name('key direction °').onChange(on); Lf.add(P.light, 'keyHeight', 2, 16, 0.1).name('key height').onChange(on);
+  Lf.add(P.light, 'fill', 0, 3, 0.01).name('fill light').onChange(on); Lf.addColor(P.light, 'fillColor').name('fill colour').onChange(on);
+  Lf.add(P.light, 'pool', 0, 2.5, 0.01).name('pool of light').onChange(on); Lf.add(P.light, 'ambient', 0, 3, 0.01).name('ambient').onChange(on);
+  Lf.add(P.light, 'rim', 0, 3, 0.01).name('rim light').onChange(on); Lf.add(P.light, 'environment', 0, 2.5, 0.01).name('environment').onChange(on);
+  const S = gui.addFolder('Shadows and occlusion');
+  S.add(P.shadow, 'strength', 0, 1.5, 0.01).name('shadow strength').onChange(on); S.add(P.shadow, 'contact', 0, 1.5, 0.01).name('contact shadows').onChange(on);
+  S.add(P.shadow, 'ao', 0, 1, 0.01).name('occlusion between tiles').onChange(on); S.add(P.shadow, 'aoRadius', 0.05, 0.8, 0.01).name('occlusion reach').onChange(on);
+  const Pf = gui.addFolder('Performance');
+  Pf.add(P.perf, 'pixelRatio', 1, 3, 0.25).name('max pixel ratio').onChange(on); Pf.add(P.perf, 'shadows').name('real-time shadows').onChange(on);
+  const stats = { fps: '…', drawCalls: 0, triangles: 0, textureMB: 0, result: 'not run yet' };
+  Pf.add(stats, 'fps').name('frame rate').disable(); Pf.add(stats, 'drawCalls').name('draw calls').disable(); Pf.add(stats, 'triangles').disable();
+  Pf.add(stats, 'textureMB').name('texture MB').disable(); Pf.add(stats, 'result').name('benchmark').disable();
+  Pf.add({ run: async () => { stats.result = 'running…'; refreshStats(); const r = await bench(6000); stats.result = `${r.fps} fps · ${r.avgMs} ms avg · ${r.p95Ms} ms p95`; refreshStats(); } }, 'run').name('Run 6-second benchmark');
+  function refreshStats() { stats.drawCalls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; stats.textureMB = textureBytes(); Pf.controllersRecursive().forEach((c) => c.updateDisplay()); }
+  setInterval(() => { stats.fps = liveFps ? `${liveFps.toFixed(0)} fps (while moving)` : 'idle'; refreshStats(); }, 600);
+  const X = gui.addFolder('Compare and export');
+  const view = { before: false };
+  X.add(view, 'before').name('Show the look before').onChange((v) => applyParams(v ? BEFORE : P));
+  X.add({ exp: () => { const json = JSON.stringify(P, null, 2); $('devJson').value = json; $('devModalNote').textContent = 'Copied to the clipboard. You can also select it here, or paste settings in and apply them.';
+    navigator.clipboard?.writeText(json).catch(() => { $('devModalNote').textContent = 'Select the settings below to copy them, or paste settings in and apply them.'; }); $('devModal').classList.remove('hide'); } }, 'exp').name('Export settings as JSON');
+  X.add({ imp: () => { $('devJson').value = ''; $('devModalNote').textContent = 'Paste exported settings, then apply them.'; $('devModal').classList.remove('hide'); } }, 'imp').name('Import settings');
+  X.add({ reset: () => { const d = structuredClone(DEFAULTS); for (const k in d) Object.assign(P[k], d[k]); view.before = false; gui.controllersRecursive().forEach((c) => c.updateDisplay()); applyParams(); } }, 'reset').name('Restore original settings');
+  [J, B, C, Lf, S].forEach((f) => f.close());
+}
+$('devApply').addEventListener('click', () => {
+  try { const d = JSON.parse($('devJson').value); for (const k in P) if (d[k]) Object.assign(P[k], d[k]); gui?.controllersRecursive().forEach((c) => c.updateDisplay()); applyParams(); $('devModal').classList.add('hide'); }
+  catch { $('devModalNote').textContent = 'That isn’t valid settings JSON. Paste what Export gave you.'; }
+});
+$('devClose').addEventListener('click', () => $('devModal').classList.add('hide'));
+let pressTimer = 0;
+document.querySelector('.title-name').addEventListener('pointerdown', () => { pressTimer = setTimeout(openEditor, 650); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach((e) => document.querySelector('.title-name').addEventListener(e, () => clearTimeout(pressTimer)));
+if (location.hash === '#dev') openEditor();
+addEventListener('hashchange', () => { if (location.hash === '#dev') openEditor(); });
+
+applyTheme();
+placeCamera();
+$('loading').remove(); mark('first frame queued');
+newRound();
+kick();
+</script>
+</body>
+</html>
