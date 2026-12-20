@@ -20,6 +20,7 @@
 	import { readBoard, type SavedBoard } from '#lib/features/mahjong/board/saved.js';
 	import type { Table, TableState } from '#lib/features/mahjong/board/table.js';
 	import type { TreasureCard } from '#lib/features/mahjong/cabinet.server.js';
+	import { writeUnsaved } from '#lib/features/mahjong/card.js';
 	import { nextGameLine } from '#lib/features/mahjong/day.js';
 	import type {
 		MahjongAward,
@@ -201,6 +202,8 @@
 			reward = { stage: 'failed', flips, older };
 			return;
 		}
+		// Until it's through, Today's card knows there's a finish to send (and can send it).
+		writeUnsaved({ game: id, flips });
 		try {
 			const { award, card } = await move<{ award: MahjongCompleted; card: TreasureCard }>({
 				op: 'complete',
@@ -208,6 +211,7 @@
 				flips
 			});
 			staleDomains(['mahjong']);
+			writeUnsaved(null);
 			try {
 				localStorage.removeItem(backupKey(id));
 			} catch {
@@ -226,6 +230,7 @@
 			live = `${award.kind === 'new' ? 'A new treasure' : 'A familiar treasure'} is waiting. Turn the tile to see it.`;
 		} catch (failure) {
 			const over = (failure as { status?: number }).status === 409;
+			if (over) writeUnsaved(null);
 			reward = {
 				stage: 'failed',
 				flips,

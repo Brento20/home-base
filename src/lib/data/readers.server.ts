@@ -14,6 +14,7 @@ import {
 	plansYoureIn
 } from '#lib/features/plans/plans.server.js';
 import { letterboxCard } from '#lib/features/letterbox/letterbox.server.js';
+import { baoyuCard } from '#lib/features/mahjong/card.server.js';
 import { getScores } from '#lib/features/points/points.server.js';
 import { countPlannedDinners } from '#lib/features/recipes/dinner-shopping.server.js';
 import { listDinnersBetween } from '#lib/features/recipes/dinners.server.js';
@@ -98,7 +99,8 @@ const FIXED = {
 		}
 		return null;
 	},
-	letterbox: (event) => letterboxCard(event.locals)
+	letterbox: (event) => letterboxCard(event.locals),
+	baoyu: (event) => baoyuCard(event.locals)
 } satisfies Record<FixedKey, (event: Event) => Promise<unknown>>;
 
 /** Reads one piece of data. */

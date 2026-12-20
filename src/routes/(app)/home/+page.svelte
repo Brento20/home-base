@@ -9,6 +9,8 @@
 	import WifiCard from '#lib/features/home/WifiCard.svelte';
 	import { contactsFrom, otherNotes, wifiFrom } from '#lib/features/home/house-info.js';
 	import NoteCard from '#lib/features/notes/NoteCard.svelte';
+	import type { BaoyuCardData } from '#lib/features/mahjong/card.js';
+	import { TILE_COUNT } from '#lib/features/mahjong/tiles.js';
 	import { describeNotification } from '#lib/features/notifications/describe.js';
 	import { homeSettings } from '#lib/home.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
@@ -46,6 +48,16 @@
 
 	// What's new, in one row: who it's from and the newest, then the lot on /notifications.
 	const notifications = $derived(screen.current?.notifications ?? []);
+
+	/** Baoyu's row says where today's game is, and how full the cabinet is. */
+	function baoyuLine(game: BaoyuCardData | null | undefined) {
+		if (!game) return 'Today’s game and your jade cabinet';
+		const cabinet = `${game.collected} of ${TILE_COUNT} in your cabinet`;
+		if (game.state === 'waiting') return `A treasure is waiting · ${cabinet}`;
+		if (game.state === 'playing') return `Round ${game.game?.round ?? 1} of 3 · ${cabinet}`;
+		if (game.state === 'revealed') return `Played today · ${cabinet}`;
+		return `Today’s game is ready · ${cabinet}`;
+	}
 	const newest = $derived(
 		notifications[0] ? describeNotification(notifications[0], homeSettings().timeZone) : null
 	);
@@ -242,7 +254,7 @@
 							><Icon name="tiles" size={18} /></span
 						>
 						<span class="grouped-label"
-							>Baoyu<span class="grouped-sub">Today’s game and your jade cabinet</span></span
+							>Baoyu<span class="grouped-sub">{baoyuLine(home.baoyu)}</span></span
 						>
 						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
 					</a>

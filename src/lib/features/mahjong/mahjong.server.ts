@@ -148,6 +148,21 @@ export async function myCollection(locals: App.Locals): Promise<MahjongAward[]> 
 	}));
 }
 
+/**
+ * Who of your home and your friends has finished their own day's game (each by their own home's
+ * 2am), and when. Never their tiles: those stay theirs.
+ */
+export async function playersToday(
+	locals: App.Locals
+): Promise<{ id: string; finishedAt: string }[]> {
+	if (!locals.supabase) return sample.players();
+	const rows = await call<{ profile_id: string; finished_at: string }[] | null>(
+		locals,
+		'mahjong_players_today'
+	);
+	return (rows ?? []).map((row) => ({ id: row.profile_id, finishedAt: row.finished_at }));
+}
+
 // Sample mode ------------------------------------------------------------------------------------
 
 const sample = (() => {
@@ -261,6 +276,13 @@ const sample = (() => {
 			if (session.status === 'playing' && session.gameDate < puzzleDay())
 				session.status = 'retired';
 		},
-		collection: (player: string) => collection(player).map(strip)
+		collection: (player: string) => collection(player).map(strip),
+		/** Chris finished his this morning. */
+		players: () => [
+			{
+				id: 'sample-chris',
+				finishedAt: new Date(Date.parse(`${puzzleDay()}T21:40:00Z`)).toISOString()
+			}
+		]
 	};
 })();

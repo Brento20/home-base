@@ -36,7 +36,9 @@ export const PIECES = {
 	/** A new home's getting-started steps, or null once they're done. */
 	start: 'start',
 	/** Today's Letterbox card: your game's state, streak and who's played (null when it's off). */
-	letterbox: 'letterbox'
+	letterbox: 'letterbox',
+	/** Today's Baoyu card: your game's state, today's treasure once turned, and who's played. */
+	baoyu: 'mahjong'
 } as const;
 
 export type FixedKey = keyof typeof PIECES;
@@ -106,7 +108,7 @@ export type MonthKey = `plans:month:${string}`;
 export type DataKey = FixedKey | MonthKey | PageKey;
 
 /** What a save or a change message makes stale: the part of the key before the first colon. */
-export type Domain = (typeof PIECES)[FixedKey] | 'recipes' | 'people' | 'household' | 'mahjong';
+export type Domain = (typeof PIECES)[FixedKey] | 'recipes' | 'people' | 'household';
 
 export const domainOf = (key: string): string => key.split(':')[0];
 

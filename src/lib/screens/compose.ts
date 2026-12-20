@@ -51,7 +51,8 @@ export const SCREENS = {
 			'scores',
 			'money:groups',
 			'start',
-			'letterbox'
+			'letterbox',
+			'baoyu'
 		],
 		streams: ['screen'] as const,
 		guess: () => ({ today: todayISO() }),
@@ -66,6 +67,7 @@ export const SCREENS = {
 					week: { plain: week.plain, fingerprint: week.key },
 					comingUp: mergeComingUp(pickComingUp(plans, 6), tasks),
 					letterbox: piece(pieces, 'letterbox'),
+					baoyu: piece(pieces, 'baoyu'),
 					lists: piece(pieces, 'lists:active').slice(0, 4),
 					scores: piece(pieces, 'scores'),
 					// Settle-up nudge: only for someone who's chosen an amount (display preferences).
@@ -139,7 +141,7 @@ export const SCREENS = {
 		})
 	},
 	home: {
-		keys: (): DataKey[] => ['notes', 'tasks:week', 'scores', 'notifications'],
+		keys: (): DataKey[] => ['notes', 'tasks:week', 'scores', 'notifications', 'baoyu'],
 		streams: ['screen'] as const,
 		guess: () => ({}),
 		compose: (pieces: Pieces) => ({
@@ -147,7 +149,8 @@ export const SCREENS = {
 				notes: piece(pieces, 'notes'),
 				notifications: piece(pieces, 'notifications'),
 				chores: piece(pieces, 'tasks:week').filter((task) => !task.recipeId),
-				scores: piece(pieces, 'scores')
+				scores: piece(pieces, 'scores'),
+				baoyu: piece(pieces, 'baoyu')
 			}
 		})
 	}

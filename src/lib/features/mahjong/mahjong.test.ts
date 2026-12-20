@@ -4,6 +4,7 @@ import { cabinetEntry, shelf } from './cabinet.server.js';
 import { newDeck, readBoard } from './board/saved.js';
 import { clockTime, nextGameLine } from './day.js';
 import { verseColumns } from './verse.js';
+import { baoyuState } from './card.js';
 import cabinetFile from './jade-cabinet.json';
 import { FAMILIES, MIN_FLIPS, TILES, tileById } from './tiles.js';
 
@@ -206,5 +207,38 @@ describe('verse in columns', () => {
 		const columns = entries.filter((e) => verseColumns(e.story.passage.chinese));
 		expect(columns.length).toBeGreaterThan(30);
 		expect(columns.length).toBeLessThan(entries.length);
+	});
+});
+
+describe('the Today card', () => {
+	const award = (revealedAt: string | null) => ({ revealedAt });
+	const day = (over: Partial<Parameters<typeof baoyuState>[0]>) => ({
+		session: null,
+		olderSession: null,
+		award: null,
+		unseen: [],
+		...over
+	});
+
+	it('is ready until you play, and opening it never starts a game', () => {
+		expect(baoyuState(day({}))).toBe('ready');
+	});
+
+	it('shows the game on the table, today’s or yesterday’s', () => {
+		expect(baoyuState(day({ session: { status: 'playing' } }))).toBe('playing');
+		expect(baoyuState(day({ olderSession: {} }))).toBe('playing');
+	});
+
+	it('puts a waiting treasure first, even one from yesterday', () => {
+		expect(baoyuState(day({ session: { status: 'complete' }, award: award(null) }))).toBe(
+			'waiting'
+		);
+		expect(baoyuState(day({ session: { status: 'playing' }, unseen: [{}] }))).toBe('waiting');
+	});
+
+	it('shows today’s treasure once it’s turned over', () => {
+		expect(
+			baoyuState(day({ session: { status: 'complete' }, award: award('2026-12-20T00:00:00Z') }))
+		).toBe('revealed');
 	});
 });

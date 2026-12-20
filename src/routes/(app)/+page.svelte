@@ -132,6 +132,7 @@
 			<ComingUp
 				items={today.comingUp}
 				letterbox={today.letterbox}
+				baoyu={today.baoyu}
 				people={data.household.members}
 				today={data.today}
 				limit={display.todayCardLimit === 'all' ? null : display.todayCardLimit}

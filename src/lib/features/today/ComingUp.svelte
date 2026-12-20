@@ -16,6 +16,8 @@
 	import PlanHeroCard from './PlanHeroCard.svelte';
 	import LetterboxCard from '#lib/features/letterbox/LetterboxCard.svelte';
 	import type { LetterboxCardData } from '#lib/features/letterbox/types.js';
+	import BaoyuCard from '#lib/features/mahjong/BaoyuCard.svelte';
+	import type { BaoyuCardData } from '#lib/features/mahjong/card.js';
 	import TaskCard from './TaskCard.svelte';
 
 	interface Props {
@@ -33,9 +35,19 @@
 		 * you've played, so it never pushes what's due out of the front seat.
 		 */
 		letterbox?: LetterboxCardData | null;
+		/** Today's Baoyu, placed the same way: up front until today's tile is turned over. */
+		baoyu?: BaoyuCardData | null;
 	}
 
-	let { items, people, today, limit = null, layout = 'cards', letterbox = null }: Props = $props();
+	let {
+		items,
+		people,
+		today,
+		limit = null,
+		layout = 'cards',
+		letterbox = null,
+		baoyu = null
+	}: Props = $props();
 	/** "Show N more" tapped: everything, until you leave Today. */
 	let expanded = $state(false);
 
@@ -57,19 +69,35 @@
 	const more = $derived(visible.length - shown.length);
 	// The next plan gets the countdown and the larger title.
 	const nextPlanId = $derived(visible.find((item) => item.kind === 'plan')?.id);
-	type Slide = { kind: 'item'; item: ComingUpItem } | { kind: 'game'; game: LetterboxCardData };
-	const gameAt = $derived(
-		!letterbox
-			? -1
-			: letterbox.state === 'won' || letterbox.state === 'lost'
-				? shown.length
-				: Math.min(1, shown.length)
-	);
-	const slides = $derived.by(() => {
-		const list: Slide[] = shown.map((item) => ({ kind: 'item', item }));
-		if (letterbox && gameAt >= 0) list.splice(gameAt, 0, { kind: 'game', game: letterbox });
+	type Slide =
+		| { kind: 'item'; item: ComingUpItem }
+		| { kind: 'game'; game: LetterboxCardData }
+		| { kind: 'baoyu'; game: BaoyuCardData };
+	/**
+	 * The day's games: second in the row while there's something to do (first when nothing's
+	 * on), and after everything else once they're done, so they never push what's due out of
+	 * the front seat.
+	 */
+	const games = $derived.by(() => {
+		const list: { slide: Slide; done: boolean }[] = [];
+		if (letterbox)
+			list.push({
+				slide: { kind: 'game', game: letterbox },
+				done: letterbox.state === 'won' || letterbox.state === 'lost'
+			});
+		if (baoyu)
+			list.push({ slide: { kind: 'baoyu', game: baoyu }, done: baoyu.state === 'revealed' });
 		return list;
 	});
+	const slides = $derived.by(() => {
+		const list: Slide[] = shown.map((item) => ({ kind: 'item', item }));
+		const front = games.filter((game) => !game.done).map((game) => game.slide);
+		const back = games.filter((game) => game.done).map((game) => game.slide);
+		list.splice(Math.min(1, list.length), 0, ...front);
+		return [...list, ...back];
+	});
+	const slideKey = (slide: Slide) =>
+		slide.kind === 'game' ? 'letterbox' : slide.kind === 'baoyu' ? 'baoyu' : slide.item.id;
 	// One dot per card, plus the closing "All plans / All tasks" card.
 	const pageCount = $derived(slides.length + 1);
 
@@ -78,7 +106,12 @@
 		expanded = true;
 		await tick();
 		// Straight to the first card that was hidden.
-		if (layout === 'cards') goTo(first + (gameAt >= 0 && gameAt <= first ? 1 : 0));
+		if (layout === 'cards') {
+			const at = slides.findIndex(
+				(slide) => slide.kind === 'item' && slide.item.id === visible[first]?.id
+			);
+			goTo(at >= 0 ? at : first);
+		}
 		updateActive();
 		moveIndicator();
 	}
@@ -168,7 +201,7 @@
 	}
 </script>
 
-{#if visible.length === 0 && !letterbox}
+{#if visible.length === 0 && !letterbox && !baoyu}
 	<a class="empty" href="/plans/new">
 		<span class="empty-motif"><IconEtching icon="calendar" /></span>
 		<span class="empty-title">{emptyTitle}</span>
@@ -193,6 +226,28 @@
 				<Icon name="chevron" size={16} />
 			</a>
 		{/if}
+		{#if baoyu}
+			<a
+				class="letterbox-line"
+				href={baoyu.state === 'revealed' && baoyu.treasure
+					? `/games/baoyu/cabinet/${baoyu.treasure.id}`
+					: '/games/baoyu'}
+			>
+				<Icon name="tiles" size={20} />
+				<span class="letterbox-line-text"
+					>Baoyu<span class="letterbox-line-state"
+						>{baoyu.state === 'revealed'
+							? `Today’s treasure: ${baoyu.treasure?.english ?? ''}`
+							: baoyu.state === 'waiting'
+								? 'A treasure is waiting'
+								: baoyu.state === 'playing'
+									? `Round ${baoyu.game?.round ?? 1} of 3`
+									: 'Your daily game is ready'}</span
+					></span
+				>
+				<Icon name="chevron" size={16} />
+			</a>
+		{/if}
 		<ComingUpList items={shown} {people} {today} ondone={onTaskDone} />
 		<div class="list-more">
 			{#if more}
@@ -205,14 +260,14 @@
 {:else}
 	<section class="coming-up" aria-label="Coming up">
 		<ol class="track" bind:this={track} onscroll={onScroll}>
-			{#each slides as slide, index (slide.kind === 'game' ? 'letterbox' : slide.item.id)}
+			{#each slides as slide, index (slideKey(slide))}
 				<li
 					class="slide"
 					class:active={index === active}
 					in:arrive={{ x: 28, y: 0 }}
 					out:leave
 					animate:glide
-					use:changed={slide.kind === 'game' ? slide.game.state : signature(slide.item)}
+					use:changed={slide.kind === 'item' ? signature(slide.item) : slide.game.state}
 				>
 					<span class="slide-glow" aria-hidden="true"></span>
 					{#if slide.kind === 'game'}
@@ -220,6 +275,12 @@
 							game={slide.game}
 							highlighted={index === active}
 							label="{index + 1} of {slides.length}, Letterbox number {slide.game.number}"
+						/>
+					{:else if slide.kind === 'baoyu'}
+						<BaoyuCard
+							game={slide.game}
+							highlighted={index === active}
+							label="{index + 1} of {slides.length}, Baoyu"
 						/>
 					{:else if slide.item.kind === 'plan'}
 						{@const item = slide.item}
