@@ -57,6 +57,8 @@ export interface TableEvents {
 	finished: (flips: number) => void;
 	/** A short line for screen readers. */
 	announce: (text: string) => void;
+	/** The treasure tile was tapped (not dragged). */
+	treasureTap: () => void;
 }
 
 export interface Table {
@@ -66,8 +68,14 @@ export interface Table {
 	deal: () => void;
 	/** Turns over the tile in a slot (the buttons for keyboards and screen readers). */
 	pickSlot: (slot: number) => void;
-	/** One tile, the treasure, turned face up in the middle. `instant` for one already seen. */
-	showTreasure: (face: string, options?: { instant?: boolean }) => Promise<void>;
+	/** The table dims and one face-down tile, twice the size, settles in the middle. */
+	presentTreasure: (options?: { instant?: boolean }) => Promise<void>;
+	/** What's under it (known once the server has drawn it). */
+	setTreasureFace: (face: string) => Promise<void>;
+	/** Turns it over (about 420 ms). Resolves as it lands. */
+	turnTreasure: () => Promise<void>;
+	/** A treasure already turned over, face up in the middle at once. */
+	showTreasure: (face: string) => Promise<void>;
 	pause: () => void;
 	resume: () => void;
 	/** Room the page keeps for its bar and footer, in pixels, so no tile hides under them. */
@@ -213,6 +221,11 @@ export async function createTable(
 	const rimLight = new THREE.DirectionalLight('#d2e2ff', 0.5);
 	rimLight.position.set(5, 3.2, -8);
 	scene.add(rimLight);
+	// The treasure's own light: a soft pool on the middle of the table as the rest dims.
+	const stage = new THREE.SpotLight('#fff4e4', 0, 0, 0.32, 1, 0);
+	stage.position.set(-0.6, 11, 2.6);
+	stage.target.position.set(0, 0, 0);
+	scene.add(stage, stage.target);
 
 	// Textures --------------------------------------------------------------------------------------
 	function rng(seed: number) {
@@ -873,6 +886,8 @@ export async function createTable(
 		y: number;
 		rot: number;
 		flip: number;
+		/** Tipped toward or away from you (inspecting the treasure). */
+		tilt: number;
 		s: number;
 		r0: number;
 	}
@@ -921,6 +936,7 @@ export async function createTable(
 			y: REST,
 			rot: 0,
 			flip: Math.PI,
+			tilt: 0,
 			s: 1,
 			r0: 1
 		};
@@ -930,7 +946,7 @@ export async function createTable(
 	const UP = new THREE.Vector3();
 	const EUL = new THREE.Euler();
 	function shadowFor(t: Tile) {
-		const lift = Math.max(0, t.g.position.y - REST);
+		const lift = Math.max(0, t.g.position.y - REST * t.g.scale.y);
 		UP.set(0, 1, 0).applyQuaternion(t.g.quaternion);
 		const flat = Math.abs(UP.y);
 		EUL.setFromQuaternion(t.g.quaternion, 'YXZ');
@@ -942,7 +958,7 @@ export async function createTable(
 	}
 	function sync(t: Tile) {
 		t.g.position.set(t.x, t.y, t.z);
-		t.g.rotation.set(0, t.rot, t.flip);
+		t.g.rotation.set(t.tilt, t.rot, t.flip);
 		t.g.scale.setScalar(t.s);
 		shadowFor(t);
 	}
@@ -1210,42 +1226,52 @@ export async function createTable(
 			slots.push({ x: (c - (COLS - 1) / 2) * (W + GAP), z: (r - (ROWS - 1) / 2) * (L + GAP) });
 	const EL = THREE.MathUtils.degToRad(65);
 	const sway = { yaw: 0, pitch: 0, vy: 0, vp: 0 };
+	// What the camera frames: the grid, or the treasure alone (a tile at twice its size), kept in
+	// the band between the page's bar and footer. Changes ease, so the camera never jumps.
+	const GRID_BOX = {
+		hx: (COLS * W + (COLS - 1) * GAP) / 2 + 0.3,
+		hz: (ROWS * L + (ROWS - 1) * GAP) / 2 + 0.3
+	};
+	const TREASURE_SCALE = 2;
+	// Framed with room around it, so it reads at about two and a half times a tile on the board.
+	const TILE_BOX = { hx: W * 1.45 + 0.3, hz: L * 1.45 + 0.3 };
+	const frameNow = { ...GRID_BOX, top: 110, bottom: 150 };
+	const frameTo = { ...frameNow };
 	let fitDist = 0;
 	let fitKey = '';
-	const insets = { top: 110, bottom: 150 };
 	let size = { w: 1, h: 1 };
+	const put = (dist: number, yaw: number, pitch: number) => {
+		const el = EL + pitch;
+		camera.position.set(
+			target.x + Math.sin(yaw) * Math.cos(el) * dist,
+			target.y + Math.sin(el) * dist,
+			target.z + Math.cos(yaw) * Math.cos(el) * dist
+		);
+		camera.lookAt(target);
+		camera.updateMatrixWorld();
+	};
 	function placeCamera() {
 		const { w, h } = size;
+		const f = frameNow;
 		camera.aspect = w / h;
+		// Centred in the band: the picture shifts up by half the difference of bar and footer.
+		camera.setViewOffset(w, h, 0, (f.bottom - f.top) / 2, w, h);
 		camera.updateProjectionMatrix();
-		const hx = (COLS * W + (COLS - 1) * GAP) / 2 + 0.3;
-		const hz = (ROWS * L + (ROWS - 1) * GAP) / 2 + 0.3;
-		const put = (dist: number, yaw: number, pitch: number) => {
-			const el = EL + pitch;
-			camera.position.set(
-				target.x + Math.sin(yaw) * Math.cos(el) * dist,
-				target.y + Math.sin(el) * dist,
-				target.z + Math.cos(yaw) * Math.cos(el) * dist
-			);
-			camera.lookAt(target);
-			camera.updateMatrixWorld();
-		};
-		const k = `${w}x${h}:${insets.top}:${insets.bottom}`;
+		const k = `${w}x${h}:${f.hx.toFixed(3)}:${f.hz.toFixed(3)}:${f.top.toFixed(1)}:${f.bottom.toFixed(1)}`;
 		if (!fitDist || k !== fitKey) {
-			// Kept clear of the page's bar and footer, whatever the screen.
-			const top = Math.min(0.9, 1 - (2 * insets.top) / h - 0.03);
-			const bottom = Math.max(-0.9, -1 + (2 * insets.bottom) / h + 0.03);
+			const centre = (f.bottom - f.top) / h;
+			const half = Math.max(0.2, (h - f.top - f.bottom) / h - 0.03);
 			const pts: THREE.Vector3[] = [];
-			for (const x of [-hx, hx])
-				for (const z of [-hz, hz]) for (const y of [0, T]) pts.push(new THREE.Vector3(x, y, z));
-			let lo = 4;
+			for (const x of [-f.hx, f.hx])
+				for (const z of [-f.hz, f.hz]) for (const y of [0, T]) pts.push(new THREE.Vector3(x, y, z));
+			let lo = 2;
 			let hi = 140;
-			for (let i = 0; i < 24; i++) {
+			for (let i = 0; i < 22; i++) {
 				const mid = (lo + hi) / 2;
 				put(mid, 0, 0);
 				const ok = pts.every((p) => {
 					const v = p.clone().project(camera);
-					return Math.abs(v.x) < 0.94 && v.y < top && v.y > bottom;
+					return Math.abs(v.x) < 0.94 && Math.abs(v.y - centre) < half;
 				});
 				if (ok) hi = mid;
 				else lo = mid;
@@ -1255,11 +1281,59 @@ export async function createTable(
 		}
 		put(fitDist * cine.dist, sway.yaw + cine.yaw, sway.pitch + cine.pitch);
 	}
+	/** Eases the framing toward where it's going. True while it's still moving. */
+	function easeFrame(dt: number) {
+		let moving = false;
+		const k = 1 - Math.exp(-dt * 7);
+		for (const key of ['hx', 'hz', 'top', 'bottom'] as const) {
+			const gap = frameTo[key] - frameNow[key];
+			if (Math.abs(gap) < (key === 'hx' || key === 'hz' ? 0.002 : 0.5))
+				frameNow[key] = frameTo[key];
+			else {
+				frameNow[key] += gap * k;
+				moving = true;
+			}
+		}
+		if (moving) placeCamera();
+		return moving;
+	}
+	function frameOn(box: { hx: number; hz: number }, instant = false) {
+		frameTo.hx = box.hx;
+		frameTo.hz = box.hz;
+		if (instant || REDUCE) Object.assign(frameNow, frameTo);
+		placeCamera();
+		kick();
+	}
 	function resize() {
 		size = { w: Math.max(1, host.clientWidth), h: Math.max(1, host.clientHeight) };
 		renderer.setSize(size.w, size.h, false);
 		placeCamera();
 		kick();
+	}
+
+	// The table dims for the treasure, so the tile is the brightest thing on screen.
+	const feltBase = new THREE.Color();
+	const sheenBase = new THREE.Color();
+	let dim = 0;
+	// Gentler in light mode, where a deep dim turns the felt muddy.
+	let dimDepth = 0.58;
+	function applyDim() {
+		table.material.color.copy(feltBase).multiplyScalar(1 - dimDepth * dim);
+		table.material.sheenColor.copy(sheenBase).multiplyScalar(1 - dimDepth * 0.85 * dim);
+		stage.intensity = 1.6 * dim;
+	}
+	function dimTo(value: number, ms: number) {
+		const from = dim;
+		if (!ms || REDUCE) {
+			dim = value;
+			applyDim();
+			kick();
+			return Promise.resolve();
+		}
+		return tween(ms, (p) => {
+			dim = from + (value - from) * ease.inOut(p);
+			applyDim();
+		});
 	}
 
 	// The theme ---------------------------------------------------------------------------------------
@@ -1272,9 +1346,11 @@ export async function createTable(
 		const felt = dark
 			? mixRGB(ground, g[0], 0.24)
 			: mixRGB(ground, g[0], 0.24).map((v) => v * 0.96);
-		const feltMat = table.material;
-		feltMat.color.copy(srgb(felt));
-		feltMat.sheenColor.copy(srgb(mixRGB(felt, [255, 255, 255], dark ? 0.22 : 0.45)));
+		dimDepth = dark ? 0.58 : 0.3;
+		feltBase.copy(srgb(felt));
+		sheenBase.copy(srgb(mixRGB(felt, [255, 255, 255], dark ? 0.22 : 0.45)));
+		stage.color.copy(srgb(mixRGB([255, 246, 232], g[0], 0.1)));
+		applyDim();
 		scene.background = srgb(ground);
 		// The pool of light takes the main glow's colour and leans toward where that glow sits now,
 		// kept in front of the tiles so it never glares back off their polished tops.
@@ -1478,7 +1554,7 @@ export async function createTable(
 		phase = 'drop';
 		swirl.omega = 0;
 		swirl.fa = null;
-		say(round === 1 ? 'Draw circles to wash the tiles' : 'Fresh tiles. Swirl them again');
+		say(round === 1 ? 'Swirl the tiles to mix them.' : 'Fresh tiles. Swirl them again.');
 		events.announce(`Round ${round} of 3. The tiles are face down.`);
 		// Opening shot: low and close, sweeping up as the tiles fall; later rounds from a new angle.
 		if (round === 1) {
@@ -1613,7 +1689,7 @@ export async function createTable(
 		);
 		if (mine !== generation) return;
 		phase = 'play';
-		say('Flip two tiles to find a pair');
+		say('Turn over two tiles to find a pair.');
 		events.announce('Dealt. Twelve tiles in four rows of three.');
 	}
 
@@ -1639,7 +1715,7 @@ export async function createTable(
 			tiles.push(t);
 		});
 		phase = 'play';
-		say(gone.size ? 'Back where you left off' : 'Flip two tiles to find a pair');
+		say(gone.size ? 'Back where you left off.' : 'Turn over two tiles to find a pair.');
 		events.announce(`Round ${round} of 3, back where you left off.`);
 		kick();
 	}
@@ -1693,10 +1769,19 @@ export async function createTable(
 			gone.add(a.slot);
 			gone.add(b.slot);
 			upTiles = [];
+			const last = gone.size === 12 && round === 3;
 			say('');
 			events.announce('A pair.');
 			keep();
-			void shot({ dist: 0.93 }, 380).then(() => shot({ dist: 1 }, 900));
+			if (last) {
+				// The last pair: the game is done as it lifts. The page saves it and draws the
+				// treasure now, while the table dims, so there's no empty pause.
+				phase = 'finished';
+				changed();
+				events.announce(`All three rounds done, in ${flips} flips.`);
+				events.finished(flips);
+				void dimTo(1, 1100);
+			} else void shot({ dist: 0.93 }, 380).then(() => shot({ dist: 1 }, 900));
 			const mx = (a.x + b.x) / 2;
 			const mz = (a.z + b.z) / 2;
 			await Promise.all(
@@ -1720,8 +1805,11 @@ export async function createTable(
 				t2.g.visible = false;
 				t2.blob.visible = false;
 			}
+			if (last) return presentTreasure();
 			if (gone.size === 12) return roundDone();
-			say('A pair. Keep going');
+			const line = 'A pair. Keep going.';
+			say(line);
+			later(() => hint === line && say(''), 1800);
 		} else {
 			events.announce('Not a pair.');
 			keep();
@@ -1732,61 +1820,140 @@ export async function createTable(
 		}
 	}
 	async function roundDone() {
-		if (round < 3) {
-			round++;
-			layout = null;
-			gone.clear();
-			keep();
-			changed();
-			await wait(350);
-			return newRound();
-		}
-		phase = 'finished';
-		say('');
-		events.announce(`All three rounds done, in ${flips} flips.`);
-		events.finished(flips);
+		round++;
+		layout = null;
+		gone.clear();
+		keep();
+		changed();
+		await wait(350);
+		return newRound();
 	}
 
-	async function showTreasure(name: string, opts: { instant?: boolean } = {}) {
+	// The treasure ------------------------------------------------------------------------------------
+	let treasure: Tile | null = null;
+	let treasureFace: string | null = null;
+	/** The treasure settling in; turning it waits for this. */
+	let settling: Promise<void> = Promise.resolve();
+	const TREASURE_REST = REST * TREASURE_SCALE;
+	const inspect = {
+		active: false,
+		sx: 0,
+		sy: 0,
+		rot0: 0,
+		tilt0: 0,
+		vr: 0,
+		vt: 0,
+		lastX: 0,
+		lastY: 0,
+		lastT: 0
+	};
+
+	async function presentTreasure(opts: { instant?: boolean } = {}) {
 		const mine = ++generation;
-		await loadFace(name);
-		if (destroyed || mine !== generation) return;
+		const instant = Boolean(opts.instant) || REDUCE;
 		clearTable();
 		layout = null;
 		gone.clear();
 		phase = 'treasure';
-		say('');
+		hint = '';
+		changed();
+		frameOn(TILE_BOX, instant);
+		void dimTo(1, instant ? 0 : 700);
 		const t = makeTile();
-		setFace(t, name);
+		treasure = t;
+		if (treasureFace) await setTreasureFace(treasureFace);
+		if (mine !== generation) return;
 		t.x = 0;
-		t.z = 0.05;
-		t.rot = 0;
-		tiles.push(t);
-		if (opts.instant || REDUCE) {
-			t.flip = 0;
-			t.up = true;
+		t.z = 0;
+		t.flip = Math.PI;
+		if (instant) {
+			Object.assign(cine, { dist: 1, pitch: 0.12, yaw: 0 });
+			t.s = TREASURE_SCALE;
+			t.y = TREASURE_REST;
 			sync(t);
-			Object.assign(cine, { dist: 0.6, pitch: -0.08, yaw: 0 });
 			placeCamera();
 			kick();
 			return;
 		}
-		// Face down in the middle, then it rises and turns over to show itself.
-		t.flip = Math.PI;
-		t.y = REST;
-		sync(t);
-		Object.assign(cine, { dist: 1, pitch: 0, yaw: 0 });
-		placeCamera();
-		void shot({ dist: 0.6, pitch: -0.08 }, 1400);
-		await wait(450);
-		await tween(900, (p) => {
-			const e = ease.inOut(p);
-			t.flip = Math.PI * (1 - e);
-			t.y = REST + Math.sin(p * Math.PI) * 0.9;
+		void shot({ dist: 1, pitch: 0.12, yaw: 0 }, 1000);
+		// It settles in from above, turning a little as it comes, so the light runs over its bevel.
+		t.busy = true;
+		settling = tween(1050, (p) => {
+			const e = ease.out(p);
+			t.s = TREASURE_SCALE * (0.82 + 0.18 * e);
+			t.y = REST * t.s + (1 - e) * 2.4;
+			t.rot = (1 - e) * -0.6;
+			t.tilt = (1 - e) * 0.32;
 			sync(t);
 		});
-		t.up = true;
+		await settling;
+		t.busy = false;
+		if (mine !== generation) return;
+		t.s = TREASURE_SCALE;
+		t.y = TREASURE_REST;
+		t.rot = 0;
+		t.tilt = 0;
 		sync(t);
+	}
+
+	async function setTreasureFace(name: string) {
+		treasureFace = name;
+		await loadFace(name);
+		if (treasure && treasureFace === name) setFace(treasure, name);
+	}
+
+	async function turnTreasure() {
+		await settling;
+		const t = treasure;
+		if (!t || t.up || t.busy || !t.face) return;
+		t.busy = true;
+		inspect.active = false;
+		const rot0 = t.rot;
+		const tilt0 = t.tilt;
+		await tween(420, (p) => {
+			const e = ease.inOut(p);
+			t.flip = Math.PI * (1 - e);
+			t.y = TREASURE_REST + Math.sin(p * Math.PI) * 0.6;
+			t.rot = rot0 * (1 - e);
+			t.tilt = tilt0 * (1 - e);
+			sync(t);
+		});
+		t.flip = 0;
+		t.y = TREASURE_REST;
+		t.up = true;
+		t.busy = false;
+		sync(t);
+		kick();
+	}
+
+	async function showTreasure(name: string) {
+		treasureFace = name;
+		await presentTreasure({ instant: true });
+		if (!treasure) return;
+		await setTreasureFace(name);
+		treasure.flip = 0;
+		treasure.up = true;
+		sync(treasure);
+		kick();
+	}
+
+	/** The treasure eases back to a readable front view after it's been turned in the hand. */
+	function settleInspect(dt: number) {
+		const t = treasure;
+		if (phase !== 'treasure' || !t || inspect.active || t.busy) return false;
+		if (Math.abs(t.rot) < 0.0005 && Math.abs(t.tilt) < 0.0005 && Math.abs(inspect.vr) < 0.001) {
+			if (t.rot || t.tilt) {
+				t.rot = t.tilt = 0;
+				sync(t);
+			}
+			return false;
+		}
+		inspect.vr += (-t.rot * 70 - inspect.vr * 10) * dt;
+		inspect.vt += (-t.tilt * 70 - inspect.vt * 10) * dt;
+		t.rot += inspect.vr * dt;
+		t.tilt += inspect.vt * dt;
+		sync(t);
+		return true;
 	}
 
 	async function load(saved: SavedBoard | null, savedFlips: number) {
@@ -1797,13 +1964,22 @@ export async function createTable(
 		layout = saved?.layout ?? null;
 		gone.clear();
 		for (const slot of saved?.gone ?? []) gone.add(slot);
+		treasure = null;
+		treasureFace = null;
+		void dimTo(0, 0);
+		frameOn(GRID_BOX, true);
 		if (layout && gone.size === 12) {
-			// A round finished but not yet moved on (closed in between): the next round.
-			if (round < 3) {
-				round++;
-				layout = null;
-				gone.clear();
+			if (round === 3) {
+				// All done, but closed before the treasure was drawn (or its answer was lost):
+				// straight to the treasure, and the page finishes the game.
+				phase = 'finished';
+				events.finished(flips);
+				return presentTreasure();
 			}
+			// A round finished but not yet moved on (closed in between): the next round.
+			round++;
+			layout = null;
+			gone.clear();
 		}
 		if (layout) await layOut();
 		else await newRound();
@@ -1854,6 +2030,30 @@ export async function createTable(
 		toNdc(e);
 		return ray.ray.intersectPlane(plane, hit) ? hit.clone() : null;
 	}
+	function tileAt(e: PointerEvent, from: Tile[]) {
+		toNdc(e);
+		const h = ray.intersectObjects(
+			from.map((t) => t.g),
+			true
+		)[0];
+		return h?.object.userData.tile as Tile | undefined;
+	}
+	// A tile under a finger dips a hair on touch-down, and turns over on release inside it.
+	let pressed: Tile | null = null;
+	function press(t: Tile | null) {
+		if (pressed && pressed !== t && !pressed.busy && !pressed.up) {
+			pressed.y = REST;
+			pressed.s = 1;
+			sync(pressed);
+		}
+		pressed = t;
+		if (t) {
+			t.y = REST - 0.012;
+			t.s = 0.99;
+			sync(t);
+		}
+		kick();
+	}
 	function down(e: PointerEvent) {
 		if (paused || finger.id !== null) return;
 		finger.id = e.pointerId;
@@ -1861,6 +2061,27 @@ export async function createTable(
 		finger.moved = 0;
 		finger.sx = e.clientX;
 		finger.sy = e.clientY;
+		if (phase === 'play') {
+			const t = tileAt(
+				e,
+				tiles.filter((x) => !x.gone)
+			);
+			press(t && !t.busy && !t.up && upTiles.length < 2 ? t : null);
+		}
+		if (phase === 'treasure' && treasure && !treasure.busy) {
+			Object.assign(inspect, {
+				active: true,
+				sx: e.clientX,
+				sy: e.clientY,
+				rot0: treasure.rot,
+				tilt0: treasure.tilt,
+				vr: 0,
+				vt: 0,
+				lastX: e.clientX,
+				lastY: e.clientY,
+				lastT: performance.now()
+			});
+		}
 		const p = toTable(e);
 		finger.down = phase === 'wash' && !auto.on && Boolean(p);
 		if (finger.down && p) {
@@ -1878,11 +2099,38 @@ export async function createTable(
 	function move(e: PointerEvent) {
 		if (e.pointerId !== finger.id) return;
 		finger.moved = Math.max(finger.moved, Math.hypot(e.clientX - finger.sx, e.clientY - finger.sy));
-		if (phase === 'play' && !REDUCE && finger.moved > 8) {
-			sway.yaw = THREE.MathUtils.clamp(((e.clientX - finger.sx) / size.w) * 0.5, -0.22, 0.22);
-			sway.pitch = THREE.MathUtils.clamp(((finger.sy - e.clientY) / size.h) * 0.4, -0.14, 0.1);
-			placeCamera();
+		if (inspect.active && treasure && finger.moved > 6) {
+			// Turning the treasure in the hand: it follows the finger, within a gentle range.
+			const t = treasure;
+			t.rot = THREE.MathUtils.clamp(
+				inspect.rot0 + ((e.clientX - inspect.sx) / size.w) * 2.4,
+				-0.9,
+				0.9
+			);
+			t.tilt = THREE.MathUtils.clamp(
+				inspect.tilt0 + ((e.clientY - inspect.sy) / size.h) * 1.8,
+				-0.55,
+				0.6
+			);
+			const tn = performance.now();
+			const de = Math.max(0.008, (tn - inspect.lastT) / 1000);
+			inspect.vr = (((e.clientX - inspect.lastX) / size.w) * 2.4) / de;
+			inspect.vt = (((e.clientY - inspect.lastY) / size.h) * 1.8) / de;
+			inspect.lastX = e.clientX;
+			inspect.lastY = e.clientY;
+			inspect.lastT = tn;
+			sync(t);
 			kick();
+			return;
+		}
+		if (phase === 'play' && finger.moved > 8) {
+			if (pressed) press(null);
+			if (!REDUCE) {
+				sway.yaw = THREE.MathUtils.clamp(((e.clientX - finger.sx) / size.w) * 0.5, -0.22, 0.22);
+				sway.pitch = THREE.MathUtils.clamp(((finger.sy - e.clientY) / size.h) * 0.4, -0.14, 0.1);
+				placeCamera();
+				kick();
+			}
 			return;
 		}
 		if (!finger.down) return;
@@ -1914,14 +2162,21 @@ export async function createTable(
 		if (wasWashing && recent && speed > 2.4 && !REDUCE) glideUntil = performance.now() + GLIDE_MS;
 		finger.id = null;
 		finger.down = false;
-		if (phase === 'play' && finger.moved < 10 && e.type === 'pointerup') {
-			toNdc(e);
-			const h = ray.intersectObjects(
-				tiles.filter((t) => !t.gone).map((t) => t.g),
-				true
-			)[0];
-			const t = h?.object.userData.tile as Tile | undefined;
-			if (t) void pick(t);
+		const tap = finger.moved < 10 && e.type === 'pointerup';
+		if (pressed) {
+			const t = pressed;
+			press(null);
+			t.y = REST;
+			t.s = 1;
+			sync(t);
+			if (tap && phase === 'play' && tileAt(e, [t]) === t) void pick(t);
+		}
+		if (inspect.active) {
+			inspect.active = false;
+			// A little of the hand's speed carries into the return, damped.
+			inspect.vr = THREE.MathUtils.clamp(inspect.vr, -3, 3) * 0.4;
+			inspect.vt = THREE.MathUtils.clamp(inspect.vt, -3, 3) * 0.4;
+			if (tap && treasure && tileAt(e, [treasure]) === treasure) events.treasureTap();
 		}
 		kick();
 	}
@@ -1984,6 +2239,9 @@ export async function createTable(
 			busy = swirlPush(dt) || busy;
 			changed();
 		}
+		busy = easeFrame(dt) || busy;
+		busy = settleInspect(dt) || busy;
+		if (inspect.active) busy = true;
 		if (physicsOn) busy = stepPhysics(dt) || busy;
 		if (finger.id === null && (Math.abs(sway.yaw) > 0.0005 || Math.abs(sway.pitch) > 0.0005)) {
 			sway.vy += (-sway.yaw * 90 - sway.vy * 11) * dt;
@@ -2018,6 +2276,8 @@ export async function createTable(
 		pausedAt = performance.now();
 		finger.id = null;
 		finger.down = false;
+		inspect.active = false;
+		if (pressed) press(null);
 		cancelAnimationFrame(raf);
 		running = false;
 	}
@@ -2131,13 +2391,18 @@ export async function createTable(
 		shuffle,
 		deal,
 		pickSlot,
+		presentTreasure,
+		setTreasureFace,
+		turnTreasure,
 		showTreasure,
 		pause,
 		resume,
 		setInsets(top: number, bottom: number) {
-			if (top === insets.top && bottom === insets.bottom) return;
-			insets.top = top;
-			insets.bottom = bottom;
+			if (top === frameTo.top && bottom === frameTo.bottom) return;
+			frameTo.top = top;
+			frameTo.bottom = bottom;
+			// Set straight away before the game is on the table; eased after that.
+			if (phase === 'loading' || REDUCE) Object.assign(frameNow, frameTo);
 			placeCamera();
 			kick();
 		},

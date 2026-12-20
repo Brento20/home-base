@@ -56,6 +56,13 @@ export const PAGES: MapPage[] = [
 		name: 'Mahjong, today’s game and the jade cabinet',
 		reach: 'link'
 	},
+	{
+		route: '/games/mahjong/cabinet/[id]',
+		area: 'Home',
+		name: 'A treasure’s story, from the Jade Cabinet',
+		reach: 'after',
+		note: 'Opens once a treasure has been collected and turned over; before that it stays closed'
+	},
 	{ route: '/feed/new', area: 'Today', name: 'Post an update', reach: 'link' },
 	{ route: '/feed/[id]', area: 'Today', name: 'A post and its replies', reach: 'link' },
 	{ route: '/dinner', area: 'Today', name: 'Dinner: plan this week’s dinners', reach: 'link' },

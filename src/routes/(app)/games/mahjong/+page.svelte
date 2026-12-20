@@ -6,6 +6,11 @@
 	 * saves the table as you go (and on this phone, in case the network drops), finishes it,
 	 * and turns the treasure over. Coming back picks up the exact table you left.
 	 *
+	 * The last pair becomes the reward: as it lifts, the game is finished on the server (which
+	 * draws the treasure, once) while the table dims and a single face-down tile settles in the
+	 * middle. "Turn the tile" (or a tap on it) turns it over. The treasure is yours from the
+	 * moment it's drawn; turning it only marks it seen.
+	 *
 	 * The tab bar steps aside here (TabBar.svelte). The bar and footer keep their room, and the
 	 * table is framed between them (setInsets).
 	 */
@@ -13,13 +18,14 @@
 	import { staleDomains } from '#lib/data/client.js';
 	import { readBoard, type SavedBoard } from '#lib/features/mahjong/board/saved.js';
 	import type { Table, TableState } from '#lib/features/mahjong/board/table.js';
+	import type { TreasureCard } from '#lib/features/mahjong/cabinet.server.js';
 	import { nextGameLine } from '#lib/features/mahjong/day.js';
 	import type {
 		MahjongAward,
 		MahjongCompleted,
 		MahjongSession
 	} from '#lib/features/mahjong/mahjong.server.js';
-	import { FAMILIES, TILE_COUNT } from '#lib/features/mahjong/tiles.js';
+	import { FAMILIES, TILES, TILE_COUNT } from '#lib/features/mahjong/tiles.js';
 	import { haptic } from '#lib/ui/haptics.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
@@ -30,9 +36,9 @@
 	// What the page opened with. The game then runs on this phone; a later copy of the data
 	// (the data layer refreshing behind) doesn't move the tiles under your finger.
 	const status = untrack(() => data.status);
-	const shelf = untrack(() => data.shelf);
-	const nameOf = new Map(shelf.map((tile) => [tile.id, tile]));
+	let cards = $state<Record<string, TreasureCard>>(untrack(() => ({ ...data.cards })));
 	let owned = $state(new Set(untrack(() => data.owned)));
+	let unseen = $state(new Set(untrack(() => data.status.unseen.map((award) => award.tileId))));
 
 	let host = $state<HTMLDivElement>();
 	let bar = $state<HTMLElement>();
@@ -56,13 +62,22 @@
 		date: untrack(() => data.status.gameDate),
 		older: false
 	});
-	/** The treasure on show, once a game's done. */
-	let treasure = $state<{
-		award: MahjongAward;
-		collected: number;
-		/** For a game before today's, when today's hasn't been played yet. */
-		thenToday: boolean;
-	} | null>(null);
+
+	/**
+	 * The reward, once a game's done: being saved (the treasure drawn), not saved yet (Retry),
+	 * drawn but still face down, or turned over.
+	 */
+	type Reward =
+		| { stage: 'saving' | 'failed'; flips: number; older: boolean; message?: string }
+		| {
+				stage: 'waiting' | 'shown';
+				award: MahjongAward;
+				card: TreasureCard;
+				collected: number;
+				flips: number | null;
+				older: boolean;
+		  };
+	let reward = $state<Reward | null>(null);
 
 	// Saving -----------------------------------------------------------------------------------------
 	interface Pending {
@@ -132,9 +147,9 @@
 	async function flush(keepalive = false) {
 		clearTimeout(saveTimer);
 		const next = pending;
-		if (!next) return;
+		if (!next) return true;
 		const id = game.id ?? (keepalive ? null : await ensureStarted());
-		if (!id) return;
+		if (!id) return false;
 		backup(id, next);
 		try {
 			await move(
@@ -143,8 +158,10 @@
 			);
 			if (pending === next) pending = null;
 			staleDomains(['mahjong']);
+			return true;
 		} catch {
 			// Kept on this phone (backup); the next save carries it.
+			return false;
 		}
 	}
 
@@ -154,18 +171,26 @@
 		touched: () => void ensureStarted(),
 		save: queueSave,
 		finished: (flips: number) => void finish(flips),
-		announce: (text: string) => (live = text)
+		announce: (text: string) => (live = text),
+		treasureTap: () => void turn()
 	};
 
+	/**
+	 * Finishes the game on the server, which draws its treasure (or returns the one already drawn:
+	 * asking again never draws twice). Kept on the phone until it's through, so a lost answer is
+	 * simply asked again.
+	 */
 	async function finish(flips: number) {
+		const older = game.older;
+		reward = { stage: 'saving', flips, older };
 		await flush();
 		const id = game.id ?? (await ensureStarted());
 		if (!id) {
-			problem = 'Couldn’t reach home base to finish the game. Check the connection and try again.';
+			reward = { stage: 'failed', flips, older };
 			return;
 		}
 		try {
-			const { award } = await move<{ award: MahjongCompleted }>({
+			const { award, card } = await move<{ award: MahjongCompleted; card: TreasureCard }>({
 				op: 'complete',
 				game: id,
 				flips
@@ -176,30 +201,65 @@
 			} catch {
 				// Nothing to tidy.
 			}
+			cards = { ...cards, [card.id]: card };
 			if (award.kind === 'new') owned = new Set([...owned, award.tileId]);
-			haptic();
-			await reveal(award, award.collected, game.older);
+			unseen = new Set([...unseen, award.tileId]);
+			await table?.setTreasureFace(card.face);
+			reward = {
+				stage: 'waiting',
+				award,
+				card,
+				collected: award.collected,
+				flips: award.flips,
+				older
+			};
+			live = `${award.kind === 'new' ? 'A new treasure' : 'A familiar treasure'} is waiting. Turn the tile to see it.`;
 		} catch (failure) {
-			problem =
-				(failure as { status?: number }).status === 409
-					? 'This game was finished on another phone.'
-					: 'Couldn’t finish the game just now. Try again in a moment.';
+			const over = (failure as { status?: number }).status === 409;
+			reward = {
+				stage: 'failed',
+				flips,
+				older,
+				message: over ? 'This game can’t be finished any more.' : undefined
+			};
 		}
 	}
 
-	/** Turns a treasure over (or shows one already seen), and marks it seen. */
-	async function reveal(award: MahjongAward, collected: number, thenToday: boolean) {
-		const tile = nameOf.get(award.tileId);
-		if (!table || !tile) return;
-		treasure = { award, collected, thenToday };
-		live = `Your treasure: ${tile.english}, ${tile.chinese}.`;
-		await table.showTreasure(tile.face, { instant: Boolean(award.revealedAt) });
-		if (!award.revealedAt) {
-			move({ op: 'reveal', game: award.sessionId }).then(
+	/** Turns the treasure over, and marks it seen. */
+	async function turn() {
+		if (reward?.stage !== 'waiting' || !table) return;
+		const shown = reward;
+		await table.turnTreasure();
+		if (reward !== shown) return;
+		haptic();
+		reward = { ...shown, stage: 'shown' };
+		live = `${shown.card.english}, ${shown.card.chinese}, ${shown.card.pinyin}.`;
+		unseen = new Set([...unseen].filter((id) => id !== shown.award.tileId));
+		if (!shown.award.revealedAt) {
+			move({ op: 'reveal', game: shown.award.sessionId }).then(
 				() => staleDomains(['mahjong']),
 				() => {}
 			);
-			award.revealedAt = new Date().toISOString();
+		}
+	}
+
+	/** A treasure already drawn: face down if it hasn't been turned over yet, otherwise face up. */
+	async function present(
+		award: MahjongAward,
+		collected: number,
+		flips: number | null,
+		older: boolean
+	) {
+		const card = cards[award.tileId];
+		if (!table || !card) return;
+		game = { id: award.sessionId, date: award.gameDate, older };
+		if (award.revealedAt) {
+			reward = { stage: 'shown', award, card, collected, flips, older };
+			await table.showTreasure(card.face);
+		} else {
+			reward = { stage: 'waiting', award, card, collected, flips, older };
+			await table.setTreasureFace(card.face);
+			await table.presentTreasure();
 		}
 	}
 
@@ -221,49 +281,62 @@
 		} catch {
 			// A broken copy on the phone: the server's will do.
 		}
-		treasure = null;
+		reward = null;
 		problem = null;
 		await table?.load(board, flips);
 	}
 
-	/** Puts yesterday's unfinished board away, and sets out today's. */
+	/** Sets out today's game (putting yesterday's unfinished board away, if that's on the table). */
 	async function playToday() {
-		const old = game.older ? game.id : null;
-		treasure = null;
+		const old = game.older && reward === null ? game.id : null;
+		reward = null;
 		game = { id: null, date: status.gameDate, older: false };
 		starting = null;
 		pending = null;
 		if (old) await move({ op: 'retire', game: old }).catch(() => {});
 		staleDomains(['mahjong']);
-		await table?.load(null, 0);
+		const today = status.session;
+		if (today?.status === 'playing') await loadSession(today);
+		else await table?.load(null, 0);
 	}
 
 	/** What to show first: a treasure not yet turned over, yesterday's game, then today's. */
 	async function begin() {
 		const today = status.session;
 		const waiting = status.unseen.find((award) => award.sessionId !== today?.id);
-		if (waiting) {
-			// Finished before (another day, or closed at the last moment): turn it over now.
-			return reveal(waiting, status.collected, !today || today.status === 'playing');
-		}
+		if (waiting) return present(waiting, status.collected, null, today?.status !== 'complete');
 		if (status.olderSession && (!today || today.status !== 'complete'))
 			return loadSession(status.olderSession, true);
 		if (today?.status === 'complete' && status.award)
-			return reveal(status.award, status.collected, false);
+			return present(status.award, status.collected, today.flips, false);
 		if (today?.status === 'playing') return loadSession(today);
 		await table?.load(null, 0);
 	}
 
 	// The page ---------------------------------------------------------------------------------------
+	const inTreasure = $derived(
+		reward !== null || view.phase === 'finished' || view.phase === 'treasure'
+	);
+
 	function measure() {
 		if (!table || !bar || !footer) return;
-		const top = bar.getBoundingClientRect().bottom + 30;
+		// Room for the round line under the bar, or "A new treasure" over the treasure.
+		const top = bar.getBoundingClientRect().bottom + (inTreasure ? 52 : 30);
 		const bottom = window.innerHeight - footer.getBoundingClientRect().top;
 		table.setInsets(Math.round(top), Math.round(bottom));
 	}
+	$effect(() => {
+		void inTreasure;
+		measure();
+	});
 
 	onMount(() => {
 		document.documentElement.dataset.game = 'mahjong';
+		// Back from a story's "View in Cabinet": open on the cabinet.
+		if (location.hash === '#cabinet') {
+			history.replaceState(history.state, '', location.pathname);
+			cabinetOpen = true;
+		}
 		let closed = false;
 		let stopEditor: (() => void) | undefined;
 		const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -274,6 +347,7 @@
 			if (closed || !host) return;
 			table = await createTable(host, events, { reduceMotion });
 			if (closed) return table.destroy();
+			if (cabinetOpen) table.pause();
 			if (bar) sizes.observe(bar);
 			if (footer) sizes.observe(footer);
 			measure();
@@ -334,14 +408,20 @@
 	}
 
 	const flipsWord = (n: number) => `${n} ${n === 1 ? 'flip' : 'flips'}`;
+	const two = (n: number) => String(n).padStart(2, '0');
 	const statusLine = $derived(
-		treasure || view.phase === 'loading'
+		view.phase === 'loading'
 			? ''
 			: `${game.older ? 'Yesterday’s game · ' : ''}Round ${view.round} of 3 · ${flipsWord(view.flips)}`
 	);
-	const washing = $derived(view.phase === 'wash' || view.phase === 'drop');
-	const shown = $derived(treasure ? nameOf.get(treasure.award.tileId) : null);
+	const washing = $derived(!inTreasure && (view.phase === 'wash' || view.phase === 'drop'));
+	const hintLine = $derived(washing && view.washed >= 1 ? 'Ready when you are.' : view.hint);
+	const familiar = $derived(
+		(reward?.stage === 'waiting' || reward?.stage === 'shown') && reward.award.kind === 'familiar'
+	);
 	const nextLine = $derived(nextGameLine(status.nextOpening, new Date(), status.zone));
+	// After an older game's treasure, today's game is still to play.
+	const todayWaiting = $derived(Boolean(reward?.older) && status.session?.status !== 'complete');
 	const slotLabel = (slot: number, state: TableState['slots'][number]) => {
 		const where = `Row ${Math.floor(slot / 3) + 1}, tile ${(slot % 3) + 1}`;
 		if (state.gone) return `${where}, found`;
@@ -365,7 +445,10 @@
 			><Icon name="cabinet" size={21} /></button
 		>
 	</nav>
-	<p class="status" aria-live="off">{statusLine}</p>
+	<p class="status" class:faded={inTreasure} aria-hidden={inTreasure}>{statusLine}</p>
+	{#if reward?.stage === 'waiting' || reward?.stage === 'shown'}
+		<h2 class="treasure-title">{familiar ? 'A familiar treasure' : 'A new treasure'}</h2>
+	{/if}
 
 	{#if view.phase === 'loading' && !problem}
 		<p class="loading">Setting the table…</p>
@@ -389,29 +472,53 @@
 			<button type="button" class="button-secondary" onclick={() => location.reload()}
 				>Try again</button
 			>
-		{:else if treasure && shown}
+		{:else if reward?.stage === 'saving'}
+			<p class="quiet" role="status">Saving your game…</p>
+		{:else if reward?.stage === 'failed'}
+			<p class="problem" role="alert">{reward.message ?? 'Couldn’t save your game'}</p>
+			{#if !reward.message}
+				<button
+					type="button"
+					class="button-primary"
+					onclick={() => reward?.stage === 'failed' && finish(reward.flips)}>Retry</button
+				>
+			{/if}
+		{:else if reward?.stage === 'waiting'}
+			<button type="button" class="button-primary turn" onclick={turn}>Turn the tile</button>
+		{:else if reward?.stage === 'shown'}
+			{@const card = reward.card}
 			<div class="treasure">
 				<p class="treasure-name">
-					<span class="chinese" lang="zh-Hant">{shown.chinese}</span>
-					<span class="english">{shown.english}</span>
-					<span class="pinyin" lang="zh-Latn-pinyin">{shown.pinyin}</span>
+					<strong class="english">{card.english}</strong>
+					<span class="chinese"
+						><span lang="zh-Hant">{card.chinese}</span> ·
+						<span lang="zh-Latn-pinyin">{card.pinyin}</span></span
+					>
+					<span class="sounds">Sounds like “{card.soundsLike}”</span>
 				</p>
-				<p class="treasure-note">
-					{#if treasure.award.kind === 'new'}
-						New to your cabinet · {treasure.collected} of {TILE_COUNT}
-					{:else}
-						A familiar face from your cabinet
-					{/if}
+				<p class="treasure-place">
+					<span>{card.family} · {card.rank} of {card.familySize}</span>
+					<span class="count"
+						>{two(familiar ? TILE_COUNT : reward.collected)} / {TILE_COUNT} treasures collected</span
+					>
+					{#if reward.flips}<span class="flips">{flipsWord(reward.flips)}</span>{/if}
 				</p>
-				{#if treasure.thenToday}
-					<button type="button" class="button-primary" onclick={playToday}>Play today’s game</button
+				<div class="treasure-actions">
+					<a class="button-primary" href="/games/mahjong/cabinet/{card.id}"
+						>{familiar ? 'Read again' : 'Discover its story'}</a
+					>
+					<button type="button" class="button-quiet" onclick={openCabinet}>View in Cabinet</button>
+				</div>
+				{#if todayWaiting}
+					<button type="button" class="button-secondary" onclick={playToday}
+						>Play today’s game</button
 					>
 				{:else}
 					<p class="next">{nextLine}</p>
 				{/if}
 			</div>
-		{:else}
-			<p class="hint">{view.hint}</p>
+		{:else if !inTreasure}
+			<p class="hint">{hintLine}</p>
 			{#if washing}
 				<div class="meter" aria-hidden="true"><i style:width="{view.washed * 100}%"></i></div>
 				<div class="actions">
@@ -437,18 +544,24 @@
 </div>
 
 <Sheet open={cabinetOpen} title="Your cabinet" onclose={closeCabinet}>
-	<p class="cabinet-count">{owned.size} of {TILE_COUNT} treasures found</p>
+	<p class="cabinet-count">{two(owned.size)} / {TILE_COUNT} treasures collected</p>
 	{#each FAMILIES as family (family.name)}
 		<section class="shelf" aria-labelledby="shelf-{family.name}">
 			<h3 id="shelf-{family.name}" class="group-title">
 				{family.name} <span lang="zh-Hant">{family.chinese}</span>
 			</h3>
 			<ul class="shelf-tiles" style:--columns={family.size === 4 ? 4 : 3}>
-				{#each shelf.filter((tile) => tile.family === family.name) as tile (tile.id)}
-					<li class:found={owned.has(tile.id)}>
-						{#if owned.has(tile.id)}
-							<span class="shelf-chinese" lang="zh-Hant">{tile.chinese}</span>
-							<span class="shelf-english">{tile.english}</span>
+				{#each TILES.filter((tile) => tile.family === family.name) as tile (tile.id)}
+					{@const card = cards[tile.id]}
+					<li class:found={owned.has(tile.id) && !unseen.has(tile.id)}>
+						{#if owned.has(tile.id) && unseen.has(tile.id)}
+							<span class="shelf-chinese" aria-hidden="true">·</span>
+							<span class="shelf-english">A treasure is waiting</span>
+						{:else if owned.has(tile.id) && card}
+							<a class="shelf-link" href="/games/mahjong/cabinet/{tile.id}">
+								<span class="shelf-chinese" lang="zh-Hant">{card.chinese}</span>
+								<span class="shelf-english">{card.english}</span>
+							</a>
 						{:else}
 							<span class="shelf-chinese" aria-hidden="true">·</span>
 							<span class="shelf-english">Not yet found</span>
@@ -458,7 +571,9 @@
 			</ul>
 		</section>
 	{/each}
-	<p class="cabinet-soon">Each treasure’s story opens here soon.</p>
+	{#if owned.size === 0}
+		<p class="cabinet-soon">Complete a game to uncover your first treasure.</p>
+	{/if}
 </Sheet>
 
 <style>
@@ -566,19 +681,37 @@
 		box-shadow: 0 0 0 1.25px color-mix(in srgb, var(--colour-text) 14%, transparent);
 	}
 
-	.status {
+	.status,
+	.treasure-title {
 		position: absolute;
 		left: 0;
 		right: 0;
 		top: calc(env(safe-area-inset-top) + 64px);
 		margin: 0;
 		text-align: center;
+		z-index: 3;
+		pointer-events: none;
+	}
+
+	.status {
 		font-size: var(--text-small);
 		font-weight: var(--weight-medium, 500);
 		color: var(--colour-text-muted);
 		font-variant-numeric: tabular-nums;
-		z-index: 3;
-		pointer-events: none;
+		transition: opacity 600ms ease;
+	}
+
+	/* The counters fade as the last pair lifts. */
+	.status.faded {
+		opacity: 0;
+	}
+
+	.treasure-title {
+		font-family: var(--font-display);
+		font-size: 22px;
+		font-weight: var(--weight-display-l);
+		letter-spacing: var(--tracking-display-l);
+		animation: arrive 500ms ease both;
 	}
 
 	.loading {
@@ -621,6 +754,11 @@
 		pointer-events: none;
 	}
 
+	.quiet {
+		margin: 0;
+		color: var(--colour-text-muted);
+	}
+
 	.meter {
 		width: 150px;
 		height: 5px;
@@ -644,8 +782,13 @@
 		min-height: 50px;
 	}
 
-	.actions button {
-		min-width: 132px;
+	.actions button,
+	.turn {
+		min-width: 150px;
+	}
+
+	.turn {
+		animation: arrive 400ms 300ms ease both;
 	}
 
 	.later {
@@ -657,49 +800,89 @@
 		text-align: center;
 	}
 
+	/* The words come in once the face has turned. */
 	.treasure {
 		display: grid;
 		justify-items: center;
-		gap: 6px;
+		gap: 10px;
 		text-align: center;
+		animation: arrive 380ms ease both;
 	}
 
-	.treasure-name {
+	.treasure-name,
+	.treasure-place {
 		display: grid;
 		justify-items: center;
 		gap: 2px;
 		margin: 0;
 	}
 
-	.chinese {
-		font-size: 34px;
-		line-height: 1.1;
-		font-weight: 600;
-	}
-
 	.english {
 		font-family: var(--font-display);
-		font-size: 22px;
+		font-size: 26px;
 		font-weight: var(--weight-display-l);
 		letter-spacing: var(--tracking-display-l);
 	}
 
-	.pinyin,
-	.treasure-note,
+	.chinese {
+		font-size: 17px;
+	}
+
+	.sounds,
+	.treasure-place,
 	.next {
 		margin: 0;
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
 	}
 
-	.treasure .button-primary {
-		margin-top: 8px;
+	.treasure-place {
+		font-variant-numeric: tabular-nums;
+	}
+
+	.count {
+		color: var(--colour-text);
+		font-weight: var(--weight-medium, 500);
+	}
+
+	.flips {
+		opacity: 0.8;
+	}
+
+	.treasure-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-items: center;
+		gap: 6px 10px;
+	}
+
+	@keyframes arrive {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.treasure,
+		.turn,
+		.treasure-title {
+			animation-name: fade;
+		}
+
+		@keyframes fade {
+			from {
+				opacity: 0;
+			}
+		}
 	}
 
 	.cabinet-count,
 	.cabinet-soon {
 		margin: 0 0 var(--space-m);
 		color: var(--colour-text-muted);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.cabinet-soon {
@@ -720,20 +903,29 @@
 		list-style: none;
 	}
 
-	.shelf-tiles li {
+	.shelf-tiles li,
+	.shelf-link {
 		display: grid;
 		justify-items: center;
 		gap: 2px;
+		text-align: center;
+	}
+
+	.shelf-tiles li {
 		padding: 10px 6px;
 		border-radius: 14px;
 		background: color-mix(in srgb, var(--colour-text) 6%, transparent);
 		color: var(--colour-text-muted);
-		text-align: center;
 	}
 
 	.shelf-tiles li.found {
 		background: color-mix(in srgb, var(--colour-accent) 14%, transparent);
 		color: var(--colour-text);
+	}
+
+	.shelf-link {
+		color: inherit;
+		text-decoration: none;
 	}
 
 	.shelf-chinese {

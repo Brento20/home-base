@@ -57,6 +57,19 @@ export interface ShelfTile {
 	pinyin: string;
 }
 
+/** What the reveal and the shelf show of a tile you own: its names and place, never its story. */
+export interface TreasureCard {
+	id: string;
+	family: Family;
+	rank: number;
+	familySize: number;
+	face: string;
+	english: string;
+	chinese: string;
+	pinyin: string;
+	soundsLike: string;
+}
+
 let entries: Map<string, CabinetEntry> | undefined;
 
 async function cabinet() {
@@ -82,4 +95,38 @@ export async function shelf(): Promise<ShelfTile[]> {
 		const { name } = all.get(tile.id)!;
 		return { ...tile, english: name.english, chinese: name.chinese, pinyin: name.pinyin };
 	});
+}
+
+/** Cards for these tiles (only ever ones the person owns), by id. */
+export async function treasureCards(ids: Iterable<string>): Promise<Record<string, TreasureCard>> {
+	const all = await cabinet();
+	const cards: Record<string, TreasureCard> = {};
+	for (const id of ids) {
+		const tile = tileById(id);
+		const entry = all.get(id);
+		if (!tile || !entry) continue;
+		cards[id] = {
+			id,
+			family: tile.family,
+			rank: tile.rank,
+			familySize: entry.tile.familySize,
+			face: tile.face,
+			english: entry.name.english,
+			chinese: entry.name.chinese,
+			pinyin: entry.name.pinyin,
+			soundsLike: entry.pronunciation.soundsLike
+		};
+	}
+	return cards;
+}
+
+let svgs: Map<string, string> | undefined;
+
+/** A tile's carved face as SVG (the board's own drawing), for the reader. */
+export async function faceDrawing(face: string) {
+	if (!svgs) {
+		const list = (await import('./board/faces.json')).default as { name: string; svg: string }[];
+		svgs = new Map(list.map((f) => [f.name, f.svg]));
+	}
+	return svgs.get(face);
 }

@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { isUuid } from '#lib/server/db.js';
+import { treasureCards } from '#lib/features/mahjong/cabinet.server.js';
 import {
 	completeMahjong,
 	retireMahjong,
@@ -35,7 +36,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		case 'complete': {
 			const flips = count(body.flips, 100_000);
 			if (flips === null) error(400, 'That move didn’t make sense');
-			return json({ award: await completeMahjong(locals, game, flips) });
+			const award = await completeMahjong(locals, game, flips);
+			const cards = await treasureCards([award.tileId]);
+			return json({ award, card: cards[award.tileId] });
 		}
 		case 'reveal':
 			await revealMahjong(locals, game);
