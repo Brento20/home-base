@@ -1,0 +1,2149 @@
+/**
+ * The mahjong table: twelve ivory-and-jade tiles on felt, in three.js with Rapier physics. Grown
+ * from prototypes/mahjong (where the look was tuned), as a module the game page starts and stops.
+ *
+ * A game is three rounds of six pairs. Each round the tiles fall face down and you wash them by
+ * drawing circles (only your finger moves them: a still finger means still tiles, and a quick
+ * flick glides for a third of a second), or tap Shuffle. Deal lines them up, and you flip two at
+ * a time to find the pairs. The page keeps the score and talks to the server; this draws, moves
+ * and tells the page what happened (events), and can lay out a saved board exactly as it was.
+ *
+ * It only draws while something moves, so a table left alone costs nothing.
+ */
+
+import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+import FACE_LIST from './faces.json';
+import { LOOK, readTheme, type Look, type Theme } from './look.js';
+import { newDeck, type SavedBoard } from './saved.js';
+
+export type { SavedBoard } from './saved.js';
+
+export interface Face {
+	name: string;
+	group: string;
+	svg: string;
+}
+
+const FACES = FACE_LIST as Face[];
+const FACE_BY_NAME = new Map(FACES.map((face) => [face.name, face]));
+
+export type Phase = 'loading' | 'drop' | 'wash' | 'settle' | 'play' | 'finished' | 'treasure';
+
+export interface SlotState {
+	/** The face, only while it's turned up. */
+	face: string | null;
+	up: boolean;
+	gone: boolean;
+}
+
+export interface TableState {
+	phase: Phase;
+	round: number;
+	flips: number;
+	/** How washed the tiles are, 0..1: Deal appears at 1. */
+	washed: number;
+	hint: string;
+	slots: SlotState[];
+}
+
+export interface TableEvents {
+	change: (state: TableState) => void;
+	/** The first touch of a game (the page starts it on the server then, not on opening). */
+	touched: () => void;
+	/** Something worth keeping happened: dealt, a turn played, a round finished. */
+	save: (board: SavedBoard, flips: number) => void;
+	/** The last pair of the third round. */
+	finished: (flips: number) => void;
+	/** A short line for screen readers. */
+	announce: (text: string) => void;
+}
+
+export interface Table {
+	/** Lays out a saved game (or a new one, with null), round and table as they were. */
+	load: (board: SavedBoard | null, flips: number) => Promise<void>;
+	shuffle: () => void;
+	deal: () => void;
+	/** Turns over the tile in a slot (the buttons for keyboards and screen readers). */
+	pickSlot: (slot: number) => void;
+	/** One tile, the treasure, turned face up in the middle. `instant` for one already seen. */
+	showTreasure: (face: string, options?: { instant?: boolean }) => Promise<void>;
+	pause: () => void;
+	resume: () => void;
+	/** Room the page keeps for its bar and footer, in pixels, so no tile hides under them. */
+	setInsets: (top: number, bottom: number) => void;
+	destroy: () => void;
+	/** The look, and a way to apply changes to it (the development editor). */
+	look: Look;
+	applyLook: (look?: Look) => void;
+	bench: (ms?: number) => Promise<Record<string, unknown>>;
+}
+
+/** A face by name, for drawings outside the table (the cabinet). */
+export const faceSvg = (name: string) => FACE_BY_NAME.get(name)?.svg;
+
+export async function createTable(
+	host: HTMLElement,
+	events: TableEvents,
+	options: { reduceMotion?: boolean } = {}
+): Promise<Table> {
+	const REDUCE = Boolean(options.reduceMotion);
+	const P: Look = structuredClone(LOOK);
+	// What the theme asks of the lights, before the look scales it.
+	const TH = {
+		key: 1.2,
+		shadow: 0.85,
+		fill: 0.3,
+		pool: 2.1,
+		hemi: 0.3,
+		rim: 0.5,
+		exposure: 1.02,
+		blob: 0.78
+	};
+	const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
+	const timers = new Set<ReturnType<typeof setTimeout>>();
+	const later = (fn: () => void, ms: number) => {
+		const id = setTimeout(() => {
+			timers.delete(id);
+			if (!destroyed) fn();
+		}, ms);
+		timers.add(id);
+	};
+	const wait = (ms: number) => new Promise<void>((resolve) => later(resolve, ms));
+	let destroyed = false;
+
+	// Renderer ------------------------------------------------------------------------------------
+	const renderer = new THREE.WebGLRenderer({
+		antialias: true,
+		powerPreference: 'high-performance'
+	});
+	let pixelRatio = Math.min(devicePixelRatio, 2);
+	renderer.setPixelRatio(pixelRatio);
+	renderer.outputColorSpace = THREE.SRGBColorSpace;
+	renderer.toneMapping = THREE.NeutralToneMapping;
+	renderer.toneMappingExposure = 1.02;
+	renderer.shadowMap.enabled = true;
+	renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+	const canvas = renderer.domElement;
+	canvas.className = 'mahjong-canvas';
+	canvas.setAttribute('aria-hidden', 'true');
+	host.prepend(canvas);
+	const scene = new THREE.Scene();
+	scene.background = new THREE.Color('#0b0807');
+
+	// Lighting: a soft studio -----------------------------------------------------------------------
+	// The environment is what the polished surfaces reflect: a soft dome, a big soft box overhead, a
+	// broad panel up and to the left, the felt below (a little green onto the ivory) and one window.
+	function studio(th: {
+		felt: THREE.Color;
+		sky: THREE.Color;
+		softbox: THREE.Color;
+		side: THREE.Color;
+		sideX: number;
+	}) {
+		const env = new THREE.Scene();
+		const dome = new THREE.Mesh(
+			new THREE.SphereGeometry(30, 32, 16),
+			new THREE.ShaderMaterial({
+				side: THREE.BackSide,
+				depthWrite: false,
+				uniforms: { lo: { value: th.felt }, hi: { value: th.sky } },
+				vertexShader:
+					'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+				fragmentShader:
+					'uniform vec3 lo, hi; varying vec3 p; void main(){ float t = smoothstep(-0.2, 1.0, p.y); gl_FragColor = vec4(mix(lo * 0.6, hi, t), 1.0); }'
+			})
+		);
+		env.add(dome);
+		const panel = (
+			w: number,
+			h: number,
+			colour: THREE.Color,
+			k: number,
+			pos: THREE.Vector3,
+			feather = 0.45,
+			bars = false
+		) => {
+			const mesh = new THREE.Mesh(
+				new THREE.PlaneGeometry(w, h),
+				new THREE.ShaderMaterial({
+					side: THREE.DoubleSide,
+					uniforms: { c: { value: colour.clone().multiplyScalar(k) } },
+					vertexShader:
+						'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+					fragmentShader: `uniform vec3 c; varying vec2 vUv; void main(){
+						vec2 e = min(vUv, 1.0 - vUv); float a = smoothstep(0.0, ${feather.toFixed(3)}, min(e.x, e.y));
+						${bars ? 'float bx = step(abs(vUv.x - 0.5), 0.012), by = step(abs(vUv.y - 0.56), 0.012); a *= 1.0 - max(bx, by) * 0.92;' : ''}
+						gl_FragColor = vec4(c * a, 1.0); }`
+				})
+			);
+			mesh.position.copy(pos);
+			mesh.lookAt(0, 0, 0);
+			env.add(mesh);
+		};
+		panel(16, 12, th.softbox, 0.95, new THREE.Vector3(0, 10, 1.5));
+		panel(12, 9, th.softbox, 0.8, new THREE.Vector3(-10, 7, 2));
+		panel(10, 6, th.side, 0.55, new THREE.Vector3(th.sideX * 9, 4, -5));
+		panel(30, 30, th.felt, 0.6, new THREE.Vector3(0, -6, 0), 0.02);
+		panel(1.2, 1.6, th.softbox, 6, new THREE.Vector3(-1.3, 8.7, -3.6), 0.01, true);
+		return env;
+	}
+	const pmrem = new THREE.PMREMGenerator(renderer);
+	let envTex: THREE.Texture | null = null;
+
+	const key = new THREE.DirectionalLight('#fff3e2', 1.2);
+	key.position.set(-6.5, 10, 2.5);
+	key.castShadow = true;
+	key.shadow.mapSize.set(2048, 2048);
+	key.shadow.bias = -0.0003;
+	key.shadow.normalBias = 0.02;
+	Object.assign(key.shadow.camera, { left: -3, right: 3, top: 4, bottom: -4, near: 4, far: 20 });
+	key.shadow.intensity = 0.85;
+	scene.add(key);
+	const pool = new THREE.SpotLight('#ffeed6', 2.1, 0, 0.46, 1, 0);
+	pool.position.set(0, 13, 1);
+	scene.add(pool, pool.target);
+	const fill = new THREE.DirectionalLight('#f2f5ff', 0.3);
+	fill.position.set(6, 5, 7);
+	scene.add(fill);
+	const side = new THREE.DirectionalLight('#ffffff', 0.3);
+	scene.add(side);
+	const hemi = new THREE.HemisphereLight('#fff6ea', '#1d5a3e', 0.3);
+	scene.add(hemi);
+	const rimLight = new THREE.DirectionalLight('#d2e2ff', 0.5);
+	rimLight.position.set(5, 3.2, -8);
+	scene.add(rimLight);
+
+	// Textures --------------------------------------------------------------------------------------
+	function rng(seed: number) {
+		let s = seed >>> 0;
+		return () => {
+			s = (s + 0x6d2b79f5) >>> 0;
+			let t = s;
+			t = Math.imul(t ^ (t >>> 15), t | 1);
+			t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+			return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+		};
+	}
+	function hash(x: number, y: number, s: number) {
+		let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041);
+		h = Math.imul(h ^ (h >>> 13), 1274126177);
+		return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+	}
+	function vnoise(x: number, y: number, s: number, per: number) {
+		const ix = Math.floor(x);
+		const iy = Math.floor(y);
+		let tx = x - ix;
+		let ty = y - iy;
+		tx = tx * tx * (3 - 2 * tx);
+		ty = ty * ty * (3 - 2 * ty);
+		const m = (v: number) => ((v % per) + per) % per;
+		const a = hash(m(ix), m(iy), s);
+		const b = hash(m(ix + 1), m(iy), s);
+		const c = hash(m(ix), m(iy + 1), s);
+		const d = hash(m(ix + 1), m(iy + 1), s);
+		return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+	}
+	function fbm(x: number, y: number, s: number, per: number, octaves: number) {
+		let v = 0;
+		let a = 0.5;
+		let f = 1;
+		let total = 0;
+		for (let o = 0; o < octaves; o++) {
+			v += vnoise(x * f, y * f, s + o, per * f) * a;
+			total += a;
+			a *= 0.5;
+			f *= 2;
+		}
+		return v / total;
+	}
+	const sstep = (e0: number, e1: number, x: number) => {
+		const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+		return t * t * (3 - 2 * t);
+	};
+	function paintCanvas(w: number, h: number, paint: (x: number, y: number) => number[]) {
+		const c = document.createElement('canvas');
+		c.width = w;
+		c.height = h;
+		const context = c.getContext('2d')!;
+		const img = context.createImageData(w, h);
+		for (let i = 0; i < w * h; i++) {
+			const [r, g, b] = paint(i % w, Math.floor(i / w));
+			img.data[i * 4] = r;
+			img.data[i * 4 + 1] = g;
+			img.data[i * 4 + 2] = b;
+			img.data[i * 4 + 3] = 255;
+		}
+		context.putImageData(img, 0, 0);
+		return c;
+	}
+	function tex(source: HTMLCanvasElement, colour = true, wrap = true) {
+		const t = new THREE.CanvasTexture(source);
+		if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+		if (colour) t.colorSpace = THREE.SRGBColorSpace;
+		t.anisotropy = 8;
+		return t;
+	}
+	// Surface wear lives in the gloss, not the colour: broad soft smudges and a very fine grain.
+	function wearRoughness(size: number, base: number, spread: number, seed: number) {
+		return tex(
+			paintCanvas(size, size, (x, y) => {
+				const u = (x / size) * 4;
+				const v = (y / size) * 4;
+				const smudge = fbm(u, v, seed, 4, 4);
+				const fine = vnoise(u * 48, v * 48, seed + 9, 192) - 0.5;
+				const r = (base + (smudge - 0.5) * spread * 0.7 + fine * spread * 0.35) * 255;
+				return [r, r, r];
+			}),
+			false
+		);
+	}
+	// Warm ivory: soft tonal drift, the faintest growth lines, honey drifts in the cream.
+	const IS = 256;
+	const ivoryCanvas = paintCanvas(IS, IS, (x, y) => {
+		const drift = fbm((x / IS) * 3, (y / IS) * 3, 3, 3, 4);
+		const lines = Math.sin((y + drift * 50) * 0.3) * 0.5 + 0.5;
+		const honey = sstep(0.5, 0.85, fbm((x / IS) * 2 + 7, (y / IS) * 2, 5, 2, 3)) * 0.55;
+		const v = 0.975 + (drift - 0.5) * 0.05 + lines * 0.008;
+		const cream = [247, 239, 222];
+		const warm = [240, 221, 184];
+		return cream.map((c, k) => (c + (warm[k] - c) * honey) * v);
+	});
+	const ivoryMap = tex(ivoryCanvas);
+	const ivoryRough = wearRoughness(256, 0.38, 0.1, 21);
+	await breathe();
+	// Fine directional grain and pores, as a height field (normal map, and baked into the faces).
+	const GS = 256;
+	const grainH = new Float32Array(GS * GS);
+	for (let y = 0; y < GS; y++)
+		for (let x = 0; x < GS; x++) {
+			const wob = vnoise((x / GS) * 6, (y / GS) * 6, 91, 6) * 6;
+			const grain =
+				vnoise((x / GS) * 4, ((y + wob) / GS) * 40, 93, 4) * 0.75 +
+				vnoise((x / GS) * 10, ((y + wob) / GS) * 72, 95, 10) * 0.25;
+			grainH[y * GS + x] = grain + (hash(x, y, 97) > 0.996 ? -0.9 : 0);
+		}
+	const grainNormal = tex(
+		paintCanvas(GS, GS, (x, y) => {
+			const hx = grainH[y * GS + ((x + 1) % GS)] - grainH[y * GS + ((x + GS - 1) % GS)];
+			const hy = grainH[((y + 1) % GS) * GS + x] - grainH[((y + GS - 1) % GS) * GS + x];
+			const nx = -hx * 1.2;
+			const ny = hy * 1.2;
+			const l = Math.hypot(nx, ny, 1);
+			return [
+				((nx / l) * 0.5 + 0.5) * 255,
+				((ny / l) * 0.5 + 0.5) * 255,
+				((1 / l) * 0.5 + 0.5) * 255
+			];
+		}),
+		false
+	);
+	grainNormal.repeat.set(1.5, 1.5);
+	const jadeRough = wearRoughness(256, 0.2, 0.05, 41);
+	await breathe();
+	// Jade: soft cloudy marbling inside, sparse mineral flecks, a little drift in saturation. One
+	// large field; each tile shows its own patch of it.
+	const JS = 512;
+	const JP = 4;
+	const jadeMap = tex(
+		paintCanvas(JS, JS, (x, y) => {
+			const u = (x / JS) * JP;
+			const v = (y / JS) * JP;
+			const q1 = fbm(u, v, 11, JP, 4);
+			const q2 = fbm(u + 5.2, v + 1.3, 23, JP, 4);
+			const n = fbm(u + 1.2 * q1, v + 1.2 * q2, 37, JP, 5);
+			const cloud = sstep(0.58, 0.88, fbm(u + 2 * q2, v + 2 * q1, 61, JP, 4)) * 0.13;
+			const sat = fbm(u * 0.5 + 3, v * 0.5, 71, JP / 2, 2);
+			const f = hash(x, y, 81);
+			const fleck = f > 0.99945;
+			const speck = f < 0.0008;
+			const dark = [4, 66, 45];
+			const mid = [7, 96, 66];
+			const light = [14, 116, 82];
+			const milk = [84, 150, 122];
+			const pale = [170, 210, 190];
+			const t = sstep(0.22, 0.82, n);
+			return dark.map((c, k) => {
+				let col = t < 0.5 ? c + (mid[k] - c) * t * 2 : mid[k] + (light[k] - mid[k]) * (t - 0.5) * 2;
+				const g = col * 0.3 + 0.7 * col;
+				col = g + (col - g) * (0.85 + sat * 0.3);
+				col += (milk[k] - col) * cloud;
+				if (fleck) col += (pale[k] - col) * 0.35;
+				if (speck) col *= 0.6;
+				return col;
+			});
+		})
+	);
+	await breathe();
+	const jadeDetail = tex(
+		paintCanvas(JS, JS, (x, y) => {
+			const u = (x / JS) * JP;
+			const v = (y / JS) * JP;
+			const milky = sstep(0.56, 0.86, fbm(u * 1.4 + 9, v * 1.4, 103, JP * 1.4, 4));
+			const ridge = 1 - Math.abs(fbm(u * 0.8, v * 0.8, 107, JP * 0.8, 4) * 2 - 1);
+			const vein =
+				sstep(0.9, 0.985, ridge) * sstep(0.35, 0.65, fbm(u * 0.6 + 2, v * 0.6, 109, JP * 0.6, 2));
+			const dens = fbm(u * 0.6 + 5, v * 0.6 + 1, 113, JP * 0.6, 3);
+			return [milky * 255, vein * 255, dens * 255];
+		}),
+		false
+	);
+	await breathe();
+	// Felt: at this distance it reads almost smooth. A soft mottled nap, a fine fuzz and a velvet
+	// sheen. Neutral: the theme gives it its colour.
+	const FS = 512;
+	const feltMap = tex(
+		paintCanvas(FS, FS, (x, y) => {
+			const u = x / FS;
+			const v = y / FS;
+			const nap = fbm(u * 3, v * 3, 13, 3, 4);
+			const drift = fbm(u * 1.2 + 4, v * 1.2, 19, 1.2, 2);
+			const fuzz = fbm(u * 96, v * 96, 29, 96, 2) * 0.6 + hash(x, y, 4) * 0.4;
+			const g = 236 * (0.88 + (nap - 0.5) * 0.12 + (drift - 0.5) * 0.08 + (fuzz - 0.5) * 0.07);
+			return [g, g, g];
+		})
+	);
+	feltMap.repeat.set(5, 5);
+	const feltBump = tex(
+		paintCanvas(FS, FS, (x, y) => {
+			const v = 128 + (fbm((x / FS) * 128, (y / FS) * 128, 31, 128, 2) - 0.5) * 120;
+			return [v, v, v];
+		}),
+		false
+	);
+	feltBump.repeat.set(5, 5);
+	await breathe();
+
+	const table = new THREE.Mesh(
+		new THREE.PlaneGeometry(60, 60),
+		new THREE.MeshPhysicalMaterial({
+			map: feltMap,
+			bumpMap: feltBump,
+			bumpScale: 0.25,
+			roughness: 1,
+			metalness: 0,
+			sheen: 1,
+			sheenRoughness: 0.85,
+			sheenColor: new THREE.Color('#ffffff')
+		})
+	);
+	table.rotation.x = -Math.PI / 2;
+	table.receiveShadow = true;
+	scene.add(table);
+
+	// The tile: 38 × 28 × 20 mm, a quarter of it green ---------------------------------------------
+	// Corners rounded 2.5 mm in plan, edges softened with a 1.1 mm rounded bevel.
+	const MM = 1 / 28;
+	const W = 28 * MM;
+	const L = 38 * MM;
+	const T = 20 * MM;
+	const JDT = T * 0.25;
+	const IVT = T - JDT;
+	const GAP = 0.16;
+	const CORNER = 2.5 * MM;
+	const BEV = 1.1 * MM;
+	const REST = T / 2;
+	const SEAM = -T / 2 + JDT;
+	// Tops and bottoms take 0..1 across the whole tile, so the face lines up; sides their own lengths.
+	const tileUV = {
+		generateTopUV(_g: THREE.ExtrudeGeometry, v: number[], a: number, b: number, c: number) {
+			return [a, b, c].map(
+				(k) => new THREE.Vector2((v[k * 3] + W / 2) / W, (v[k * 3 + 1] + L / 2) / L)
+			);
+		},
+		generateSideWallUV(
+			_g: THREE.ExtrudeGeometry,
+			v: number[],
+			a: number,
+			b: number,
+			c: number,
+			d: number
+		) {
+			const at = (k: number) => [v[k * 3], v[k * 3 + 1], v[k * 3 + 2]];
+			const [A, B, C, D] = [a, b, c, d].map(at);
+			const alongX = Math.abs(A[1] - B[1]) < Math.abs(A[0] - B[0]);
+			return [A, B, C, D].map((p) => new THREE.Vector2(alongX ? p[0] : p[1], p[2]));
+		}
+	};
+	function slab(bottom: number, top: number) {
+		const w = W / 2 - BEV;
+		const l = L / 2 - BEV;
+		const r = CORNER - BEV;
+		const sh = new THREE.Shape();
+		sh.moveTo(-w + r, -l);
+		sh.lineTo(w - r, -l);
+		sh.quadraticCurveTo(w, -l, w, -l + r);
+		sh.lineTo(w, l - r);
+		sh.quadraticCurveTo(w, l, w - r, l);
+		sh.lineTo(-w + r, l);
+		sh.quadraticCurveTo(-w, l, -w, l - r);
+		sh.lineTo(-w, -l + r);
+		sh.quadraticCurveTo(-w, -l, -w + r, -l);
+		const g = new THREE.ExtrudeGeometry(sh, {
+			depth: top - bottom - 2 * BEV,
+			bevelEnabled: true,
+			bevelThickness: BEV,
+			bevelSize: BEV,
+			bevelSegments: 4,
+			curveSegments: 6,
+			UVGenerator: tileUV
+		});
+		g.rotateX(-Math.PI / 2);
+		g.translate(0, bottom + BEV, 0);
+		g.computeVertexNormals();
+		return g;
+	}
+	// The two layers overlap by most of a bevel, so they meet in a fine line rather than a groove.
+	const BURY = BEV * 0.8;
+	const ivoryGeo = slab(SEAM - BURY, T / 2);
+	const jadeGeo = slab(-T / 2, SEAM + BURY);
+	// Each tile darkens a little near its neighbours and near the felt: one shared list of tiles.
+	const AO = {
+		tiles: { value: Array.from({ length: 20 }, () => new THREE.Vector4(0, 0, 0, -9)) },
+		count: { value: 0 }
+	};
+	// One set of uniforms for every tile material, so a change of look reaches every tile at once.
+	const U = {
+		uKeyDir: { value: new THREE.Vector3(-0.5, 0.8, 0.2) },
+		uKeyColor: { value: new THREE.Color(1, 1, 1) },
+		uAoStrength: { value: 0.6 },
+		uAoRadius: { value: 0.34 },
+		uJadeSss: { value: 0.55 },
+		uJadeSssColor: { value: new THREE.Color('#3fbf86') },
+		uJadeWrap: { value: 0.5 },
+		uJadeDistort: { value: 0.35 },
+		uJadePower: { value: 3 },
+		uJadeEdge: { value: 0.35 },
+		uJadeDepth: { value: 0.25 },
+		uJadeParallax: { value: 0.035 },
+		uJadeDeepMix: { value: 0.45 },
+		uJadeDetail: { value: jadeDetail },
+		uJadeCloud: { value: 0.32 },
+		uJadeMilky: { value: 0.18 },
+		uJadeDensity: { value: 0.28 },
+		uJadeVeins: { value: 0.12 },
+		uJadeMicro: { value: 0.06 },
+		uJadeIncDepth: { value: 0.45 },
+		uJadeTileVar: { value: 0.15 },
+		uBoneSss: { value: 0.25 },
+		uBoneSssColor: { value: new THREE.Color('#ffb27a') },
+		uBoneWarmShadow: { value: 0.08 },
+		uBoneEdge: { value: 0.35 },
+		uBoneAge: { value: 1 },
+		uBoneGreen: { value: 0.12 },
+		uJadeTint: { value: new THREE.Color('#0d6b47') }
+	};
+	const f4 = (n: number) => n.toFixed(4);
+	function tileShader<M extends THREE.MeshPhysicalMaterial>(mat: M, ivory: boolean): M {
+		mat.onBeforeCompile = (sh) => {
+			sh.uniforms.uTiles = AO.tiles;
+			sh.uniforms.uTileCount = AO.count;
+			Object.assign(sh.uniforms, U);
+			sh.uniforms.uTileVar = {
+				value: (mat.userData.tileVar as THREE.Vector3) || new THREE.Vector3()
+			};
+			sh.vertexShader = sh.vertexShader
+				.replace(
+					'#include <common>',
+					'#include <common>\nvarying vec3 vAoWorld;\nvarying vec3 vLocal;\nvarying vec3 vViewObj;\nvarying vec3 vObjN;'
+				)
+				.replace(
+					'#include <project_vertex>',
+					`#include <project_vertex>
+					vAoWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vLocal = transformed; vObjN = objectNormal;
+					vViewObj = transformed - (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;`
+				);
+			let f = sh.fragmentShader.replace(
+				'#include <common>',
+				`#include <common>
+				${ivory ? '#define TILE_BONE' : '#define TILE_JADE'}
+				varying vec3 vAoWorld; varying vec3 vLocal; varying vec3 vViewObj; varying vec3 vObjN;
+				uniform vec4 uTiles[20]; uniform int uTileCount; uniform float uAoStrength, uAoRadius;
+				uniform vec3 uKeyDir, uKeyColor;
+				uniform float uJadeSss, uJadeWrap, uJadeDistort, uJadePower, uJadeEdge, uJadeDepth, uJadeParallax, uJadeDeepMix; uniform vec3 uJadeSssColor;
+				uniform sampler2D uJadeDetail; uniform float uJadeCloud, uJadeMilky, uJadeDensity, uJadeVeins, uJadeMicro, uJadeIncDepth, uJadeTileVar; uniform vec3 uTileVar;
+				uniform float uBoneSss, uBoneWarmShadow, uBoneEdge, uBoneAge, uBoneGreen; uniform vec3 uBoneSssColor, uJadeTint;
+				#ifdef USE_MAP
+				uniform mat3 mapTransform;
+				#endif
+				float tileThin() {
+					vec3 la = abs(vLocal);
+					float nx = smoothstep(${f4(W / 2 - 0.08)}, ${f4(W / 2)}, la.x), nz = smoothstep(${f4(L / 2 - 0.08)}, ${f4(L / 2)}, la.z);
+					float ny = smoothstep(${f4(T / 2 - 0.07)}, ${f4(T / 2)}, la.y);
+					return max(max(nx * nz, nx * ny), nz * ny);
+				}`
+			);
+			// Jade: a polished surface over a few millimetres of cloudy stone, seen at two depths.
+			f = f.replace(
+				'#include <map_fragment>',
+				`float jadeDensity = 0.5;
+				#ifdef TILE_JADE
+					#ifdef USE_MAP
+						vec4 shallowC = texture2D(map, vMapUv);
+						vec3 vo = normalize(vViewObj);
+						float onBroad = smoothstep(0.6, 0.95, abs(vObjN.y));
+						vec2 offDir = vec2(vo.x, -vo.z) / max(abs(vo.y), 0.3) * onBroad;
+						vec4 deepC = texture2D(map, vMapUv + mat2(mapTransform) * offDir * uJadeParallax, 1.5);
+						vec3 jadeC = mix(shallowC.rgb, deepC.rgb * 0.78, uJadeDeepMix);
+						vec3 flatC = texture2D(map, vMapUv, 7.0).rgb;
+						jadeC = mix(flatC * mix(0.78, 1.0, 1.0 - uJadeDeepMix), jadeC, clamp(uJadeCloud / 0.32, 0.0, 3.0));
+						vec3 det = texture2D(uJadeDetail, vMapUv + mat2(mapTransform) * offDir * uJadeIncDepth * 0.1).rgb;
+						jadeC *= 1.0 - (det.b - 0.5) * uJadeDensity * 1.2;
+						jadeC = mix(jadeC, jadeC * 1.55 + vec3(0.04, 0.08, 0.06), det.r * uJadeMilky);
+						jadeC += vec3(0.035, 0.085, 0.06) * det.g * uJadeVeins * 3.0;
+						jadeC *= 1.0 + uTileVar * uJadeTileVar;
+						jadeDensity = det.b;
+						float thinJ = tileThin();
+						jadeC = mix(jadeC * (1.0 - uJadeDepth * 0.5), jadeC * 1.35 + vec3(0.01, 0.03, 0.02), thinJ * uJadeEdge);
+						diffuseColor.rgb *= jadeC;
+					#endif
+				#else
+					#include <map_fragment>
+				#endif`
+			);
+			f = f.replace(
+				'#include <roughnessmap_fragment>',
+				`#ifdef TILE_JADE
+					float roughnessFactor = roughness * 0.2 + (texture2D(roughnessMap, vRoughnessMapUv).g - 0.2) * (uJadeMicro / 0.05);
+					roughnessFactor = clamp(roughnessFactor, 0.02, 1.0);
+				#else
+					#include <roughnessmap_fragment>
+				#endif`
+			);
+			// Bone ages warmer toward its base, where it meets the jade.
+			f = f.replace(
+				'#include <color_fragment>',
+				`#include <color_fragment>
+				#ifdef TILE_BONE
+					float hB = smoothstep(${f4(SEAM)}, ${f4(SEAM + IVT * 0.9)}, vLocal.y);
+					diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.94, 0.88, 0.76), vec3(1.0), hB), uBoneAge);
+				#endif`
+			);
+			f = f.replace(
+				'#include <aomap_fragment>',
+				`#include <aomap_fragment>
+				float aoN = 1.0;
+				for (int i = 0; i < 20; i++) {
+					if (i >= uTileCount) break;
+					vec4 c = uTiles[i]; vec2 d2 = vAoWorld.xz - c.xy; float cs = cos(c.z), sn = sin(c.z);
+					vec2 l = vec2(cs * d2.x - sn * d2.y, sn * d2.x + cs * d2.y);
+					vec2 q = abs(l) - vec2(${f4(W / 2)}, ${f4(L / 2)});
+					float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+					if (vAoWorld.y < c.w + 0.02) { float o = clamp(1.0 - dist / uAoRadius, 0.0, 1.0) * smoothstep(0.004, 0.05, dist); aoN *= 1.0 - o * o * uAoStrength; }
+				}
+				aoN *= mix(1.0 - uAoStrength * 0.5, 1.0, smoothstep(0.0, 0.24, vAoWorld.y));
+				reflectedLight.indirectDiffuse *= aoN; reflectedLight.indirectSpecular *= aoN; reflectedLight.directDiffuse *= mix(1.0, aoN, 0.45);
+				vec3 Nw = normalize((vec4(normal, 0.0) * viewMatrix).xyz), Vw = normalize(cameraPosition - vAoWorld), Lw = normalize(uKeyDir);
+				float thinT = tileThin();
+				#ifdef TILE_JADE
+					float wrapJ = saturate((dot(Nw, Lw) + uJadeWrap) / (1.0 + uJadeWrap)) - saturate(dot(Nw, Lw));
+					float backJ = pow(saturate(dot(Vw, -normalize(Lw + Nw * uJadeDistort))), uJadePower);
+					float dens = (0.65 + 0.7 * dot(diffuseColor.rgb, vec3(2.2, 1.0, 1.6))) * (1.0 - (jadeDensity - 0.5) * uJadeDensity * 1.5);
+					vec3 sss = uJadeSssColor * uKeyColor * (wrapJ * 0.6 + 0.2 + backJ * (0.5 + thinT * 1.8)) * dens;
+					reflectedLight.indirectDiffuse += sss * uJadeSss * aoN;
+				#endif
+				#ifdef TILE_BONE
+					float wrapB = saturate((dot(Nw, Lw) + 0.6) / 1.6) - saturate(dot(Nw, Lw));
+					reflectedLight.indirectDiffuse += uBoneSssColor * uKeyColor * wrapB * uBoneSss * diffuseColor.rgb;
+					reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.82, 0.6) * uBoneWarmShadow * aoN;
+					float rimB = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.0);
+					reflectedLight.indirectDiffuse += vec3(1.0, 0.85, 0.64) * rimB * thinT * uBoneEdge * diffuseColor.rgb;
+					float nearJade = 1.0 - smoothstep(${f4(SEAM)}, ${f4(SEAM + 0.16)}, vLocal.y);
+					reflectedLight.indirectDiffuse += uJadeTint * nearJade * uBoneGreen * diffuseColor.rgb;
+				#endif`
+			);
+			sh.fragmentShader = f;
+		};
+		mat.customProgramCacheKey = () => 'tile-v2-' + (ivory ? 'bone' : 'jade');
+		return mat;
+	}
+
+	const ivoryMat = tileShader(
+		new THREE.MeshPhysicalMaterial({
+			map: ivoryMap,
+			roughnessMap: ivoryRough,
+			roughness: 1,
+			metalness: 0,
+			normalMap: grainNormal,
+			normalScale: new THREE.Vector2(0.12, 0.12),
+			clearcoat: 0.14,
+			clearcoatRoughness: 0.28,
+			ior: 1.54
+		}),
+		true
+	);
+	ivoryMap.repeat.set(1.2, 1.2);
+	const jadeBase = new THREE.MeshPhysicalMaterial({
+		map: jadeMap,
+		roughnessMap: jadeRough,
+		roughness: 1,
+		metalness: 0,
+		clearcoat: 0.5,
+		clearcoatRoughness: 0.06,
+		ior: 1.65
+	});
+
+	// Carved faces: the drawing cut into the bone, painted matte at the bottom of the cut.
+	const FW = 440;
+	const FH = Math.round((FW * L) / W);
+	const faceMats = new Map<string, THREE.MeshPhysicalMaterial>();
+	const faceLoads = new Map<string, Promise<THREE.MeshPhysicalMaterial>>();
+	function blur(src: Float32Array, w: number, h: number, r: number) {
+		const tmp = new Float32Array(w * h);
+		const out = new Float32Array(w * h);
+		const k = 2 * r + 1;
+		for (let y = 0; y < h; y++) {
+			let acc = 0;
+			for (let x = -r; x <= r; x++) acc += src[y * w + Math.min(w - 1, Math.max(0, x))];
+			for (let x = 0; x < w; x++) {
+				tmp[y * w + x] = acc / k;
+				acc += src[y * w + Math.min(w - 1, x + r + 1)] - src[y * w + Math.max(0, x - r)];
+			}
+		}
+		for (let x = 0; x < w; x++) {
+			let acc = 0;
+			for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+			for (let y = 0; y < h; y++) {
+				out[y * w + x] = acc / k;
+				acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+			}
+		}
+		return out;
+	}
+	const ivoryRoughCanvas = ivoryRough.image as HTMLCanvasElement;
+	function loadFace(name: string): Promise<THREE.MeshPhysicalMaterial> {
+		const known = faceLoads.get(name);
+		if (known) return known;
+		const face = FACE_BY_NAME.get(name);
+		const promise = new Promise<THREE.MeshPhysicalMaterial>((resolve, reject) => {
+			if (!face) return reject(new Error(`No tile face called ${name}`));
+			const img = new Image();
+			img.onerror = () => reject(new Error(`The ${name} face didn't load`));
+			img.onload = () => {
+				const ink = document.createElement('canvas');
+				ink.width = FW;
+				ink.height = FH;
+				const ix = ink.getContext('2d', { willReadFrequently: true })!;
+				const iw = FW * 0.78;
+				const ih = (iw * 4) / 3;
+				ix.drawImage(img, (FW - iw) / 2, (FH - ih) / 2, iw, ih);
+				const id = ix.getImageData(0, 0, FW, FH).data;
+				const a = new Float32Array(FW * FH);
+				for (let i = 0; i < a.length; i++) a[i] = id[i * 4 + 3] / 255;
+				const wall = blur(blur(a, FW, FH, 1), FW, FH, 1);
+				const core = blur(a, FW, FH, 2);
+				const halo = blur(a, FW, FH, 3);
+				const col = document.createElement('canvas');
+				col.width = FW;
+				col.height = FH;
+				const cx = col.getContext('2d', { willReadFrequently: true })!;
+				cx.drawImage(ivoryCanvas, 0, 0, FW, FH);
+				const rc = document.createElement('canvas');
+				rc.width = FW;
+				rc.height = FH;
+				const rx = rc.getContext('2d', { willReadFrequently: true })!;
+				rx.drawImage(ivoryRoughCanvas, 0, 0, FW, FH);
+				const cd = cx.getImageData(0, 0, FW, FH);
+				const c = cd.data;
+				const rd = rx.getImageData(0, 0, FW, FH);
+				const rr = rd.data;
+				const nrm = new Uint8ClampedArray(FW * FH * 4);
+				for (let i = 0; i < a.length; i++) {
+					const p = a[i];
+					const shade = 1 - Math.min(1, halo[i] * 1.5) * 0.1 * (1 - p);
+					const deep = 0.66 + 0.34 * Math.min(1, Math.max(0, (core[i] - 0.45) / 0.5));
+					const lum = id[i * 4] * 0.3 + id[i * 4 + 1] * 0.59 + id[i * 4 + 2] * 0.11;
+					for (let k = 0; k < 3; k++)
+						c[i * 4 + k] =
+							c[i * 4 + k] * shade * (1 - p) +
+							(lum + (id[i * 4 + k] - lum) * 0.8) * 0.82 * deep * p;
+					const base = rr[i * 4 + 1];
+					rr[i * 4] = 255 * (1 - p); // R: clearcoat, none in the paint
+					rr[i * 4 + 1] = base * (1 - p) + 200 * p; // G: roughness, matte paint
+				}
+				cx.putImageData(cd, 0, 0);
+				rx.putImageData(rd, 0, 0);
+				const k = 7.5;
+				for (let y = 0; y < FH; y++)
+					for (let x = 0; x < FW; x++) {
+						const i = y * FW + x;
+						const hx = wall[y * FW + Math.min(FW - 1, x + 1)] - wall[y * FW + Math.max(0, x - 1)];
+						const hy = wall[Math.min(FH - 1, y + 1) * FW + x] - wall[Math.max(0, y - 1) * FW + x];
+						const gx = ((x * 1.6) % GS) | 0;
+						const gy = ((y * 1.6) % GS) | 0;
+						const ghx =
+							(grainH[gy * GS + ((gx + 1) % GS)] - grainH[gy * GS + ((gx + GS - 1) % GS)]) *
+							0.12 *
+							(1 - a[i]);
+						const ghy =
+							(grainH[((gy + 1) % GS) * GS + gx] - grainH[((gy + GS - 1) % GS) * GS + gx]) *
+							0.12 *
+							(1 - a[i]);
+						const nx = hx * k - ghx;
+						const ny = -hy * k + ghy;
+						const l = Math.hypot(nx, ny, 1);
+						nrm[i * 4] = ((nx / l) * 0.5 + 0.5) * 255;
+						nrm[i * 4 + 1] = ((ny / l) * 0.5 + 0.5) * 255;
+						nrm[i * 4 + 2] = ((1 / l) * 0.5 + 0.5) * 255;
+						nrm[i * 4 + 3] = 255;
+					}
+				const nc = document.createElement('canvas');
+				nc.width = FW;
+				nc.height = FH;
+				nc.getContext('2d')!.putImageData(new ImageData(nrm, FW, FH), 0, 0);
+				const nTex = tex(nc, false, false);
+				const rTex = tex(rc, false, false);
+				const cTex = tex(col, true, false);
+				const m = tileShader(
+					new THREE.MeshPhysicalMaterial({
+						map: cTex,
+						normalMap: nTex,
+						normalScale: new THREE.Vector2(P.carve.depth, P.carve.depth),
+						roughnessMap: rTex,
+						roughness: P.bone.roughness / 0.38,
+						metalness: 0,
+						clearcoat: P.bone.clearcoat,
+						clearcoatMap: rTex,
+						clearcoatRoughness: P.bone.clearcoatRoughness,
+						clearcoatNormalMap: nTex,
+						ior: P.bone.ior,
+						envMap: envTex,
+						envMapIntensity: P.bone.env * P.light.environment
+					}),
+					true
+				);
+				faceMats.set(name, m);
+				resolve(m);
+			};
+			img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(face.svg);
+		});
+		faceLoads.set(name, promise);
+		return promise;
+	}
+
+	// A soft contact shadow under each tile.
+	const BW = W + 0.4;
+	const BH = L + 0.4;
+	const blobTex = (() => {
+		const w = 128;
+		const h = Math.round((128 * BH) / BW);
+		const c = document.createElement('canvas');
+		c.width = w;
+		c.height = h;
+		const x = c.getContext('2d')!;
+		const img = x.createImageData(w, h);
+		const r = CORNER;
+		for (let j = 0; j < h; j++)
+			for (let i = 0; i < w; i++) {
+				const px = (i / w - 0.5) * BW;
+				const pz = (j / h - 0.5) * BH;
+				const qx = Math.abs(px) - (W / 2 - r);
+				const qz = Math.abs(pz) - (L / 2 - r);
+				const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
+				const v = Math.max(0, Math.min(1, 1 - (d + 0.015) / 0.14));
+				img.data[(j * w + i) * 4 + 3] = 255 * Math.pow(v, 1.8);
+			}
+		x.putImageData(img, 0, 0);
+		return new THREE.CanvasTexture(c);
+	})();
+	const blobGeo = new THREE.PlaneGeometry(BW, BH);
+	blobGeo.rotateX(-Math.PI / 2);
+	let blobStrength = 0.78;
+	const blobBase = new THREE.MeshBasicMaterial({
+		color: '#000',
+		map: blobTex,
+		transparent: true,
+		depthWrite: false,
+		opacity: 0.78
+	});
+
+	interface Tile {
+		g: THREE.Group;
+		iv: THREE.Mesh;
+		blob: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+		jade: THREE.MeshPhysicalMaterial;
+		body: RAPIER.RigidBody | null;
+		face: string | null;
+		slot: number;
+		up: boolean;
+		busy: boolean;
+		gone: boolean;
+		x: number;
+		z: number;
+		y: number;
+		rot: number;
+		flip: number;
+		s: number;
+		r0: number;
+	}
+	let tileSeed = 1;
+	const jadeMats = new Set<THREE.MeshPhysicalMaterial>();
+	function makeTile(): Tile {
+		const g = new THREE.Group();
+		const r = rng(tileSeed++ * 7919);
+		const iv = new THREE.Mesh(ivoryGeo, [ivoryMat, ivoryMat]);
+		iv.castShadow = iv.receiveShadow = true;
+		// Each tile shows its own patch of the jade, turned its own way.
+		const jm = jadeBase.clone();
+		const jt = jadeMap.clone();
+		jt.repeat.set(0.45, 0.45);
+		jt.center.set(0.5, 0.5);
+		jt.offset.set(r(), r());
+		jt.rotation = r() * Math.PI * 2;
+		jm.map = jt;
+		jm.envMap = envTex;
+		jm.userData.tileVar = new THREE.Vector3((r() - 0.5) * 2, (r() - 0.5) * 2, (r() - 0.5) * 2)
+			.multiplyScalar(0.5)
+			.addScalar((r() - 0.5) * 1.2);
+		tileShader(jm, false);
+		applyJade(jm);
+		jadeMats.add(jm);
+		const jd = new THREE.Mesh(jadeGeo, jm);
+		jd.castShadow = jd.receiveShadow = true;
+		g.add(iv, jd);
+		scene.add(g);
+		const blob = new THREE.Mesh(blobGeo, blobBase.clone());
+		blob.renderOrder = 1;
+		scene.add(blob);
+		const tile: Tile = {
+			g,
+			iv,
+			blob,
+			jade: jm,
+			body: null,
+			face: null,
+			slot: -1,
+			up: false,
+			busy: false,
+			gone: false,
+			x: 0,
+			z: 0,
+			y: REST,
+			rot: 0,
+			flip: Math.PI,
+			s: 1,
+			r0: 1
+		};
+		iv.userData.tile = jd.userData.tile = tile;
+		return tile;
+	}
+	const UP = new THREE.Vector3();
+	const EUL = new THREE.Euler();
+	function shadowFor(t: Tile) {
+		const lift = Math.max(0, t.g.position.y - REST);
+		UP.set(0, 1, 0).applyQuaternion(t.g.quaternion);
+		const flat = Math.abs(UP.y);
+		EUL.setFromQuaternion(t.g.quaternion, 'YXZ');
+		t.blob.position.set(t.g.position.x, 0.003, t.g.position.z);
+		t.blob.rotation.y = EUL.y;
+		t.blob.scale.setScalar(t.g.scale.x * (1 + lift * 0.35));
+		t.blob.material.opacity = blobStrength * Math.max(0, 1 - lift * 1.1) * Math.pow(flat, 4);
+		t.blob.visible = t.g.visible && t.blob.material.opacity > 0.01;
+	}
+	function sync(t: Tile) {
+		t.g.position.set(t.x, t.y, t.z);
+		t.g.rotation.set(0, t.rot, t.flip);
+		t.g.scale.setScalar(t.s);
+		shadowFor(t);
+	}
+	function setFace(t: Tile, name: string) {
+		t.face = name;
+		t.iv.material = [faceMats.get(name) ?? ivoryMat, ivoryMat];
+	}
+	function removeTile(t: Tile) {
+		scene.remove(t.g, t.blob);
+		dropBody(t);
+		jadeMats.delete(t.jade);
+		t.jade.map?.dispose();
+		t.jade.dispose();
+		t.blob.material.dispose();
+	}
+
+	// Physics: Rapier -------------------------------------------------------------------------------
+	// Each tile is a solid block with the tile's own rounded edges, sliding on felt. In the wash
+	// they're kept flat (they can spin but never tip) and pushed only while you swirl.
+	await RAPIER.init();
+	if (destroyed) throw new Error('closed');
+	const world = new RAPIER.World({ x: 0, y: -200, z: 0 });
+	world.timestep = 1 / 120;
+	world.numSolverIterations = 8;
+	world.createCollider(
+		RAPIER.ColliderDesc.cuboid(30, 0.5, 30).setTranslation(0, -0.5, 0).setFriction(0.55)
+	);
+	const BX = 2.05;
+	const BZ = 3.15;
+	for (const [x, z, hx, hz] of [
+		[-BX - 0.5, 0, 0.5, 10],
+		[BX + 0.5, 0, 0.5, 10],
+		[0, -BZ - 0.5, 10, 0.5],
+		[0, BZ + 0.5, 10, 0.5]
+	])
+		world.createCollider(
+			RAPIER.ColliderDesc.cuboid(hx, 3, hz).setTranslation(x, 3, z).setFriction(0.1)
+		);
+	const tileCollider = () =>
+		RAPIER.ColliderDesc.roundCuboid(W / 2 - BEV, T / 2 - BEV, L / 2 - BEV, BEV)
+			.setDensity(1 / (W * T * L))
+			.setFriction(0.32)
+			.setRestitution(0.08);
+	function addBody(
+		t: Tile,
+		pos: { x: number; y: number; z: number },
+		quat: THREE.Quaternion,
+		flat: boolean
+	) {
+		const b = world.createRigidBody(
+			RAPIER.RigidBodyDesc.dynamic()
+				.setTranslation(pos.x, pos.y, pos.z)
+				.setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
+				.setLinearDamping(0.3)
+				.setAngularDamping(1.2)
+				.setCcdEnabled(true)
+				.enabledRotations(!flat, true, !flat)
+		);
+		world.createCollider(tileCollider(), b);
+		t.body = b;
+		return b;
+	}
+	function dropBody(t: Tile) {
+		if (t.body) {
+			world.removeRigidBody(t.body);
+			t.body = null;
+		}
+	}
+	let physicsOn = false;
+	let physAcc = 0;
+	function stepPhysics(dt: number) {
+		physAcc = Math.min(physAcc + dt, 4 / 120);
+		while (physAcc >= 1 / 120) {
+			world.step();
+			physAcc -= 1 / 120;
+		}
+		let awake = false;
+		for (const t of tiles) {
+			const b = t.body;
+			if (!b) continue;
+			const p = b.translation();
+			const q = b.rotation();
+			if (![p.x, p.y, p.z].every(Number.isFinite)) {
+				b.setTranslation({ x: 0, y: 2, z: 0 }, true);
+				b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+				continue;
+			}
+			t.g.position.set(p.x, p.y, p.z);
+			t.g.quaternion.set(q.x, q.y, q.z, q.w);
+			shadowFor(t);
+			if (!b.isSleeping()) awake = true;
+		}
+		return awake;
+	}
+	const PQ = new THREE.Quaternion();
+	const PE = new THREE.Euler();
+
+	// The wash: a guided swirl, as pushes on real blocks ---------------------------------------------
+	// Tiles flow around a vortex that follows the circles your finger draws, and are dragged the way
+	// you swipe near your finger. Lift a still finger and they stop at once; lift during a quick
+	// flick and they glide on for a third of a second.
+	const K_SWIRL = 1.5;
+	const RING_IN = 0.52;
+	const RING_OUT = 1.42;
+	const GLIDE_MS = 330;
+	const swirl = { omega: 0, fa: null as number | null };
+	const auto = { on: false, omega: 0 };
+	let glideUntil = 0;
+	const finger = {
+		down: false,
+		id: null as number | null,
+		tx: 0,
+		tz: 0,
+		vx: 0,
+		vz: 0,
+		sx: 0,
+		sy: 0,
+		moved: 0,
+		lastT: 0,
+		movedAt: 0
+	};
+	function updateSwirl(dt: number) {
+		if (auto.on) {
+			swirl.omega = auto.omega;
+			if (phase === 'wash') wash += Math.abs(swirl.omega) * dt;
+			return;
+		}
+		if (finger.down) {
+			const fx = finger.tx;
+			const fz = finger.tz / K_SWIRL;
+			const a = Math.atan2(fz, fx);
+			const r = Math.hypot(fx, fz);
+			if (swirl.fa !== null && r > 0.2) {
+				let da = a - swirl.fa;
+				da = Math.atan2(Math.sin(da), Math.cos(da));
+				const fo = Math.max(-5, Math.min(5, da / dt));
+				swirl.omega += (fo - swirl.omega) * (1 - Math.exp(-dt * 28));
+			}
+			swirl.fa = a;
+			// A still finger means still tiles.
+			if (performance.now() - finger.movedAt > 70) {
+				swirl.omega = 0;
+				finger.vx = finger.vz = 0;
+			}
+			if (Math.abs(swirl.omega) < 0.12) swirl.omega = 0;
+		} else {
+			swirl.fa = null;
+			swirl.omega = 0;
+			finger.vx = finger.vz = 0;
+		}
+		if (phase === 'wash' && finger.down)
+			wash += (Math.abs(swirl.omega) + Math.hypot(finger.vx, finger.vz) * 0.18) * dt;
+	}
+	function swirlPush(dt: number) {
+		updateSwirl(dt);
+		const fsp = finger.down ? Math.hypot(finger.vx, finger.vz) : 0;
+		const active = swirl.omega !== 0 || fsp > 0.3;
+		const gliding = !active && performance.now() < glideUntil;
+		let moving = active || gliding;
+		for (const t of tiles) {
+			const b = t.body;
+			if (!b) continue;
+			const p = b.translation();
+			const v = b.linvel();
+			if (active) {
+				const cx = p.x;
+				const cz = p.z / K_SWIRL;
+				const rho = Math.hypot(cx, cz) || 0.001;
+				const tx = -cz / rho;
+				const tz = cx / rho;
+				const rx = cx / rho;
+				const rz = cz / rho;
+				const w = swirl.omega * (t.r0 === RING_IN ? 1.25 : 1);
+				const hold = Math.min(1, Math.abs(swirl.omega) / 1.2) * 4.5;
+				let dx = tx * w * rho + rx * (t.r0 - rho) * hold;
+				let dz = (tz * w * rho + rz * (t.r0 - rho) * hold) * K_SWIRL;
+				const ox = p.x - finger.tx;
+				const oz = p.z - finger.tz;
+				const fd = Math.hypot(ox, oz);
+				if (fsp > 0.3 && fd < 1.6) {
+					const wgt = 1 - fd / 1.6;
+					dx += finger.vx * wgt;
+					dz += finger.vz * wgt;
+				}
+				b.setLinearDamping(0.3);
+				b.setAngularDamping(1.2);
+				const k = 1 - Math.exp(-dt * 24);
+				const m = b.mass();
+				b.applyImpulse({ x: (dx - v.x) * k * m, y: 0, z: (dz - v.z) * k * m }, true);
+				// A light turn toward the way it travels.
+				const sp = Math.hypot(v.x, v.z);
+				if (sp > 0.2) {
+					const r = b.rotation();
+					PQ.set(r.x, r.y, r.z, r.w);
+					PE.setFromQuaternion(PQ, 'YXZ');
+					let diff = Math.atan2(v.x, v.z) - PE.y;
+					diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+					if (diff > Math.PI / 2) diff -= Math.PI;
+					if (diff < -Math.PI / 2) diff += Math.PI;
+					b.applyTorqueImpulse({ x: 0, y: diff * 0.025 * Math.min(1, sp / 2), z: 0 }, true);
+				}
+			} else if (gliding) {
+				// A flick's glide: the felt slows them over a third of a second.
+				b.setLinearDamping(7);
+				b.setAngularDamping(7);
+			} else {
+				// No swirl, no drift: the felt stops them at once.
+				b.setLinearDamping(14);
+				b.setAngularDamping(14);
+			}
+		}
+		if (!active && !gliding) moving = false;
+		return moving;
+	}
+
+	// Tweens and the camera ------------------------------------------------------------------------
+	interface Tween {
+		t0: number;
+		dur: number;
+		fn: (p: number) => void;
+		res: () => void;
+	}
+	const tweens: Tween[] = [];
+	const ease = {
+		out: (p: number) => 1 - Math.pow(1 - p, 3),
+		inOut: (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2)
+	};
+	function tween(dur: number, fn: (p: number) => void, delay = 0) {
+		return new Promise<void>((res) => {
+			tweens.push({
+				t0: performance.now() + delay,
+				dur: REDUCE ? Math.min(dur, 180) : dur,
+				fn,
+				res
+			});
+			kick();
+		});
+	}
+	const camera = new THREE.PerspectiveCamera(18, 1, 0.1, 300);
+	const cine = { dist: 1, pitch: 0, yaw: 0 };
+	function shot(to: Partial<typeof cine>, dur: number, delay = 0) {
+		if (REDUCE) {
+			Object.assign(cine, to);
+			placeCamera();
+			return Promise.resolve();
+		}
+		const from = { ...cine };
+		return tween(
+			dur,
+			(p) => {
+				const e = ease.inOut(p);
+				for (const k of Object.keys(to) as (keyof typeof cine)[])
+					cine[k] = from[k] + (to[k]! - from[k]) * e;
+				placeCamera();
+			},
+			delay
+		);
+	}
+	const target = new THREE.Vector3(0, 0, 0.08);
+	const COLS = 3;
+	const ROWS = 4;
+	const slots: { x: number; z: number }[] = [];
+	for (let r = 0; r < ROWS; r++)
+		for (let c = 0; c < COLS; c++)
+			slots.push({ x: (c - (COLS - 1) / 2) * (W + GAP), z: (r - (ROWS - 1) / 2) * (L + GAP) });
+	const EL = THREE.MathUtils.degToRad(65);
+	const sway = { yaw: 0, pitch: 0, vy: 0, vp: 0 };
+	let fitDist = 0;
+	let fitKey = '';
+	const insets = { top: 110, bottom: 150 };
+	let size = { w: 1, h: 1 };
+	function placeCamera() {
+		const { w, h } = size;
+		camera.aspect = w / h;
+		camera.updateProjectionMatrix();
+		const hx = (COLS * W + (COLS - 1) * GAP) / 2 + 0.3;
+		const hz = (ROWS * L + (ROWS - 1) * GAP) / 2 + 0.3;
+		const put = (dist: number, yaw: number, pitch: number) => {
+			const el = EL + pitch;
+			camera.position.set(
+				target.x + Math.sin(yaw) * Math.cos(el) * dist,
+				target.y + Math.sin(el) * dist,
+				target.z + Math.cos(yaw) * Math.cos(el) * dist
+			);
+			camera.lookAt(target);
+			camera.updateMatrixWorld();
+		};
+		const k = `${w}x${h}:${insets.top}:${insets.bottom}`;
+		if (!fitDist || k !== fitKey) {
+			// Kept clear of the page's bar and footer, whatever the screen.
+			const top = Math.min(0.9, 1 - (2 * insets.top) / h - 0.03);
+			const bottom = Math.max(-0.9, -1 + (2 * insets.bottom) / h + 0.03);
+			const pts: THREE.Vector3[] = [];
+			for (const x of [-hx, hx])
+				for (const z of [-hz, hz]) for (const y of [0, T]) pts.push(new THREE.Vector3(x, y, z));
+			let lo = 4;
+			let hi = 140;
+			for (let i = 0; i < 24; i++) {
+				const mid = (lo + hi) / 2;
+				put(mid, 0, 0);
+				const ok = pts.every((p) => {
+					const v = p.clone().project(camera);
+					return Math.abs(v.x) < 0.94 && v.y < top && v.y > bottom;
+				});
+				if (ok) hi = mid;
+				else lo = mid;
+			}
+			fitDist = hi;
+			fitKey = k;
+		}
+		put(fitDist * cine.dist, sway.yaw + cine.yaw, sway.pitch + cine.pitch);
+	}
+	function resize() {
+		size = { w: Math.max(1, host.clientWidth), h: Math.max(1, host.clientHeight) };
+		renderer.setSize(size.w, size.h, false);
+		placeCamera();
+		kick();
+	}
+
+	// The theme ---------------------------------------------------------------------------------------
+	const mixRGB = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
+	const srgb = (c: number[]) =>
+		new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
+	function applyTheme(theme: Theme = readTheme()) {
+		const { dark, ground, glows: g, at } = theme;
+		// The felt: the app's ground, dyed by the theme's main glow.
+		const felt = dark
+			? mixRGB(ground, g[0], 0.24)
+			: mixRGB(ground, g[0], 0.24).map((v) => v * 0.96);
+		const feltMat = table.material;
+		feltMat.color.copy(srgb(felt));
+		feltMat.sheenColor.copy(srgb(mixRGB(felt, [255, 255, 255], dark ? 0.22 : 0.45)));
+		scene.background = srgb(ground);
+		// The pool of light takes the main glow's colour and leans toward where that glow sits now,
+		// kept in front of the tiles so it never glares back off their polished tops.
+		const [sx, sy] = at[0];
+		const wx = (sx - 0.5) * 4;
+		const wz = (sy - 0.5) * 6;
+		pool.color.copy(srgb(mixRGB([255, 250, 242], g[0], dark ? 0.3 : 0.16)));
+		pool.position.set(wx * 1.1, 13, 3.2);
+		pool.target.position.set(wx * 0.35, 0, wz * 0.22);
+		TH.pool = dark ? 2.1 : 1.1;
+		key.color.copy(srgb(mixRGB([255, 246, 232], g[0], 0.08)));
+		TH.key = dark ? 1.2 : 1.45;
+		TH.shadow = dark ? 0.85 : 0.5;
+		TH.fill = dark ? 0.32 : 0.24;
+		const [tx] = at[1];
+		side.color.copy(srgb(mixRGB([255, 255, 255], g[1], 0.6)));
+		side.intensity = dark ? 0.45 : 0.22;
+		side.position.set((tx - 0.5) * 16, 3.5, 2);
+		hemi.color.copy(srgb(mixRGB([255, 250, 244], g[0], 0.12)));
+		hemi.groundColor.copy(srgb(felt));
+		TH.hemi = dark ? 0.24 : 0.5;
+		TH.rim = dark ? 0.5 : 0.2;
+		TH.exposure = dark ? 1.02 : 0.9;
+		TH.blob = dark ? 0.78 : 0.4;
+		const old = envTex;
+		const room = studio({
+			felt: srgb(felt),
+			sky: srgb(dark ? mixRGB([66, 64, 61], g[0], 0.15) : mixRGB([206, 204, 200], g[0], 0.12)),
+			softbox: srgb(mixRGB([255, 250, 242], g[0], 0.12)),
+			side: srgb(mixRGB([255, 255, 255], g[1], 0.5)),
+			sideX: tx < 0.5 ? -1 : 1
+		});
+		envTex = pmrem.fromScene(room, 0.04).texture;
+		room.traverse((o) => {
+			if (o instanceof THREE.Mesh) {
+				o.geometry.dispose();
+				(o.material as THREE.Material).dispose();
+			}
+		});
+		scene.environment = envTex;
+		old?.dispose();
+		for (const m of tileMaterials()) m.envMap = envTex;
+		applyLook();
+	}
+
+	// Pushing the look into the scene ----------------------------------------------------------------
+	function tileMaterials() {
+		return [ivoryMat, jadeBase, ...jadeMats, ...faceMats.values()];
+	}
+	function applyJade(m: THREE.MeshPhysicalMaterial, p: Look = P) {
+		m.roughness = p.jade.roughness / 0.2;
+		m.clearcoat = p.jade.clearcoat;
+		m.clearcoatRoughness = p.jade.clearcoatRoughness;
+		m.ior = p.jade.ior;
+		m.envMapIntensity = p.jade.env * p.light.environment;
+	}
+	function applyLook(p: Look = P) {
+		const J = p.jade;
+		const B = p.bone;
+		const Li = p.light;
+		for (const m of [jadeBase, ...jadeMats]) applyJade(m, p);
+		U.uJadeSss.value = J.sss;
+		U.uJadeSssColor.value.set(J.sssColor);
+		U.uJadeWrap.value = J.wrap;
+		U.uJadeDistort.value = J.distortion;
+		U.uJadePower.value = J.power;
+		U.uJadeEdge.value = J.edgeLight;
+		U.uJadeDepth.value = J.depthDarken;
+		U.uJadeParallax.value = J.parallax;
+		U.uJadeDeepMix.value = J.deepMix;
+		U.uJadeCloud.value = J.mineralClouding;
+		U.uJadeMilky.value = J.milkyInclusions;
+		U.uJadeDensity.value = J.densityVariation;
+		U.uJadeVeins.value = J.internalVeining;
+		U.uJadeMicro.value = J.microRoughness;
+		U.uJadeIncDepth.value = J.inclusionDepth;
+		U.uJadeTileVar.value = J.tileVariation;
+		for (const m of [ivoryMat, ...faceMats.values()]) {
+			m.roughness = B.roughness / 0.38;
+			m.clearcoat = B.clearcoat;
+			m.clearcoatRoughness = B.clearcoatRoughness;
+			m.ior = B.ior;
+			m.envMapIntensity = B.env * Li.environment;
+		}
+		ivoryMat.normalScale.setScalar(B.grain);
+		for (const m of faceMats.values()) m.normalScale.setScalar(p.carve.depth);
+		U.uBoneSss.value = B.sss;
+		U.uBoneSssColor.value.set(B.sssColor);
+		U.uBoneWarmShadow.value = B.warmShadow;
+		U.uBoneEdge.value = B.edgeGlow;
+		U.uBoneAge.value = B.ageing;
+		U.uBoneGreen.value = B.greenBounce;
+		const a = THREE.MathUtils.degToRad(Li.keyAngle);
+		const r = 6.96;
+		key.position.set(Math.sin(a) * r, Li.keyHeight, Math.cos(a) * r);
+		key.intensity = TH.key * Li.key;
+		key.shadow.intensity = Math.min(1, TH.shadow * p.shadow.strength);
+		fill.position.set(-Math.sin(a) * r * 0.9, 6, -Math.cos(a) * r * 0.9);
+		fill.color.set(Li.fillColor);
+		fill.intensity = TH.fill * Li.fill;
+		pool.intensity = TH.pool * Li.pool;
+		hemi.intensity = TH.hemi * Li.ambient;
+		rimLight.intensity = TH.rim * Li.rim;
+		scene.environmentIntensity = 1.1 * Li.environment;
+		renderer.toneMappingExposure = TH.exposure * Li.exposure;
+		blobStrength = TH.blob * p.shadow.contact;
+		U.uAoStrength.value = p.shadow.ao;
+		U.uAoRadius.value = p.shadow.aoRadius;
+		U.uKeyDir.value.copy(key.position).normalize();
+		U.uKeyColor.value.copy(key.color).multiplyScalar(key.intensity);
+		if (renderer.shadowMap.enabled !== p.perf.shadows) {
+			renderer.shadowMap.enabled = p.perf.shadows;
+			scene.traverse((o) => {
+				const mats = (o as THREE.Mesh).material;
+				if (mats) for (const m of ([] as THREE.Material[]).concat(mats)) m.needsUpdate = true;
+			});
+		}
+		const pr = Math.min(devicePixelRatio, p.perf.pixelRatio, 2);
+		if (Math.abs(pr - renderer.getPixelRatio()) > 0.01) {
+			pixelRatio = pr;
+			renderer.setPixelRatio(pr);
+			renderer.setSize(size.w, size.h, false);
+		}
+		for (const t of tiles) shadowFor(t);
+		kick();
+	}
+
+	// The game ---------------------------------------------------------------------------------------
+	let phase: Phase = 'loading';
+	let round = 1;
+	let flips = 0;
+	let tiles: Tile[] = [];
+	let wash = 0;
+	let upTiles: Tile[] = [];
+	let deck: string[][] = newDeck();
+	let layout: string[] | null = null;
+	const gone = new Set<number>();
+	let hint = '';
+	let touchedYet = false;
+	let generation = 0;
+	const WASH_NEED = 6;
+	const WASH_VIEW = 1.16;
+
+	function state(): TableState {
+		const bySlot = new Map(tiles.filter((t) => t.slot >= 0).map((t) => [t.slot, t]));
+		return {
+			phase,
+			round,
+			flips,
+			washed: Math.min(1, wash / WASH_NEED),
+			hint,
+			slots: layout
+				? slots.map((_, slot) => {
+						const t = bySlot.get(slot);
+						return { face: t?.up ? t.face : null, up: Boolean(t?.up), gone: gone.has(slot) };
+					})
+				: []
+		};
+	}
+	let lastSent = '';
+	function changed() {
+		const now = state();
+		const text = JSON.stringify(now);
+		if (text === lastSent) return;
+		lastSent = text;
+		events.change(now);
+	}
+	function say(text: string) {
+		hint = text;
+		changed();
+	}
+	function touch() {
+		if (touchedYet) return;
+		touchedYet = true;
+		events.touched();
+	}
+	const board = (): SavedBoard => ({
+		v: 1,
+		deck,
+		round,
+		layout,
+		gone: [...gone].sort((a, b) => a - b)
+	});
+	const keep = () => events.save(board(), flips);
+
+	function clearTable() {
+		tiles.forEach(removeTile);
+		tiles = [];
+		upTiles = [];
+		physicsOn = false;
+	}
+
+	async function newRound() {
+		const mine = ++generation;
+		await Promise.all(deck[round - 1].map(loadFace));
+		if (destroyed || mine !== generation) return;
+		clearTable();
+		wash = 0;
+		layout = null;
+		gone.clear();
+		phase = 'drop';
+		swirl.omega = 0;
+		swirl.fa = null;
+		say(round === 1 ? 'Draw circles to wash the tiles' : 'Fresh tiles. Swirl them again');
+		events.announce(`Round ${round} of 3. The tiles are face down.`);
+		// Opening shot: low and close, sweeping up as the tiles fall; later rounds from a new angle.
+		if (round === 1) {
+			Object.assign(cine, { dist: 0.48, pitch: -0.62, yaw: 0.6 });
+			placeCamera();
+			void shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 2600, 150);
+		} else {
+			const s = round === 2 ? -1 : 1;
+			Object.assign(cine, { dist: 0.78, pitch: -0.3, yaw: 0.4 * s });
+			placeCamera();
+			void shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 1900, 100);
+		}
+		// Tiles fall flat into two loose rings: four inside, eight around them.
+		const spin = Math.random() * Math.PI * 2;
+		for (let i = 0; i < 12; i++) {
+			const t = makeTile();
+			tiles.push(t);
+			const inner = i < 4;
+			const n = inner ? 4 : 8;
+			const k = inner ? i : i - 4;
+			const a = spin + (k / n) * Math.PI * 2 + (inner ? 0.4 : 0) + (Math.random() - 0.5) * 0.25;
+			t.r0 = inner ? RING_IN : RING_OUT;
+			t.x = Math.cos(a) * t.r0;
+			t.z = Math.sin(a) * t.r0 * K_SWIRL;
+			t.rot = Math.atan2(-Math.sin(a), Math.cos(a) / K_SWIRL) + (Math.random() - 0.5) * 0.4;
+			t.flip = Math.PI;
+			t.g.visible = false;
+			t.blob.visible = false;
+		}
+		physicsOn = true;
+		physAcc = 0;
+		world.gravity = { x: 0, y: -200, z: 0 };
+		tiles.forEach((t, i) =>
+			later(
+				() => {
+					if (mine !== generation) return;
+					PQ.setFromEuler(new THREE.Euler(0, t.rot, Math.PI));
+					addBody(t, { x: t.x, y: 1.6 + Math.random() * 1.4, z: t.z }, PQ, true);
+					const p0 = t.body!.translation();
+					t.g.position.set(p0.x, p0.y, p0.z);
+					t.g.quaternion.copy(PQ);
+					t.g.visible = true;
+					shadowFor(t);
+					t.body!.setAngvel({ x: 0, y: (Math.random() - 0.5) * 2, z: 0 }, true);
+					kick();
+				},
+				i * 55 + Math.random() * 40
+			)
+		);
+		kick();
+		await wait(REDUCE ? 300 : round === 1 ? 2300 : 1500);
+		if (mine !== generation) return;
+		phase = 'wash';
+		changed();
+		kick();
+	}
+
+	/** Lines the washed tiles up in the grid, and gives each its face. */
+	async function settle() {
+		if (phase !== 'wash' && phase !== 'drop') return;
+		const mine = generation;
+		phase = 'settle';
+		auto.on = false;
+		swirl.omega = 0;
+		glideUntil = 0;
+		say('');
+		void shot({ dist: 1 }, 700);
+		physicsOn = false;
+		const free = slots.map((_, i) => i);
+		const placed: [Tile, number][] = [];
+		const byDist = [...tiles].sort(
+			(a, b) =>
+				Math.hypot(b.g.position.x, b.g.position.z) - Math.hypot(a.g.position.x, a.g.position.z)
+		);
+		for (const t of byDist) {
+			let best = 0;
+			let bd = Infinity;
+			free.forEach((si, k) => {
+				const d = Math.hypot(slots[si].x - t.g.position.x, slots[si].z - t.g.position.z);
+				if (d < bd) {
+					bd = d;
+					best = k;
+				}
+			});
+			placed.push([t, free.splice(best, 1)[0]]);
+		}
+		const names = deck[round - 1].flatMap((f) => [f, f]);
+		for (let i = names.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[names[i], names[j]] = [names[j], names[i]];
+		}
+		layout = names;
+		gone.clear();
+		for (const [t, slot] of placed) {
+			t.slot = slot;
+			setFace(t, names[slot]);
+			t.g.visible = true;
+			dropBody(t);
+		}
+		keep();
+		const qEnd = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI));
+		await Promise.all(
+			placed.map(([t, slot], i) => {
+				const s = slots[slot];
+				const p0 = t.g.position.clone();
+				const q0 = t.g.quaternion.clone();
+				const q = new THREE.Quaternion();
+				return tween(
+					600,
+					(p) => {
+						const e = ease.inOut(p);
+						t.g.position.set(
+							p0.x + (s.x - p0.x) * e,
+							p0.y + (REST - p0.y) * e + Math.sin(p * Math.PI) * 0.45,
+							p0.z + (s.z - p0.z) * e
+						);
+						q.slerpQuaternions(q0, qEnd, e);
+						t.g.quaternion.copy(q);
+						shadowFor(t);
+						if (p >= 1) {
+							t.x = s.x;
+							t.z = s.z;
+							t.y = REST;
+							t.rot = 0;
+							t.flip = Math.PI;
+							sync(t);
+						}
+					},
+					i * 40
+				);
+			})
+		);
+		if (mine !== generation) return;
+		phase = 'play';
+		say('Flip two tiles to find a pair');
+		events.announce('Dealt. Twelve tiles in four rows of three.');
+	}
+
+	/** A saved round, dealt and part played: the tiles back where they were, face down. */
+	async function layOut() {
+		const mine = ++generation;
+		await Promise.all(deck[round - 1].map(loadFace));
+		if (destroyed || mine !== generation) return;
+		clearTable();
+		Object.assign(cine, { dist: 1, pitch: 0, yaw: 0 });
+		placeCamera();
+		layout!.forEach((name, slot) => {
+			if (gone.has(slot)) return;
+			const t = makeTile();
+			t.slot = slot;
+			t.x = slots[slot].x;
+			t.z = slots[slot].z;
+			t.y = REST;
+			t.rot = 0;
+			t.flip = Math.PI;
+			setFace(t, name);
+			sync(t);
+			tiles.push(t);
+		});
+		phase = 'play';
+		say(gone.size ? 'Back where you left off' : 'Flip two tiles to find a pair');
+		events.announce(`Round ${round} of 3, back where you left off.`);
+		kick();
+	}
+
+	const FLIP_UP_MS = 210;
+	const FLIP_DOWN_MS = 190;
+	async function flipUp(t: Tile) {
+		t.busy = true;
+		flips++;
+		changed();
+		const f0 = t.flip;
+		await tween(FLIP_UP_MS, (p) => {
+			t.flip = f0 - Math.PI * ease.inOut(p);
+			t.y = REST + Math.sin(p * Math.PI) * 0.35;
+			sync(t);
+		});
+		t.flip = 0;
+		t.up = true;
+		t.busy = false;
+		sync(t);
+		changed();
+	}
+	async function flipDown(t: Tile, delay: number) {
+		t.busy = true;
+		await tween(
+			FLIP_DOWN_MS,
+			(p) => {
+				t.flip = Math.PI * ease.inOut(p);
+				t.y = REST + Math.sin(p * Math.PI) * 0.25;
+				sync(t);
+			},
+			delay
+		);
+		t.flip = Math.PI;
+		t.up = false;
+		t.busy = false;
+		sync(t);
+		changed();
+	}
+	async function pick(t: Tile) {
+		if (phase !== 'play' || paused || t.busy || t.up || t.gone || upTiles.length >= 2) return;
+		touch();
+		const mine = generation;
+		upTiles.push(t);
+		await flipUp(t);
+		events.announce(`${t.face}${upTiles.length === 1 ? '. Now find its pair.' : ''}`);
+		if (upTiles.length < 2 || upTiles.some((u) => u.busy)) return;
+		const [a, b] = upTiles;
+		if (a.face === b.face) {
+			a.gone = b.gone = true;
+			gone.add(a.slot);
+			gone.add(b.slot);
+			upTiles = [];
+			say('');
+			events.announce('A pair.');
+			keep();
+			void shot({ dist: 0.93 }, 380).then(() => shot({ dist: 1 }, 900));
+			const mx = (a.x + b.x) / 2;
+			const mz = (a.z + b.z) / 2;
+			await Promise.all(
+				[a, b].map((t2, k) => {
+					const x0 = t2.x;
+					const z0 = t2.z;
+					return tween(760, (p) => {
+						const lift = ease.out(Math.min(1, p * 1.6));
+						const go = Math.max(0, (p - 0.45) / 0.55);
+						t2.x = x0 + (mx + (k ? 0.52 : -0.52) - x0) * lift;
+						t2.z = z0 + (mz - z0) * lift;
+						t2.y = REST + lift * 1.2 + go * go * 4;
+						t2.rot = Math.sin(lift * Math.PI) * (k ? 0.1 : -0.1);
+						t2.s = 1 + lift * 0.06 - go * go * 0.9;
+						sync(t2);
+					});
+				})
+			);
+			if (mine !== generation) return;
+			for (const t2 of [a, b]) {
+				t2.g.visible = false;
+				t2.blob.visible = false;
+			}
+			if (gone.size === 12) return roundDone();
+			say('A pair. Keep going');
+		} else {
+			events.announce('Not a pair.');
+			keep();
+			await wait(REDUCE ? 500 : 600);
+			if (mine !== generation) return;
+			upTiles = [];
+			await Promise.all([flipDown(a, 0), flipDown(b, 50)]);
+		}
+	}
+	async function roundDone() {
+		if (round < 3) {
+			round++;
+			layout = null;
+			gone.clear();
+			keep();
+			changed();
+			await wait(350);
+			return newRound();
+		}
+		phase = 'finished';
+		say('');
+		events.announce(`All three rounds done, in ${flips} flips.`);
+		events.finished(flips);
+	}
+
+	async function showTreasure(name: string, opts: { instant?: boolean } = {}) {
+		const mine = ++generation;
+		await loadFace(name);
+		if (destroyed || mine !== generation) return;
+		clearTable();
+		layout = null;
+		gone.clear();
+		phase = 'treasure';
+		say('');
+		const t = makeTile();
+		setFace(t, name);
+		t.x = 0;
+		t.z = 0.05;
+		t.rot = 0;
+		tiles.push(t);
+		if (opts.instant || REDUCE) {
+			t.flip = 0;
+			t.up = true;
+			sync(t);
+			Object.assign(cine, { dist: 0.6, pitch: -0.08, yaw: 0 });
+			placeCamera();
+			kick();
+			return;
+		}
+		// Face down in the middle, then it rises and turns over to show itself.
+		t.flip = Math.PI;
+		t.y = REST;
+		sync(t);
+		Object.assign(cine, { dist: 1, pitch: 0, yaw: 0 });
+		placeCamera();
+		void shot({ dist: 0.6, pitch: -0.08 }, 1400);
+		await wait(450);
+		await tween(900, (p) => {
+			const e = ease.inOut(p);
+			t.flip = Math.PI * (1 - e);
+			t.y = REST + Math.sin(p * Math.PI) * 0.9;
+			sync(t);
+		});
+		t.up = true;
+		sync(t);
+	}
+
+	async function load(saved: SavedBoard | null, savedFlips: number) {
+		touchedYet = Boolean(saved);
+		flips = savedFlips;
+		deck = saved?.deck ?? newDeck();
+		round = saved?.round ?? 1;
+		layout = saved?.layout ?? null;
+		gone.clear();
+		for (const slot of saved?.gone ?? []) gone.add(slot);
+		if (layout && gone.size === 12) {
+			// A round finished but not yet moved on (closed in between): the next round.
+			if (round < 3) {
+				round++;
+				layout = null;
+				gone.clear();
+			}
+		}
+		if (layout) await layOut();
+		else await newRound();
+	}
+
+	function shuffle() {
+		if (phase === 'drop') {
+			// Still falling: shuffle as soon as they land.
+			later(shuffle, 200);
+			return;
+		}
+		if (phase !== 'wash' || auto.on) return;
+		touch();
+		if (REDUCE) {
+			void settle();
+			return;
+		}
+		auto.on = true;
+		const way = Math.random() < 0.5 ? -1 : 1;
+		void tween(1100, (p) => {
+			auto.omega = Math.sin(p * Math.PI) * 3.6 * way;
+		}).then(() => {
+			auto.on = false;
+			if (phase === 'wash') void settle();
+		});
+	}
+	function deal() {
+		if (phase !== 'wash' && phase !== 'drop') return;
+		touch();
+		void settle();
+	}
+	function pickSlot(slot: number) {
+		const t = tiles.find((x) => x.slot === slot && !x.gone);
+		if (t) void pick(t);
+	}
+
+	// Input -------------------------------------------------------------------------------------------
+	const ray = new THREE.Raycaster();
+	const ndc = new THREE.Vector2();
+	const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -REST);
+	const hit = new THREE.Vector3();
+	function toNdc(e: PointerEvent) {
+		const r = canvas.getBoundingClientRect();
+		ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+		ray.setFromCamera(ndc, camera);
+	}
+	function toTable(e: PointerEvent) {
+		toNdc(e);
+		return ray.ray.intersectPlane(plane, hit) ? hit.clone() : null;
+	}
+	function down(e: PointerEvent) {
+		if (paused || finger.id !== null) return;
+		finger.id = e.pointerId;
+		canvas.setPointerCapture(e.pointerId);
+		finger.moved = 0;
+		finger.sx = e.clientX;
+		finger.sy = e.clientY;
+		const p = toTable(e);
+		finger.down = phase === 'wash' && !auto.on && Boolean(p);
+		if (finger.down && p) {
+			touch();
+			finger.tx = p.x;
+			finger.tz = p.z;
+			finger.vx = finger.vz = 0;
+			finger.lastT = performance.now();
+			finger.movedAt = finger.lastT;
+			swirl.fa = null;
+			glideUntil = 0;
+		}
+		kick();
+	}
+	function move(e: PointerEvent) {
+		if (e.pointerId !== finger.id) return;
+		finger.moved = Math.max(finger.moved, Math.hypot(e.clientX - finger.sx, e.clientY - finger.sy));
+		if (phase === 'play' && !REDUCE && finger.moved > 8) {
+			sway.yaw = THREE.MathUtils.clamp(((e.clientX - finger.sx) / size.w) * 0.5, -0.22, 0.22);
+			sway.pitch = THREE.MathUtils.clamp(((finger.sy - e.clientY) / size.h) * 0.4, -0.14, 0.1);
+			placeCamera();
+			kick();
+			return;
+		}
+		if (!finger.down) return;
+		const p = toTable(e);
+		if (!p) return;
+		const tn = performance.now();
+		const de = Math.max(0.008, (tn - (finger.lastT || tn)) / 1000);
+		if (finger.lastT) {
+			finger.vx += ((p.x - finger.tx) / de - finger.vx) * 0.55;
+			finger.vz += ((p.z - finger.tz) / de - finger.vz) * 0.55;
+		}
+		const fs = Math.hypot(finger.vx, finger.vz);
+		if (fs > 14) {
+			finger.vx *= 14 / fs;
+			finger.vz *= 14 / fs;
+		}
+		finger.lastT = tn;
+		finger.tx = p.x;
+		finger.tz = p.z;
+		finger.movedAt = tn;
+		kick();
+	}
+	function release(e: PointerEvent) {
+		if (e.pointerId !== finger.id) return;
+		const wasWashing = finger.down;
+		// A quick flick glides on; a slow nudge, or a finger held still before lifting, stops dead.
+		const recent = performance.now() - finger.movedAt < 70;
+		const speed = Math.max(Math.abs(swirl.omega) * 1.1, Math.hypot(finger.vx, finger.vz));
+		if (wasWashing && recent && speed > 2.4 && !REDUCE) glideUntil = performance.now() + GLIDE_MS;
+		finger.id = null;
+		finger.down = false;
+		if (phase === 'play' && finger.moved < 10 && e.type === 'pointerup') {
+			toNdc(e);
+			const h = ray.intersectObjects(
+				tiles.filter((t) => !t.gone).map((t) => t.g),
+				true
+			)[0];
+			const t = h?.object.userData.tile as Tile | undefined;
+			if (t) void pick(t);
+		}
+		kick();
+	}
+	canvas.addEventListener('pointerdown', down);
+	canvas.addEventListener('pointermove', move);
+	canvas.addEventListener('pointerup', release);
+	canvas.addEventListener('pointercancel', release);
+
+	// The loop: only draws while something moves -----------------------------------------------------
+	let last: number | null = null;
+	let quietSince = 0;
+	let running = false;
+	let paused = false;
+	let pausedAt = 0;
+	let raf = 0;
+	let slowAvg = 1 / 60;
+	let framesSeen = 0;
+	let prevFrame: number | null = null;
+	const UPV = new THREE.Vector3();
+	function updateAO() {
+		let n = 0;
+		for (const t of tiles) {
+			if (!t.g.visible || n >= 20) continue;
+			UPV.set(0, 1, 0).applyQuaternion(t.g.quaternion);
+			if (Math.abs(UPV.y) < 0.97 || t.g.position.y > REST + 0.08) continue;
+			PE.setFromQuaternion(t.g.quaternion, 'YXZ');
+			AO.tiles.value[n++].set(t.g.position.x, t.g.position.z, PE.y, t.g.position.y + T / 2);
+		}
+		AO.count.value = n;
+	}
+	function kick() {
+		quietSince = performance.now();
+		if (!running && !paused && !destroyed) {
+			running = true;
+			last = null;
+			prevFrame = null;
+			raf = requestAnimationFrame(frame);
+		}
+	}
+	function frame(now: number) {
+		if (paused || destroyed) {
+			running = false;
+			return;
+		}
+		if (last === null) last = now - 1000 / 60;
+		const dt = Math.min(0.033, Math.max(1 / 240, (now - last) / 1000));
+		last = now;
+		let busy = tweens.length > 0 || finger.down || auto.on;
+		for (let i = tweens.length - 1; i >= 0; i--) {
+			const w = tweens[i];
+			if (now < w.t0) continue;
+			const p = Math.min(1, (now - w.t0) / w.dur);
+			w.fn(p);
+			if (p >= 1) {
+				tweens.splice(i, 1);
+				w.res();
+			}
+		}
+		if (phase === 'wash') {
+			busy = swirlPush(dt) || busy;
+			changed();
+		}
+		if (physicsOn) busy = stepPhysics(dt) || busy;
+		if (finger.id === null && (Math.abs(sway.yaw) > 0.0005 || Math.abs(sway.pitch) > 0.0005)) {
+			sway.vy += (-sway.yaw * 90 - sway.vy * 11) * dt;
+			sway.vp += (-sway.pitch * 90 - sway.vp * 11) * dt;
+			sway.yaw += sway.vy * dt;
+			sway.pitch += sway.vp * dt;
+			placeCamera();
+			busy = true;
+		}
+		if (busy) {
+			quietSince = now;
+			// A phone that can't keep up draws fewer pixels rather than stuttering.
+			slowAvg = slowAvg * 0.94 + ((now - (prevFrame ?? now)) / 1000) * 0.06;
+			if (++framesSeen > 40 && slowAvg > 1 / 50 && pixelRatio > 1.01) {
+				pixelRatio = Math.max(1, pixelRatio - 0.25);
+				renderer.setPixelRatio(pixelRatio);
+				renderer.setSize(size.w, size.h, false);
+				framesSeen = 0;
+				slowAvg = 1 / 60;
+			}
+		}
+		prevFrame = now;
+		updateAO();
+		renderer.render(scene, camera);
+		if (now - quietSince < 600) raf = requestAnimationFrame(frame);
+		else running = false;
+	}
+
+	function pause() {
+		if (paused) return;
+		paused = true;
+		pausedAt = performance.now();
+		finger.id = null;
+		finger.down = false;
+		cancelAnimationFrame(raf);
+		running = false;
+	}
+	function resume() {
+		if (!paused) return;
+		paused = false;
+		const away = performance.now() - pausedAt;
+		for (const w of tweens) w.t0 += away;
+		kick();
+	}
+
+	async function bench(ms = 6000) {
+		const times: number[] = [];
+		let prev = performance.now();
+		const t0 = prev;
+		let calls = 0;
+		let frames = 0;
+		await new Promise<void>((res) => {
+			const tick = (now: number) => {
+				times.push(now - prev);
+				prev = now;
+				sway.yaw = Math.sin((now - t0) / 1600) * 0.2;
+				placeCamera();
+				updateAO();
+				renderer.info.reset();
+				renderer.render(scene, camera);
+				calls += renderer.info.render.calls;
+				frames++;
+				if (now - t0 < ms) requestAnimationFrame(tick);
+				else res();
+			};
+			requestAnimationFrame(tick);
+		});
+		sway.yaw = 0;
+		placeCamera();
+		kick();
+		times.shift();
+		times.sort((a, b) => a - b);
+		const avg = times.reduce((a, b) => a + b, 0) / times.length;
+		return {
+			frames,
+			avgMs: +avg.toFixed(1),
+			p95Ms: +times[Math.floor(times.length * 0.95)].toFixed(1),
+			fps: +(1000 / avg).toFixed(1),
+			drawCalls: Math.round(calls / frames),
+			pixelRatio: renderer.getPixelRatio()
+		};
+	}
+
+	// Following the page -----------------------------------------------------------------------------
+	const sizes = new ResizeObserver(resize);
+	sizes.observe(host);
+	// The theme eases over half a second (base.css); read it once it has arrived.
+	let themeTimer: ReturnType<typeof setTimeout> | undefined;
+	const themes = new MutationObserver(() => {
+		clearTimeout(themeTimer);
+		themeTimer = setTimeout(() => !destroyed && applyTheme(), 560);
+	});
+	themes.observe(document.documentElement, {
+		attributes: true,
+		attributeFilter: ['data-mode', 'data-palette', 'data-daypart']
+	});
+	const visible = () => document.visibilityState === 'visible' && kick();
+	document.addEventListener('visibilitychange', visible);
+
+	function destroy() {
+		if (destroyed) return;
+		destroyed = true;
+		cancelAnimationFrame(raf);
+		for (const id of timers) clearTimeout(id);
+		clearTimeout(themeTimer);
+		sizes.disconnect();
+		themes.disconnect();
+		document.removeEventListener('visibilitychange', visible);
+		canvas.removeEventListener('pointerdown', down);
+		canvas.removeEventListener('pointermove', move);
+		canvas.removeEventListener('pointerup', release);
+		canvas.removeEventListener('pointercancel', release);
+		clearTable();
+		scene.traverse((o) => {
+			const mesh = o as THREE.Mesh;
+			mesh.geometry?.dispose();
+		});
+		for (const m of tileMaterials()) {
+			for (const k of [
+				'map',
+				'normalMap',
+				'roughnessMap',
+				'clearcoatMap',
+				'clearcoatNormalMap'
+			] as const)
+				m[k]?.dispose();
+			m.dispose();
+		}
+		for (const t of [feltMap, feltBump, jadeDetail, blobTex]) t.dispose();
+		table.material.dispose();
+		blobBase.dispose();
+		envTex?.dispose();
+		pmrem.dispose();
+		world.free();
+		renderer.dispose();
+		renderer.forceContextLoss();
+		canvas.remove();
+	}
+
+	resize();
+	applyTheme();
+
+	return {
+		load,
+		shuffle,
+		deal,
+		pickSlot,
+		showTreasure,
+		pause,
+		resume,
+		setInsets(top: number, bottom: number) {
+			if (top === insets.top && bottom === insets.bottom) return;
+			insets.top = top;
+			insets.bottom = bottom;
+			placeCamera();
+			kick();
+		},
+		destroy,
+		look: P,
+		applyLook,
+		bench
+	};
+}

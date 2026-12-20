@@ -34,7 +34,7 @@ micro-roughness, inclusion depth and tile-to-tile variation.
 ## Files
 
 - `template.html`: the page, with `__FACES__` where the tile faces go. Edit this.
-- `faces.json`: the 42 traditional faces as SVG.
+- `faces.json`: the 42 traditional faces as SVG (the app has the same file at `src/lib/features/mahjong/board/faces.json`).
 - `make_faces.py`: draws the faces and writes `faces.json`.
 - `glyphs.json`: the characters' outlines, brush (LXGW WenKai TC) and print (Noto Serif TC),
   both under the SIL Open Font License 1.1.

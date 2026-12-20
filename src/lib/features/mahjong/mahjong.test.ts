@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cabinetEntry, shelf } from './cabinet.server.js';
+import { newDeck, readBoard } from './board/saved.js';
 import { clockTime, nextGameLine } from './day.js';
 import cabinetFile from './jade-cabinet.json';
 import { FAMILIES, MIN_FLIPS, TILES, tileById } from './tiles.js';
@@ -29,6 +30,12 @@ describe('the 42 tiles', () => {
 				expect(entries.find((e) => e.tile.id === t.id)!.tile.familySize).toBe(family.size);
 		}
 		expect(TILES).toHaveLength(42);
+	});
+
+	it('draw the same faces in the app as in the prototype', () => {
+		expect(readFileSync('prototypes/mahjong/faces.json', 'utf8')).toBe(
+			readFileSync('src/lib/features/mahjong/board/faces.json', 'utf8')
+		);
 	});
 
 	it('each have a drawing on the board, all different', () => {
@@ -124,5 +131,47 @@ describe('when the next game opens', () => {
 		expect(
 			nextGameLine('2027-03-14T03:00:00-04:00', '2027-03-13T19:00:00-05:00', 'America/New_York')
 		).toBe('Next game tomorrow at 3 am');
+	});
+});
+
+describe('a saved table', () => {
+	const deck = newDeck();
+	const layout = deck[0].flatMap((face) => [face, face]);
+
+	it('deals 18 different faces, six a round', () => {
+		expect(deck.map((round) => round.length)).toEqual([6, 6, 6]);
+		expect(new Set(deck.flat()).size).toBe(18);
+	});
+
+	it('comes back exactly as it was', () => {
+		const board = { v: 1, deck, round: 1, layout, gone: [0, 1] };
+		expect(readBoard(JSON.parse(JSON.stringify(board)))).toEqual(board);
+		expect(JSON.stringify(board).length).toBeLessThan(12_000);
+	});
+
+	it('is still mid-wash when nothing has been dealt', () => {
+		expect(readBoard({ v: 1, deck, round: 2, layout: null, gone: [] })).toEqual({
+			v: 1,
+			deck,
+			round: 2,
+			layout: null,
+			gone: []
+		});
+	});
+
+	it('never takes away half a pair, or a slot that isn’t there', () => {
+		expect(readBoard({ v: 1, deck, round: 1, layout, gone: [0, 2, 99, -1] })?.gone).toEqual([]);
+	});
+
+	it('starts the round again from a layout that doesn’t match its faces', () => {
+		const wrong = [...layout.slice(0, 11), deck[1][0]];
+		expect(readBoard({ v: 1, deck, round: 1, layout: wrong, gone: [] })?.layout).toBeNull();
+	});
+
+	it('refuses what isn’t a board', () => {
+		expect(readBoard(null)).toBeNull();
+		expect(readBoard({ v: 2, deck, round: 1 })).toBeNull();
+		expect(readBoard({ v: 1, deck: [['Not a tile']], round: 1 })).toBeNull();
+		expect(readBoard({ v: 1, deck, round: 4 })).toBeNull();
 	});
 });

@@ -116,5 +116,8 @@ if __name__ == '__main__':
     for group, row in SET:
         for name, inner in row:
             faces.append({'name': name, 'group': group, 'svg': f'<svg xmlns="http://www.w3.org/2000/svg" width="360" height="480" viewBox="0 0 30 40">{inner}</svg>'})
-    json.dump(faces, open(os.path.join(HERE, 'faces.json'), 'w'), ensure_ascii=False)
-    print(len(faces), 'faces written to faces.json')
+    # The prototype's copy, and the app's (src/lib/features/mahjong/board/faces.json).
+    for path in (os.path.join(HERE, 'faces.json'),
+                 os.path.join(HERE, '..', '..', 'src', 'lib', 'features', 'mahjong', 'board', 'faces.json')):
+        json.dump(faces, open(path, 'w'), ensure_ascii=False)
+    print(len(faces), 'faces written to faces.json (prototype and app)')

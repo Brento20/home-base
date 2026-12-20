@@ -1,9 +1,12 @@
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
+import { mahjongTable } from './tools/mahjong-table.js';
 
 export default defineConfig({
 	plugins: [
+		// The mahjong table's 3D code, as its own file loaded only by the game.
+		mahjongTable(),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -26,12 +29,14 @@ export default defineConfig({
 			 * %sveltekit.nonce%). Styles allow inline, for Svelte's style: directives. Supabase and
 			 * Claude are called from the server, so the page talks to itself, except for one
 			 * Realtime socket to Supabase that only hears which data changed (src/lib/data/realtime.ts).
+			 * 'wasm-unsafe-eval' lets the mahjong table's physics (Rapier, WebAssembly shipped with
+			 * the app) compile; it allows WebAssembly only, never eval() of JavaScript.
 			 */
 			csp: {
 				mode: 'nonce',
 				directives: {
 					'default-src': ['self'],
-					'script-src': ['self'],
+					'script-src': ['self', 'wasm-unsafe-eval'],
 					'style-src': ['self', 'unsafe-inline'],
 					'img-src': ['self', 'data:', 'blob:'],
 					'font-src': ['self', 'data:'],

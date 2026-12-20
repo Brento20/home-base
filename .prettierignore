@@ -17,3 +17,4 @@ tools/icons/
 
 # The Jade Cabinet, kept exactly as written
 src/lib/features/mahjong/jade-cabinet.json
+src/lib/features/mahjong/board/faces.json

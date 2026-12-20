@@ -50,6 +50,12 @@ export const PAGES: MapPage[] = [
 		name: 'Letterbox stats: days in a row, tries, this week',
 		reach: 'link'
 	},
+	{
+		route: '/games/mahjong',
+		area: 'Home',
+		name: 'Mahjong, today’s game and the jade cabinet',
+		reach: 'link'
+	},
 	{ route: '/feed/new', area: 'Today', name: 'Post an update', reach: 'link' },
 	{ route: '/feed/[id]', area: 'Today', name: 'A post and its replies', reach: 'link' },
 	{ route: '/dinner', area: 'Today', name: 'Dinner: plan this week’s dinners', reach: 'link' },

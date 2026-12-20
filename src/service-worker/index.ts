@@ -56,8 +56,13 @@ const shellFiles = [...immutable, ...assets]
 // bundleStrategy in vite.config.ts), the display font and the offline page. Icons, the manifest
 // and the rest are kept the first time something asks for them, so installing a new version is a
 // handful of requests rather than one per file.
+// The mahjong table (three.js and physics, tools/mahjong-table.ts) is left out: only people who
+// play fetch it, and it's kept once they have.
 const installFiles = shellFiles.filter(
-	(path) => path.startsWith('/_app/immutable/') || path.endsWith('.woff2') || path === OFFLINE_PAGE
+	(path) =>
+		(path.startsWith('/_app/immutable/') && !path.startsWith('/_app/immutable/mahjong/')) ||
+		path.endsWith('.woff2') ||
+		path === OFFLINE_PAGE
 );
 
 self.addEventListener('install', (event) => {

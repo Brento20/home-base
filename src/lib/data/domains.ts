@@ -83,6 +83,7 @@ export const PAGES = {
 	points: { route: '/points', domains: ['scores'] },
 	letterbox: { route: '/games/letterbox', domains: ['letterbox', 'people'] },
 	letterboxStats: { route: '/games/letterbox/stats', domains: ['letterbox'] },
+	mahjong: { route: '/games/mahjong', domains: ['mahjong'] },
 	postcard: { route: '/postcards/[id]', domains: ['feed', 'people'] },
 	postcardNew: { route: '/postcards/new', domains: ['people'], search: true },
 	profile: { route: '/profile', domains: ['people', 'feed'] },
@@ -103,7 +104,7 @@ export type MonthKey = `plans:month:${string}`;
 export type DataKey = FixedKey | MonthKey | PageKey;
 
 /** What a save or a change message makes stale: the part of the key before the first colon. */
-export type Domain = (typeof PIECES)[FixedKey] | 'recipes' | 'people' | 'household';
+export type Domain = (typeof PIECES)[FixedKey] | 'recipes' | 'people' | 'household' | 'mahjong';
 
 export const domainOf = (key: string): string => key.split(':')[0];
 
@@ -224,6 +225,7 @@ const FRESH_MS: Record<string, number> = {
 	money: 2 * 60_000,
 	notes: 10 * 60_000,
 	letterbox: 60_000,
+	mahjong: 30_000,
 	start: 10 * 60_000,
 	recipes: 10 * 60_000,
 	people: 5 * 60_000,
@@ -246,6 +248,7 @@ const TOUCHES: [RegExp, Domain[]][] = [
 	[/^\/home\/notes/, ['notes']],
 	[/^\/notifications/, ['notifications']],
 	[/^\/points/, ['scores']],
+	[/^\/games\/mahjong/, ['mahjong']],
 	[/^\/games/, ['letterbox', 'feed']]
 ];
 

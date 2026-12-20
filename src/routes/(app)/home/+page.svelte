@@ -236,6 +236,17 @@
 						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
 					</a>
 				</li>
+				<li>
+					<a class="grouped-row" href="/games/mahjong">
+						<span class="grouped-icon" style:--icon-colour="var(--colour-accent)"
+							><Icon name="tiles" size={18} /></span
+						>
+						<span class="grouped-label"
+							>Mahjong<span class="grouped-sub">Today’s game and your jade cabinet</span></span
+						>
+						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+					</a>
+				</li>
 			</ul>
 		</section>
 		<section aria-labelledby="notes-heading">

@@ -37,6 +37,7 @@ import { _read as planImport } from '../../routes/(app)/plans/import/+page.serve
 import { _read as planNew } from '../../routes/(app)/plans/new/+page.server.js';
 import { _read as letterbox } from '../../routes/(app)/games/letterbox/+page.server.js';
 import { _read as letterboxStats } from '../../routes/(app)/games/letterbox/stats/+page.server.js';
+import { _read as mahjong } from '../../routes/(app)/games/mahjong/+page.server.js';
 import { _read as points } from '../../routes/(app)/points/+page.server.js';
 import { _read as postcard } from '../../routes/(app)/postcards/[id]/+page.server.js';
 import { _read as postcardNew } from '../../routes/(app)/postcards/new/+page.server.js';
@@ -94,6 +95,7 @@ const READERS = {
 	planNew,
 	letterbox,
 	letterboxStats,
+	mahjong,
 	points,
 	postcard,
 	postcardNew,
