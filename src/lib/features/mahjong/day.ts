@@ -26,7 +26,10 @@ export function clockTime(moment: Date, zone: string) {
 	return `${part('hour')}${minute === '00' ? '' : `:${minute}`} ${period}`;
 }
 
-/** "Next game today at 2 am" (just after midnight), "tomorrow at 2 am", or a weekday if further. */
+/**
+ * "Next game tomorrow", "Next game today" (just after midnight) or a weekday if further. The
+ * hour isn't said: a game opening at 2am is simply there in the morning.
+ */
 export function nextGameLine(nextOpening: string | Date, now: string | Date, zone: string) {
 	const opening = new Date(nextOpening);
 	const today = localDate(new Date(now), zone);
@@ -37,6 +40,6 @@ export function nextGameLine(nextOpening: string | Date, now: string | Date, zon
 			? 'today'
 			: day === tomorrow
 				? 'tomorrow'
-				: new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'long' }).format(opening);
-	return `Next game ${when} at ${clockTime(opening, zone)}`;
+				: `on ${new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'long' }).format(opening)}`;
+	return `Next game ${when}`;
 }

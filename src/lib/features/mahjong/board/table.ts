@@ -1201,7 +1201,8 @@ export async function createTable(
 	const tweens: Tween[] = [];
 	const ease = {
 		out: (p: number) => 1 - Math.pow(1 - p, 3),
-		inOut: (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2)
+		inOut: (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+		sine: (p: number) => -(Math.cos(Math.PI * p) - 1) / 2
 	};
 	function tween(dur: number, fn: (p: number) => void, delay = 0) {
 		return new Promise<void>((res) => {
@@ -1567,6 +1568,7 @@ export async function createTable(
 	function clearTable() {
 		tiles.forEach(removeTile);
 		tiles = [];
+		treasure = null;
 		upTiles = [];
 		physicsOn = false;
 	}
@@ -1754,16 +1756,21 @@ export async function createTable(
 		kick();
 	}
 
-	const FLIP_UP_MS = 210;
-	const FLIP_DOWN_MS = 190;
+	// A graceful turn: the tile lifts first, turns in the air with a soft start and finish, and
+	// settles back down, a touch slower going up than coming back.
+	const FLIP_UP_MS = 440;
+	const FLIP_DOWN_MS = 380;
+	/** How far through the turn, given how far through the move: it waits for the lift a moment. */
+	const turnAt = (p: number) => ease.sine(Math.min(1, Math.max(0, (p - 0.08) / 0.84)));
+	const liftAt = (p: number, height: number) => Math.pow(Math.sin(p * Math.PI), 0.85) * height;
 	async function flipUp(t: Tile) {
 		t.busy = true;
 		flips++;
 		changed();
 		const f0 = t.flip;
 		await tween(FLIP_UP_MS, (p) => {
-			t.flip = f0 - Math.PI * ease.inOut(p);
-			t.y = REST + Math.sin(p * Math.PI) * 0.35;
+			t.flip = f0 - Math.PI * turnAt(p);
+			t.y = REST + liftAt(p, 0.5);
 			sync(t);
 		});
 		t.flip = 0;
@@ -1777,8 +1784,8 @@ export async function createTable(
 		await tween(
 			FLIP_DOWN_MS,
 			(p) => {
-				t.flip = Math.PI * ease.inOut(p);
-				t.y = REST + Math.sin(p * Math.PI) * 0.25;
+				t.flip = Math.PI * turnAt(p);
+				t.y = REST + liftAt(p, 0.38);
 				sync(t);
 			},
 			delay
@@ -1852,10 +1859,10 @@ export async function createTable(
 		} else {
 			events.announce('Not a pair.');
 			keep();
-			await wait(REDUCE ? 500 : 600);
+			await wait(REDUCE ? 500 : 700);
 			if (mine !== generation) return;
 			upTiles = [];
-			await Promise.all([flipDown(a, 0), flipDown(b, 50)]);
+			await Promise.all([flipDown(a, 0), flipDown(b, 70)]);
 		}
 	}
 	async function roundDone() {
@@ -1901,6 +1908,7 @@ export async function createTable(
 		void dimTo(1, instant ? 0 : 700);
 		const t = makeTile();
 		treasure = t;
+		tiles.push(t);
 		if (treasureFace) await setTreasureFace(treasureFace);
 		if (mine !== generation) return;
 		t.x = 0;

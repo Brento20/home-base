@@ -47,13 +47,35 @@ export function mahjongTable(): Plugin {
 		async load(id) {
 			if (id !== RESOLVED) return null;
 			if (!building)
-				return `export const loadTable = () => import(${JSON.stringify('/@fs' + ENTRY)});`;
+				return `export const loadTable = (progress) => { progress?.(1); return import(${JSON.stringify('/@fs' + ENTRY)}); };`;
 			table ??= bundleTable();
 			const { code, fileName } = await table;
 			if (this.environment?.name === 'client')
 				this.emitFile({ type: 'asset', fileName, source: code });
-			// A variable, not a literal, so the app's bundler leaves this import to the browser.
-			return `const url = ${JSON.stringify('/' + fileName)};\nexport const loadTable = () => import(/* @vite-ignore */ url);`;
+			// A variable, not a literal, so the app's bundler leaves this import to the browser. With
+			// `progress`, the file is fetched first and counted as it arrives (for the loading
+			// screen); the import then comes from the cache.
+			return [
+				`const url = ${JSON.stringify('/' + fileName)};`,
+				`const size = ${Buffer.byteLength(code)};`,
+				'export async function loadTable(progress) {',
+				'\tif (progress) {',
+				'\t\ttry {',
+				'\t\t\tconst response = await fetch(url);',
+				'\t\t\tconst reader = response.ok && response.body ? response.body.getReader() : null;',
+				'\t\t\tlet got = 0;',
+				'\t\t\tfor (;;) {',
+				'\t\t\t\tconst part = reader ? await reader.read() : { done: true };',
+				'\t\t\t\tif (part.done) break;',
+				'\t\t\t\tgot += part.value.length;',
+				'\t\t\t\tprogress(Math.min(1, got / size));',
+				'\t\t\t}',
+				'\t\t} catch {}',
+				'\t\tprogress(1);',
+				'\t}',
+				'\treturn import(/* @vite-ignore */ url);',
+				'}'
+			].join('\n');
 		}
 	};
 }

@@ -43,14 +43,14 @@
 			? 'Today'
 			: from === '/home'
 				? 'Home'
-				: from?.startsWith('/games/mahjong')
-					? 'Mahjong'
-					: 'Mahjong'
+				: from?.startsWith('/games/baoyu')
+					? 'Baoyu'
+					: 'Baoyu'
 	);
 
 	function back() {
-		if (from && !from.startsWith('/games/mahjong/cabinet/')) history.back();
-		else void goto('/games/mahjong');
+		if (from && !from.startsWith('/games/baoyu/cabinet/')) history.back();
+		else void goto('/games/baoyu');
 	}
 
 	afterNavigate(async ({ from: origin, type }) => {
@@ -127,7 +127,7 @@
 		if (data.waiting.length) return 'Turn the tile';
 		if (today?.status === 'playing') return 'Resume game';
 		if (today?.status === 'complete') return null;
-		return 'Play Mahjong';
+		return 'Play Baoyu';
 	});
 </script>
 
@@ -161,7 +161,7 @@
 		{#if data.collected === 0}
 			<div class="empty">
 				<p>Complete a game to uncover your first treasure.</p>
-				{#if action}<a class="button-primary" href="/games/mahjong">{action}</a>{/if}
+				{#if action}<a class="button-primary" href="/games/baoyu">{action}</a>{/if}
 			</div>
 		{/if}
 	</header>
@@ -183,7 +183,7 @@
 								class="slot found"
 								class:arriving={arriving === tile.id}
 								class:settled={arriving === tile.id && settled}
-								href="/games/mahjong/cabinet/{tile.id}?from=cabinet"
+								href="/games/baoyu/cabinet/{tile.id}?from=cabinet"
 								data-tile={tile.id}
 								onclick={(event) => opening(tile.id, event)}
 							>
@@ -200,7 +200,7 @@
 								<span class="label">{card.english}</span>
 							</a>
 						{:else if waiting.has(tile.id)}
-							<a class="slot waiting" href="/games/mahjong" data-tile={tile.id}>
+							<a class="slot waiting" href="/games/baoyu" data-tile={tile.id}>
 								<span class="picture"
 									><img src="/mahjong/tiles/back.webp" alt="" width="246" height="328" /></span
 								>
@@ -377,11 +377,11 @@
 		transform: scale(0.97);
 	}
 
+	/* One size for every tile, whichever shelf it's on (the width of a slot four across). */
 	.picture {
 		position: relative;
 		display: block;
-		width: 100%;
-		max-width: 104px;
+		width: min(100%, 70px);
 	}
 
 	.picture img {

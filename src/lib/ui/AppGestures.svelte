@@ -78,12 +78,15 @@
 			const target = event.target as Element;
 			const blocked = !!target.closest?.(ignore);
 			const atEdge = touch.clientX < GESTURE.edge || touch.clientX > innerWidth - GESTURE.edge;
+			// The games keep every gesture for themselves: no swiping between tabs (nobody expects
+			// it mid-game) and no pull to refresh (a downward swirl of the tiles set it off).
+			const inGame = location.pathname.startsWith('/games/');
 			start = {
 				x: touch.clientX,
 				y: touch.clientY,
 				t: event.timeStamp,
-				canSwipe: !blocked && (atEdge || !inSideScroller(target)),
-				canPull: !blocked && (document.scrollingElement?.scrollTop ?? 0) <= 0
+				canSwipe: !blocked && !inGame && (atEdge || !inSideScroller(target)),
+				canPull: !blocked && !inGame && (document.scrollingElement?.scrollTop ?? 0) <= 0
 			};
 			mode = 'none';
 		}

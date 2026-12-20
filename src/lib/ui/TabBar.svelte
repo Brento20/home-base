@@ -23,7 +23,7 @@
 	const current = $derived(tabIndexFor(page.url.pathname));
 	// A game wants the whole screen for its keyboard: the bar steps aside while you play.
 	const away = $derived(
-		page.url.pathname === '/games/letterbox' || page.url.pathname === '/games/mahjong'
+		page.url.pathname === '/games/letterbox' || page.url.pathname === '/games/baoyu'
 	);
 </script>
 

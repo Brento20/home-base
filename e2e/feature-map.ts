@@ -51,19 +51,26 @@ export const PAGES: MapPage[] = [
 		reach: 'link'
 	},
 	{
-		route: '/games/mahjong',
+		route: '/games/baoyu',
 		area: 'Home',
 		name: 'Mahjong, today’s game and the jade cabinet',
 		reach: 'link'
 	},
 	{
-		route: '/games/mahjong/cabinet',
+		route: '/games/mahjong',
+		area: 'Home',
+		name: 'Old address: the game, before it was called Baoyu',
+		reach: 'redirect',
+		to: '/games/baoyu'
+	},
+	{
+		route: '/games/baoyu/cabinet',
 		area: 'Home',
 		name: 'The Jade Cabinet: your 42 treasures',
 		reach: 'link'
 	},
 	{
-		route: '/games/mahjong/cabinet/[id]',
+		route: '/games/baoyu/cabinet/[id]',
 		area: 'Home',
 		name: 'A treasure’s story, from the Jade Cabinet',
 		reach: 'after',

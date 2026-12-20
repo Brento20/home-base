@@ -23,7 +23,7 @@
 		origin = from?.url.pathname ?? null;
 	});
 	function leave() {
-		const to = fromCabinet ? '/games/mahjong/cabinet' : '/games/mahjong';
+		const to = fromCabinet ? '/games/baoyu/cabinet' : '/games/baoyu';
 		if (origin === to) history.back();
 		else void goto(to);
 	}
@@ -80,7 +80,7 @@
 <div class="reader">
 	<nav class="top" aria-label="Story">
 		<button type="button" class="button-quiet" onclick={leave}
-			><Icon name="back" size={18} /> {fromCabinet ? 'Cabinet' : 'Mahjong'}</button
+			><Icon name="back" size={18} /> {fromCabinet ? 'Cabinet' : 'Baoyu'}</button
 		>
 	</nav>
 
@@ -90,7 +90,7 @@
 			<p class="family-line">{data.family} · {data.rank}</p>
 			<h1>Not yet discovered</h1>
 			<p>Finish your daily game to discover a treasure.</p>
-			<a class="button-primary" href="/games/mahjong">Go to Mahjong</a>
+			<a class="button-primary" href="/games/baoyu">Go to Baoyu</a>
 		</div>
 	{:else}
 		{@const entry = data.entry}
@@ -190,11 +190,11 @@
 				{#if data.next}
 					<a
 						class="button-primary"
-						href="/games/mahjong/cabinet/{data.next.id}{fromCabinet ? '?from=cabinet' : ''}"
+						href="/games/baoyu/cabinet/{data.next.id}{fromCabinet ? '?from=cabinet' : ''}"
 						data-sveltekit-replacestate>Next collected tile</a
 					>
 				{/if}
-				<a class="button-secondary" href="/games/mahjong/cabinet">View in Cabinet</a>
+				<a class="button-secondary" href="/games/baoyu/cabinet">View in Cabinet</a>
 				<a class="button-quiet" href="/">Back to Today</a>
 			</footer>
 		</article>

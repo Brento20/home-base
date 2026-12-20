@@ -14,7 +14,7 @@ export const _read = (async ({ locals, params }) => {
 	const collection = await myCollection(locals);
 	const found = collection.find((award) => award.tileId === params.id && award.kind === 'new');
 	if (!found) return { locked: true as const, family: tile.family, rank: tile.rank };
-	if (!found.revealedAt) redirect(303, '/games/mahjong');
+	if (!found.revealedAt) redirect(303, '/games/baoyu');
 	const entry = await cabinetEntry(params.id);
 	if (!entry) error(404, 'That treasure doesn’t exist.');
 	// The next treasure you can read, in the cabinet's order (round again at the end), if any.

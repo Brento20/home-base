@@ -107,30 +107,28 @@ describe('when the next game opens', () => {
 
 	it('is tomorrow during the day, today just after midnight', () => {
 		const next = '2026-12-21T02:00:00+11:00';
-		expect(nextGameLine(next, '2026-12-20T21:00:00+11:00', sydney)).toBe(
-			'Next game tomorrow at 2 am'
-		);
+		expect(nextGameLine(next, '2026-12-20T21:00:00+11:00', sydney)).toBe('Next game tomorrow');
 		expect(nextGameLine('2026-12-20T02:00:00+11:00', '2026-12-20T00:30:00+11:00', sydney)).toBe(
-			'Next game today at 2 am'
+			'Next game today'
 		);
 	});
 
-	it('says 3 am on the night the clocks go forward', () => {
+	it('is still tomorrow on the night the clocks go forward', () => {
 		expect(nextGameLine('2026-10-04T03:00:00+11:00', '2026-10-03T20:00:00+10:00', sydney)).toBe(
-			'Next game tomorrow at 3 am'
+			'Next game tomorrow'
 		);
 	});
 
-	it('says 2 am on the night the clocks go back', () => {
+	it('is still tomorrow on the night the clocks go back', () => {
 		expect(nextGameLine('2027-04-04T02:00:00+11:00', '2027-04-03T20:00:00+11:00', sydney)).toBe(
-			'Next game tomorrow at 2 am'
+			'Next game tomorrow'
 		);
 	});
 
 	it('follows the home, wherever it is', () => {
 		expect(
 			nextGameLine('2027-03-14T03:00:00-04:00', '2027-03-13T19:00:00-05:00', 'America/New_York')
-		).toBe('Next game tomorrow at 3 am');
+		).toBe('Next game tomorrow');
 	});
 });
 
