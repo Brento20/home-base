@@ -350,9 +350,11 @@
 	function measure() {
 		if (!table || !bar || !footer) return;
 		// Room for the round line under the bar, or "A new treasure" over the treasure.
-		const top = bar.getBoundingClientRect().bottom + (inTreasure ? 52 : 30);
+		const top = bar.getBoundingClientRect().bottom + (inTreasure ? 16 : 30);
 		const bottom = window.innerHeight - footer.getBoundingClientRect().top;
 		table.setInsets(Math.round(top), Math.round(bottom));
+		band = { top: Math.round(top), bottom: Math.round(bottom) };
+		checkNames();
 	}
 	$effect(() => {
 		void inTreasure;
@@ -434,6 +436,40 @@
 	const familiar = $derived(
 		(reward?.stage === 'waiting' || reward?.stage === 'shown') && reward.award.kind === 'familiar'
 	);
+	/** "07 / 42 collected · Flowers, 1 of 4 · 44 flips" */
+	const placeLine = $derived.by(() => {
+		if (reward?.stage !== 'shown') return '';
+		const { card, collected, flips } = reward;
+		return [
+			`${two(familiar ? TILE_COUNT : collected)} / ${TILE_COUNT} collected`,
+			`${card.family}, ${card.rank} of ${card.familySize}`,
+			...(flips ? [flipsWord(flips)] : [])
+		].join(' · ');
+	});
+	const treasureTitle = $derived(
+		reward?.stage === 'waiting' || reward?.stage === 'shown'
+			? familiar
+				? 'A familiar treasure'
+				: 'A new treasure'
+			: null
+	);
+	/** The band the table is framed in, between the bar and the footer (for the watermark). */
+	let band = $state({ top: 0, bottom: 0 });
+	let namesLine = $state<HTMLElement>();
+	/** Whether "sounds like" has had to go to its own line (always measured with the dot in). */
+	function checkNames() {
+		const line = namesLine;
+		if (!line) return;
+		line.classList.remove('wrapped');
+		const parts = line.querySelectorAll<HTMLElement>('.keep');
+		const [first, last] = [parts[0], parts[parts.length - 1]];
+		if (!first || !last) return;
+		line.classList.toggle('wrapped', last.offsetTop > first.offsetTop + 2);
+	}
+	$effect(() => {
+		void namesLine;
+		checkNames();
+	});
 	const nextLine = $derived(nextGameLine(status.nextOpening, new Date(), status.zone));
 	// After an older game's treasure, today's game is still to play.
 	const todayWaiting = $derived(Boolean(reward?.older) && status.session?.status !== 'complete');
@@ -455,14 +491,26 @@
 
 	<nav class="bar" aria-label="Baoyu" bind:this={bar}>
 		<a class="button-quiet back" href="/"><Icon name="back" size={18} /> Today</a>
-		<h1 class="name"><Icon name="tiles" size={20} />Baoyu</h1>
+		<h1 class="name">
+			{#if treasureTitle}{treasureTitle}{:else}<Icon name="tiles" size={20} />Baoyu{/if}
+		</h1>
 		<a class="round glass" href="/games/baoyu/cabinet" aria-label="The Jade Cabinet"
 			><Icon name="cabinet" size={21} /></a
 		>
 	</nav>
 	<p class="status" class:faded={inTreasure} aria-hidden={inTreasure}>{statusLine}</p>
-	{#if reward?.stage === 'waiting' || reward?.stage === 'shown'}
-		<h2 class="treasure-title">{familiar ? 'A familiar treasure' : 'A new treasure'}</h2>
+	{#if reward?.stage === 'shown'}
+		<!-- The tile's character, large and faint behind it, once it's been turned over. -->
+		<div
+			class="watermark"
+			lang="zh-Hant"
+			aria-hidden="true"
+			style:--band-top="{band.top}px"
+			style:--band-bottom="{band.bottom}px"
+			style:--length={[...reward.card.chinese].length}
+		>
+			{reward.card.chinese}
+		</div>
 	{/if}
 
 	{#if view.phase === 'loading' && !problem}
@@ -516,30 +564,28 @@
 		{:else if reward?.stage === 'shown'}
 			{@const card = reward.card}
 			<div class="treasure">
-				<p class="treasure-name">
-					<strong class="english">{card.english}</strong>
-					<span class="chinese"
+				<h2 class="english">{card.english}</h2>
+				<!-- "sounds like" stays in one piece; if it can't fit beside the name, it moves to its
+				     own line and the dot between them goes (checkNames). -->
+				<p class="names" bind:this={namesLine}>
+					<span class="keep"
 						><span lang="zh-Hant">{card.chinese}</span> ·
 						<span lang="zh-Latn-pinyin">{card.pinyin}</span></span
+					><wbr /><span class="dot" aria-hidden="true">·</span><wbr /><span class="keep sounds"
+						>sounds like “{card.soundsLike}”</span
 					>
-					<span class="sounds">Sounds like “{card.soundsLike}”</span>
 				</p>
-				<p class="treasure-place">
-					<span>{card.family} · {card.rank} of {card.familySize}</span>
-					<span class="count"
-						>{two(familiar ? TILE_COUNT : reward.collected)} / {TILE_COUNT} treasures collected</span
-					>
-					{#if reward.flips}<span class="flips">{flipsWord(reward.flips)}</span>{/if}
-				</p>
+				<p class="place">{placeLine}</p>
 				<div class="treasure-actions">
-					<a class="button-primary" href="/games/baoyu/cabinet/{card.id}"
+					<a class="button-primary story" href="/games/baoyu/cabinet/{card.id}"
 						>{familiar ? 'Read again' : 'Discover its story'}</a
 					>
 					<a
-						class="button-quiet"
+						class="round-link"
+						aria-label="View in Cabinet"
 						href="/games/baoyu/cabinet{reward.award.kind === 'new' && turnedHere
 							? `?new=${card.id}`
-							: ''}">View in Cabinet</a
+							: ''}"><Icon name="cabinet" size={20} /></a
 					>
 				</div>
 				{#if todayWaiting}
@@ -557,8 +603,8 @@
 			</div>
 		{:else if practice?.done}
 			<div class="treasure">
-				<p class="treasure-name"><strong class="english">All clear</strong></p>
-				<p class="treasure-place">{flipsWord(practice.done)} · just for fun</p>
+				<h2 class="english">All clear</h2>
+				<p class="place">{flipsWord(practice.done)} · just for fun</p>
 				<div class="treasure-actions">
 					<button type="button" class="button-primary" onclick={playAgain}>Play again</button>
 					<button type="button" class="button-quiet" onclick={backToTreasure}
@@ -701,8 +747,7 @@
 		box-shadow: 0 0 0 1.25px color-mix(in srgb, var(--colour-text) 14%, transparent);
 	}
 
-	.status,
-	.treasure-title {
+	.status {
 		position: absolute;
 		left: 0;
 		right: 0;
@@ -726,12 +771,39 @@
 		opacity: 0;
 	}
 
-	.treasure-title {
-		font-family: var(--font-display);
-		font-size: 22px;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
-		animation: arrive 500ms ease both;
+	/* The tile's character, large and faint, behind the treasure once it's turned over. */
+	.watermark {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: var(--band-top);
+		bottom: var(--band-bottom);
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		overflow: hidden;
+		font-family: 'Noto Serif TC', 'Songti TC', 'STSong', serif;
+		font-size: min(
+			calc(86vw / var(--length)),
+			calc((100dvh - var(--band-top) - var(--band-bottom)) * 0.9)
+		);
+		line-height: 1;
+		color: var(--colour-accent);
+		opacity: 0.08;
+		mix-blend-mode: screen;
+		pointer-events: none;
+		animation: arrive-faint 900ms 150ms ease both;
+	}
+
+	:global(:root[data-mode='light']) .watermark {
+		mix-blend-mode: multiply;
+		opacity: 0.1;
+	}
+
+	@keyframes arrive-faint {
+		from {
+			opacity: 0;
+		}
 	}
 
 	/* The first open: a quiet card over the table while it's fetched and set out. */
@@ -913,50 +985,58 @@
 	/* The words come in once the face has turned. */
 	.treasure {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: center;
-		gap: 10px;
+		gap: 8px;
+		width: 100%;
 		text-align: center;
 		animation: arrive 380ms ease both;
 	}
 
-	.treasure-name,
-	.treasure-place {
-		display: grid;
-		justify-items: center;
-		gap: 2px;
-		margin: 0;
-	}
-
 	.english {
+		margin: 0;
 		font-family: var(--font-display);
-		font-size: 26px;
+		font-size: 44px;
+		line-height: 1;
 		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
+		letter-spacing: -0.03em;
 	}
 
-	.chinese {
+	.names {
+		margin: 2px 0 0;
 		font-size: 17px;
 	}
 
-	.sounds,
-	.treasure-place,
+	/* Each half stays in one piece; wrapped, "sounds like" takes its own line without the dot. */
+	.keep {
+		white-space: nowrap;
+	}
+
+	.sounds {
+		color: var(--colour-text-muted);
+	}
+
+	.dot {
+		margin: 0 0.3em;
+	}
+
+	.names:global(.wrapped) .dot {
+		display: none;
+	}
+
+	.names:global(.wrapped) .sounds {
+		display: block;
+	}
+
+	.place,
 	.next {
 		margin: 0;
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
 	}
 
-	.treasure-place {
+	.place {
 		font-variant-numeric: tabular-nums;
-	}
-
-	.count {
-		color: var(--colour-text);
-		font-weight: var(--weight-medium, 500);
-	}
-
-	.flips {
-		opacity: 0.8;
 	}
 
 	.again {
@@ -966,10 +1046,25 @@
 
 	.treasure-actions {
 		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
 		align-items: center;
-		gap: 6px 10px;
+		gap: 10px;
+		width: min(100%, 360px);
+		margin-top: 6px;
+	}
+
+	.story {
+		flex: 1;
+	}
+
+	.round-link {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 50px;
+		height: 50px;
+		border-radius: 50%;
+		color: var(--colour-text);
+		background: color-mix(in srgb, var(--colour-text) 9%, transparent);
 	}
 
 	@keyframes arrive {
@@ -981,8 +1076,7 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.treasure,
-		.turn,
-		.treasure-title {
+		.turn {
 			animation-name: fade;
 		}
 

@@ -22,7 +22,12 @@
 	const OPENED = 'hb-cabinet-opened';
 	const COMPLETE_SEEN = 'hb-cabinet-complete-seen';
 	const waiting = $derived(new Set(data.waiting));
-	const two = (n: number) => String(n).padStart(2, '0');
+	const NUMBERS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+	/** A shelf label: Spring, Plum, East, Red, Five. The full name is on the story. */
+	const shortName = (tile: (typeof TILES)[number]) =>
+		['Characters', 'Circles', 'Bamboo'].includes(tile.family)
+			? NUMBERS[tile.rank - 1]
+			: tile.face.replace(/ (wind|dragon|flower)$/, '');
 	const counted = (family: string) =>
 		TILES.filter((tile) => tile.family === family && (data.cards[tile.id] || waiting.has(tile.id)))
 			.length;
@@ -78,6 +83,7 @@
 			// The family first, then the tile settles.
 			const slot = document.querySelector<HTMLElement>(`[data-tile="${fresh}"]`);
 			slot?.closest('section')?.scrollIntoView({ block: 'center' });
+			slot?.scrollIntoView({ block: 'nearest', inline: 'center' });
 			history.replaceState(history.state, '', page.url.pathname);
 			setTimeout(() => {
 				settled = true;
@@ -144,23 +150,18 @@
 
 	<header class="head">
 		<h1>The Jade Cabinet</h1>
-		<p class="count"><strong>{two(data.collected)} / {TILE_COUNT} treasures collected</strong></p>
+		<p class="count"><strong>{data.collected} of {TILE_COUNT} collected</strong></p>
 		<p class="intro">
-			Every tile holds a story. Some speak of emperors and immortals, others of farmers, foolish
-			scholars and ordinary people who lived long ago.
+			Each tile you collect comes with a short story. Finish a day’s game to add one.
 		</p>
 		{#if complete}
 			<div class="complete" role="status">
-				<p><strong>The Jade Cabinet is complete.</strong></p>
-				<p>
-					Forty-two treasures, each with a story of its own. May you remember a little of each, and
-					carry your favourites with you.
-				</p>
+				<p><strong>All 42 collected.</strong> Every story is yours to read.</p>
 			</div>
 		{/if}
 		{#if data.collected === 0}
 			<div class="empty">
-				<p>Complete a game to uncover your first treasure.</p>
+				<p>Nothing here yet. Your first tile comes with your first finished game.</p>
 				{#if action}<a class="button-primary" href="/games/baoyu">{action}</a>{/if}
 			</div>
 		{/if}
@@ -174,7 +175,8 @@
 				</h2>
 				<span class="shelf-count">{counted(family.name)} / {family.size}</span>
 			</div>
-			<ul class="slots" style:--columns={family.size === 4 ? 4 : 3}>
+			<!-- One row a family, every tile the same size; a long family scrolls sideways. -->
+			<ul class="slots">
 				{#each TILES.filter((tile) => tile.family === family.name) as tile (tile.id)}
 					{@const card = data.cards[tile.id]}
 					<li>
@@ -197,14 +199,14 @@
 										style:view-transition-name={returning === tile.id ? 'mahjong-tile' : undefined}
 									/>
 								</span>
-								<span class="label">{card.english}</span>
+								<span class="label">{shortName(tile)}</span>
 							</a>
 						{:else if waiting.has(tile.id)}
 							<a class="slot waiting" href="/games/baoyu" data-tile={tile.id}>
 								<span class="picture"
 									><img src="/mahjong/tiles/back.webp" alt="" width="246" height="328" /></span
 								>
-								<span class="label">A treasure is waiting</span>
+								<span class="label">Waiting</span>
 							</a>
 						{:else}
 							<button
@@ -332,36 +334,35 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* Four across for the families of four, three for the suits of nine; fewer when text is large. */
+	/* A drawer: one row, edge to edge, scrolling sideways when a family is long. */
 	.slots {
-		display: grid;
-		grid-template-columns: repeat(
-			auto-fill,
-			minmax(max(4.2em, calc((100% - (var(--columns) - 1) * 10px) / var(--columns))), 1fr)
-		);
-		gap: 14px 10px;
-		margin: 0;
-		padding: var(--space-s, 8px) 12px 14px;
+		display: flex;
+		gap: 12px;
+		margin: 0 calc(-1 * var(--page-gutter));
+		padding: 2px var(--page-gutter) 6px;
 		list-style: none;
-		border-radius: 22px;
-		/* The shelf: the table's felt, seen up close. */
-		background:
-			radial-gradient(
-				120% 90% at 50% 0%,
-				color-mix(in srgb, var(--glow-one) 22%, transparent),
-				transparent 70%
-			),
-			color-mix(in srgb, var(--colour-ground) 82%, #0d3b2a);
-		box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+		overflow-x: auto;
+		scroll-snap-type: x proximity;
+		scroll-padding-inline: var(--page-gutter);
+		scrollbar-width: none;
+		overscroll-behavior-x: contain;
+	}
+
+	.slots::-webkit-scrollbar {
+		display: none;
+	}
+
+	.slots li {
+		flex: none;
+		scroll-snap-align: start;
 	}
 
 	.slot {
 		display: grid;
 		justify-items: center;
 		align-content: start;
-		gap: 4px;
-		width: 100%;
-		min-height: var(--tap-target);
+		gap: 6px;
+		width: 78px;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -377,27 +378,37 @@
 		transform: scale(0.97);
 	}
 
-	/* One size for every tile, whichever shelf it's on (the width of a slot four across). */
+	/* Every tile the same size, in its own well. */
 	.picture {
 		position: relative;
-		display: block;
-		width: min(100%, 70px);
+		display: grid;
+		place-items: center;
+		width: 78px;
+		height: 104px;
+		border-radius: 14px;
+		background: color-mix(in srgb, var(--colour-text) 4%, transparent);
+	}
+
+	.found .picture,
+	.waiting .picture {
+		background: color-mix(in srgb, var(--colour-accent) 9%, transparent);
 	}
 
 	.picture img {
 		display: block;
-		width: 100%;
+		width: 64px;
 		height: auto;
 	}
 
 	.label {
-		font-size: 13px;
-		line-height: 1.25;
-		overflow-wrap: anywhere;
+		min-height: 1.3em;
+		font-size: 12px;
+		line-height: 1.3;
+		white-space: nowrap;
 	}
 
 	.closed img {
-		opacity: 0.4;
+		opacity: 0.32;
 		filter: saturate(0.6) brightness(0.8);
 	}
 
@@ -413,8 +424,8 @@
 	.arriving .picture::after {
 		content: '';
 		position: absolute;
-		inset: 4% 10% 12%;
-		border-radius: 10%;
+		inset: 0;
+		border-radius: inherit;
 		background: linear-gradient(
 			115deg,
 			transparent 30%,
