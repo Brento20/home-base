@@ -84,6 +84,7 @@ export const PAGES = {
 	letterbox: { route: '/games/letterbox', domains: ['letterbox', 'people'] },
 	letterboxStats: { route: '/games/letterbox/stats', domains: ['letterbox'] },
 	mahjong: { route: '/games/mahjong', domains: ['mahjong'] },
+	mahjongCabinet: { route: '/games/mahjong/cabinet', domains: ['mahjong'] },
 	mahjongTreasure: { route: '/games/mahjong/cabinet/[id]', domains: ['mahjong'] },
 	postcard: { route: '/postcards/[id]', domains: ['feed', 'people'] },
 	postcardNew: { route: '/postcards/new', domains: ['people'], search: true },

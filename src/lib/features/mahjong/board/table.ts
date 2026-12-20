@@ -80,6 +80,10 @@ export interface Table {
 	turnTreasure: () => Promise<void>;
 	/** A treasure already turned over, face up in the middle at once. */
 	showTreasure: (face: string) => Promise<void>;
+	/** Turns the tile on show to its back, or back to its face (the reader's button). */
+	turnOver: () => Promise<void>;
+	/** The tile on show, as an image. */
+	snapshot: (type?: string, quality?: number) => string;
 	pause: () => void;
 	resume: () => void;
 	/** Room the page keeps for its bar and footer, in pixels, so no tile hides under them. */
@@ -97,9 +101,14 @@ export const faceSvg = (name: string) => FACE_BY_NAME.get(name)?.svg;
 export async function createTable(
 	host: HTMLElement,
 	events: TableEvents,
-	options: { reduceMotion?: boolean } = {}
+	options: {
+		reduceMotion?: boolean;
+		/** One tile on its own, no table, on a see-through background (the reader). */
+		showcase?: boolean;
+	} = {}
 ): Promise<Table> {
 	const REDUCE = Boolean(options.reduceMotion);
+	const SHOWCASE = Boolean(options.showcase);
 	const P: Look = structuredClone(LOOK);
 	// What the theme asks of the lights, before the look scales it.
 	const TH = {
@@ -127,6 +136,7 @@ export async function createTable(
 	// Renderer ------------------------------------------------------------------------------------
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
+		alpha: true,
 		powerPreference: 'high-performance'
 	});
 	let pixelRatio = Math.min(devicePixelRatio, 2);
@@ -139,6 +149,8 @@ export async function createTable(
 	const canvas = renderer.domElement;
 	canvas.className = 'mahjong-canvas';
 	canvas.setAttribute('aria-hidden', 'true');
+	// On a page that scrolls, vertical swipes stay the page's; sideways ones turn the tile.
+	if (SHOWCASE) canvas.style.touchAction = 'pan-y';
 	host.prepend(canvas);
 	const scene = new THREE.Scene();
 	scene.background = new THREE.Color('#0b0807');
@@ -445,6 +457,7 @@ export async function createTable(
 		})
 	);
 	table.rotation.x = -Math.PI / 2;
+	table.visible = !SHOWCASE;
 	table.receiveShadow = true;
 	scene.add(table);
 
@@ -1239,10 +1252,15 @@ export async function createTable(
 	const TREASURE_SCALE = 2;
 	// Framed with room around it, so it reads at about two and a half times a tile on the board.
 	const TILE_BOX = { hx: W * 1.45 + 0.3, hz: L * 1.45 + 0.3 };
-	const frameNow = { ...GRID_BOX, top: 110, bottom: 150 };
+	// The reader's tile alone, filling its own small canvas.
+	const SHOWCASE_BOX = { hx: W * 1.12, hz: L * 1.12 };
+	const frameNow = SHOWCASE
+		? { ...SHOWCASE_BOX, top: 0, bottom: 0 }
+		: { ...GRID_BOX, top: 110, bottom: 150 };
 	const frameTo = { ...frameNow };
 	let fitDist = 0;
 	let fitKey = '';
+	let frameHeight = SHOWCASE ? T * TREASURE_SCALE : T;
 	let size = { w: 1, h: 1 };
 	const put = (dist: number, yaw: number, pitch: number) => {
 		const el = EL + pitch;
@@ -1261,13 +1279,15 @@ export async function createTable(
 		// Centred in the band: the picture shifts up by half the difference of bar and footer.
 		camera.setViewOffset(w, h, 0, (f.bottom - f.top) / 2, w, h);
 		camera.updateProjectionMatrix();
-		const k = `${w}x${h}:${f.hx.toFixed(3)}:${f.hz.toFixed(3)}:${f.top.toFixed(1)}:${f.bottom.toFixed(1)}`;
+		const k = `${w}x${h}:${frameHeight.toFixed(3)}:${f.hx.toFixed(3)}:${f.hz.toFixed(3)}:${f.top.toFixed(1)}:${f.bottom.toFixed(1)}`;
 		if (!fitDist || k !== fitKey) {
 			const centre = (f.bottom - f.top) / h;
 			const half = Math.max(0.2, (h - f.top - f.bottom) / h - 0.03);
 			const pts: THREE.Vector3[] = [];
 			for (const x of [-f.hx, f.hx])
-				for (const z of [-f.hz, f.hz]) for (const y of [0, T]) pts.push(new THREE.Vector3(x, y, z));
+				// As tall as what's framed: a tile, or the treasure at twice its size.
+				for (const z of [-f.hz, f.hz])
+					for (const y of [0, frameHeight]) pts.push(new THREE.Vector3(x, y, z));
 			let lo = 2;
 			let hi = 140;
 			for (let i = 0; i < 22; i++) {
@@ -1302,6 +1322,7 @@ export async function createTable(
 		return moving;
 	}
 	function frameOn(box: { hx: number; hz: number }, instant = false) {
+		frameHeight = box === GRID_BOX ? T : T * TREASURE_SCALE;
 		frameTo.hx = box.hx;
 		frameTo.hz = box.hz;
 		if (instant || REDUCE) Object.assign(frameNow, frameTo);
@@ -1355,7 +1376,7 @@ export async function createTable(
 		sheenBase.copy(srgb(mixRGB(felt, [255, 255, 255], dark ? 0.22 : 0.45)));
 		stage.color.copy(srgb(mixRGB([255, 246, 232], g[0], 0.1)));
 		applyDim();
-		scene.background = srgb(ground);
+		scene.background = SHOWCASE ? null : srgb(ground);
 		// The pool of light takes the main glow's colour and leans toward where that glow sits now,
 		// kept in front of the tiles so it never glares back off their polished tops.
 		const [sx, sy] = at[0];
@@ -1531,12 +1552,15 @@ export async function createTable(
 		touchedYet = true;
 		events.touched();
 	}
+	let selectedSaved: number | null = null;
 	const board = (): SavedBoard => ({
 		v: 1,
 		deck,
 		round,
 		layout,
-		gone: [...gone].sort((a, b) => a - b)
+		gone: [...gone].sort((a, b) => a - b),
+		// A single tile turned up, waiting for its partner, comes back turned up.
+		...(upTiles.length === 1 && !upTiles[0].gone ? { selected: upTiles[0].slot } : {})
 	});
 	const keep = () => events.save(board(), flips);
 
@@ -1715,9 +1739,15 @@ export async function createTable(
 			t.rot = 0;
 			t.flip = Math.PI;
 			setFace(t, name);
+			if (slot === selectedSaved) {
+				t.flip = 0;
+				t.up = true;
+				upTiles = [t];
+			}
 			sync(t);
 			tiles.push(t);
 		});
+		selectedSaved = null;
 		phase = 'play';
 		say(gone.size ? 'Back where you left off.' : 'Turn over two tiles to find a pair.');
 		events.announce(`Round ${round} of 3, back where you left off.`);
@@ -1766,6 +1796,7 @@ export async function createTable(
 		upTiles.push(t);
 		await flipUp(t);
 		events.announce(`${t.face}${upTiles.length === 1 ? '. Now find its pair.' : ''}`);
+		if (upTiles.length === 1) keep();
 		if (upTiles.length < 2 || upTiles.some((u) => u.busy)) return;
 		const [a, b] = upTiles;
 		if (a.face === b.face) {
@@ -1845,6 +1876,7 @@ export async function createTable(
 	const TREASURE_REST = REST * TREASURE_SCALE;
 	const inspect = {
 		active: false,
+		engaged: false,
 		sx: 0,
 		sy: 0,
 		rot0: 0,
@@ -1865,7 +1897,7 @@ export async function createTable(
 		phase = 'treasure';
 		hint = '';
 		changed();
-		frameOn(TILE_BOX, instant);
+		frameOn(SHOWCASE ? SHOWCASE_BOX : TILE_BOX, instant);
 		void dimTo(1, instant ? 0 : 700);
 		const t = makeTile();
 		treasure = t;
@@ -1875,7 +1907,7 @@ export async function createTable(
 		t.z = 0;
 		t.flip = Math.PI;
 		if (instant) {
-			Object.assign(cine, { dist: 1, pitch: 0.12, yaw: 0 });
+			Object.assign(cine, { dist: 1, pitch: SHOWCASE ? 0.2 : 0.12, yaw: 0 });
 			t.s = TREASURE_SCALE;
 			t.y = TREASURE_REST;
 			sync(t);
@@ -1945,6 +1977,33 @@ export async function createTable(
 		kick();
 	}
 
+	/** The reader's button: turns the tile to its back, or back to its face. */
+	async function turnOver() {
+		const t = treasure;
+		if (!t || t.busy) return;
+		t.busy = true;
+		const from = t.flip;
+		const to = t.up ? Math.PI : 0;
+		await tween(420, (p) => {
+			t.flip = from + (to - from) * ease.inOut(p);
+			t.y = TREASURE_REST + Math.sin(p * Math.PI) * 0.4;
+			sync(t);
+		});
+		t.flip = to;
+		t.up = to === 0;
+		t.y = TREASURE_REST;
+		t.busy = false;
+		sync(t);
+		kick();
+	}
+
+	/** The tile on show as a picture (the cabinet's thumbnails are made this way). */
+	function snapshot(type = 'image/webp', quality = 0.88) {
+		updateAO();
+		renderer.render(scene, camera);
+		return canvas.toDataURL(type, quality);
+	}
+
 	/** The treasure eases back to a readable front view after it's been turned in the hand. */
 	function settleInspect(dt: number) {
 		const t = treasure;
@@ -1978,10 +2037,11 @@ export async function createTable(
 		layout = saved?.layout ?? null;
 		gone.clear();
 		for (const slot of saved?.gone ?? []) gone.add(slot);
+		selectedSaved = saved?.selected ?? null;
 		treasure = null;
 		treasureFace = null;
 		void dimTo(0, 0);
-		frameOn(GRID_BOX, true);
+		if (!SHOWCASE) frameOn(GRID_BOX, true);
 		if (layout && gone.size === 12) {
 			if (round === 3) {
 				// All done, but closed before the treasure was drawn (or its answer was lost):
@@ -2085,6 +2145,7 @@ export async function createTable(
 		if (phase === 'treasure' && treasure && !treasure.busy) {
 			Object.assign(inspect, {
 				active: true,
+				engaged: !SHOWCASE,
 				sx: e.clientX,
 				sy: e.clientY,
 				rot0: treasure.rot,
@@ -2113,6 +2174,34 @@ export async function createTable(
 	function move(e: PointerEvent) {
 		if (e.pointerId !== finger.id) return;
 		finger.moved = Math.max(finger.moved, Math.hypot(e.clientX - finger.sx, e.clientY - finger.sy));
+		if (inspect.active && treasure && SHOWCASE && !inspect.engaged) {
+			// In the reader: sideways intent turns the tile; anything else is the page scrolling.
+			const dx = Math.abs(e.clientX - inspect.sx);
+			const dy = Math.abs(e.clientY - inspect.sy);
+			if (dx > 10 && dx > dy) {
+				inspect.engaged = true;
+				inspect.sx = e.clientX;
+				inspect.lastX = e.clientX;
+			} else if (dy > 10) inspect.active = false;
+			return;
+		}
+		if (inspect.active && treasure && SHOWCASE) {
+			// Follows the finger exactly, all the way round to the back and on.
+			const t = treasure;
+			t.rot = THREE.MathUtils.clamp(
+				inspect.rot0 + ((e.clientX - inspect.sx) / size.w) * 3.4,
+				-2.8,
+				2.8
+			);
+			const tn = performance.now();
+			const de = Math.max(0.008, (tn - inspect.lastT) / 1000);
+			inspect.vr = (((e.clientX - inspect.lastX) / size.w) * 3.4) / de;
+			inspect.lastX = e.clientX;
+			inspect.lastT = tn;
+			sync(t);
+			kick();
+			return;
+		}
 		if (inspect.active && treasure && finger.moved > 6) {
 			// Turning the treasure in the hand: it follows the finger, within a gentle range.
 			const t = treasure;
@@ -2190,7 +2279,8 @@ export async function createTable(
 			// A little of the hand's speed carries into the return, damped.
 			inspect.vr = THREE.MathUtils.clamp(inspect.vr, -3, 3) * 0.4;
 			inspect.vt = THREE.MathUtils.clamp(inspect.vt, -3, 3) * 0.4;
-			if (tap && treasure && tileAt(e, [treasure]) === treasure) events.treasureTap();
+			if (tap && !inspect.engaged && treasure && tileAt(e, [treasure]) === treasure)
+				events.treasureTap();
 		}
 		kick();
 	}
@@ -2409,6 +2499,8 @@ export async function createTable(
 		setTreasureFace,
 		turnTreasure,
 		showTreasure,
+		turnOver,
+		snapshot,
 		pause,
 		resume,
 		setInsets(top: number, bottom: number) {

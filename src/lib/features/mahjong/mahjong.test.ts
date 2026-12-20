@@ -149,6 +149,18 @@ describe('a saved table', () => {
 		expect(JSON.stringify(board).length).toBeLessThan(12_000);
 	});
 
+	it('keeps a tile turned up and waiting for its partner', () => {
+		expect(readBoard({ v: 1, deck, round: 1, layout, gone: [0, 1], selected: 5 })?.selected).toBe(
+			5
+		);
+		expect(
+			readBoard({ v: 1, deck, round: 1, layout, gone: [0, 1], selected: 1 })
+		).not.toHaveProperty('selected');
+		expect(
+			readBoard({ v: 1, deck, round: 1, layout: null, gone: [], selected: 3 })
+		).not.toHaveProperty('selected');
+	});
+
 	it('is still mid-wash when nothing has been dealt', () => {
 		expect(readBoard({ v: 1, deck, round: 2, layout: null, gone: [] })).toEqual({
 			v: 1,

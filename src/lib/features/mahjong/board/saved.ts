@@ -17,6 +17,8 @@ export interface SavedBoard {
 	layout: string[] | null;
 	/** Slots whose pairs have been found. */
 	gone: number[];
+	/** A tile turned up and waiting for its partner. */
+	selected?: number;
 }
 
 /** A new game's faces: 18 different tiles of the 42, six for each round. */
@@ -63,5 +65,19 @@ export function readBoard(value: unknown): SavedBoard | null {
 			);
 		}
 	}
-	return { v: 1, deck: board.deck as string[][], round, layout, gone };
+	const selected = Number(board.selected);
+	const keepSelected =
+		layout !== null &&
+		Number.isInteger(selected) &&
+		selected >= 0 &&
+		selected < 12 &&
+		!gone.includes(selected);
+	return {
+		v: 1,
+		deck: board.deck as string[][],
+		round,
+		layout,
+		gone,
+		...(keepSelected ? { selected } : {})
+	};
 }

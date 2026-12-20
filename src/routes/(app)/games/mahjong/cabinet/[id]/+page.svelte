@@ -5,11 +5,72 @@
 	 * once for the Jade Cabinet (jade-cabinet.json) and shown exactly as written: verse keeps its
 	 * lines, prose wraps, and every citation waits in "From the archives" at the end.
 	 */
+	import { onMount } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import type { Table } from '#lib/features/mahjong/board/table.js';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	let back = $state(false);
+
+	// Opened from the cabinet, Back returns to the same shelf (history keeps its place); from the
+	// reveal, it returns there.
+	const fromCabinet = $derived(page.url.searchParams.get('from') === 'cabinet');
+	let origin = $state<string | null>(null);
+	afterNavigate(({ from }) => {
+		origin = from?.url.pathname ?? null;
+	});
+	function leave() {
+		const to = fromCabinet ? '/games/mahjong/cabinet' : '/games/mahjong';
+		if (origin === to) history.back();
+		else void goto(to);
+	}
+
+	// The tile, live: the game's own table in showcase mode, once it's loaded (the picture shows
+	// until then, and stays if this phone can't draw it). Drag sideways to turn it.
+	let host = $state<HTMLDivElement>();
+	let table: Table | null = null;
+	let live = $state(false);
+	onMount(() => {
+		if (data.locked) return;
+		let closed = false;
+		const face = data.face;
+		(async () => {
+			const { loadTable } = await import('virtual:mahjong-table');
+			const { createTable } = await loadTable();
+			if (closed || !host) return;
+			const quiet = () => {};
+			table = await createTable(
+				host,
+				{
+					change: quiet,
+					touched: quiet,
+					save: quiet,
+					finished: quiet,
+					announce: quiet,
+					treasureTap: quiet
+				},
+				{ showcase: true, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }
+			);
+			if (closed) return table.destroy();
+			await table.showTreasure(face);
+			live = true;
+		})().catch(() => {
+			// The picture stays.
+		});
+		return () => {
+			closed = true;
+			table?.destroy();
+			table = null;
+		};
+	});
+
+	function turn() {
+		back = !back;
+		void table?.turnOver();
+	}
 </script>
 
 <svelte:head>
@@ -18,7 +79,9 @@
 
 <div class="reader">
 	<nav class="top" aria-label="Story">
-		<a class="button-quiet" href="/games/mahjong"><Icon name="back" size={18} /> Mahjong</a>
+		<button type="button" class="button-quiet" onclick={leave}
+			><Icon name="back" size={18} /> {fromCabinet ? 'Cabinet' : 'Mahjong'}</button
+		>
 	</nav>
 
 	{#if data.locked}
@@ -33,15 +96,17 @@
 		{@const entry = data.entry}
 		<article aria-labelledby="treasure-name">
 			<header class="head">
-				<div class="tile" class:back aria-hidden="true">
-					<div class="tile-face">
-						<!-- The board's own carved drawing, from the app's faces file. -->
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-						{#if data.drawing}{@html data.drawing}{/if}
-					</div>
-					<div class="tile-reverse"></div>
+				<div class="tile" class:live aria-hidden="true">
+					<img
+						class="picture"
+						src="/mahjong/tiles/{back && !live ? 'back' : entry.tile.id}.webp"
+						alt=""
+						width="246"
+						height="328"
+					/>
+					<div class="live-tile" bind:this={host}></div>
 				</div>
-				<button type="button" class="button-quiet turn" onclick={() => (back = !back)}>
+				<button type="button" class="button-quiet turn" onclick={turn}>
 					<Icon name="repeat" size={16} />{back ? 'Show the face' : 'Show the back'}
 				</button>
 				<p class="family-line">
@@ -122,7 +187,14 @@
 			</details>
 
 			<footer class="after">
-				<a class="button-secondary" href="/games/mahjong#cabinet">View in Cabinet</a>
+				{#if data.next}
+					<a
+						class="button-primary"
+						href="/games/mahjong/cabinet/{data.next.id}{fromCabinet ? '?from=cabinet' : ''}"
+						data-sveltekit-replacestate>Next collected tile</a
+					>
+				{/if}
+				<a class="button-secondary" href="/games/mahjong/cabinet">View in Cabinet</a>
 				<a class="button-quiet" href="/">Back to Today</a>
 			</footer>
 		</article>
@@ -144,7 +216,7 @@
 		width: fit-content;
 	}
 
-	.top a {
+	.top button {
 		background: color-mix(in srgb, var(--colour-ground) 60%, transparent);
 		-webkit-backdrop-filter: blur(20px) saturate(150%);
 		backdrop-filter: blur(20px) saturate(150%);
@@ -161,56 +233,48 @@
 		padding-top: var(--space-m);
 	}
 
-	/* The tile, drawn flat: ivory with its carving, on a quarter of jade; the back is all jade. */
+	/* The tile: its picture first, then the live one over it once it's ready. It grows from its
+	   shelf on the way in (view-transition-name, matched by the cabinet's slot). */
 	.tile {
 		position: relative;
-		width: 132px;
-		aspect-ratio: 28 / 38;
-		margin-bottom: 4px;
-		transform-style: preserve-3d;
-		transition: transform 420ms cubic-bezier(0.3, 0.7, 0.2, 1);
+		width: 150px;
+		aspect-ratio: 246 / 328;
+		/* Room for the live canvas, which reaches a little below the picture. */
+		margin: 12px 0 40px;
+		view-transition-name: mahjong-tile;
 	}
 
-	.tile.back {
-		transform: rotateY(180deg);
-	}
-
-	.tile-face,
-	.tile-reverse,
-	.tile-back {
-		border-radius: 12px;
-		backface-visibility: hidden;
-		box-shadow:
-			0 10px 0 -2px #0d6b47,
-			0 14px 28px -10px rgb(0 0 0 / 0.6);
-	}
-
-	.tile-face,
-	.tile-reverse {
+	.picture {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
 	}
 
-	.tile-face {
-		display: grid;
-		place-items: center;
-		background: radial-gradient(120% 90% at 30% 20%, #fbf5e8, #efe2c6);
+	/* The live tile's canvas is framed like the uncropped picture, so it lines up exactly with
+	   the cropped one (tools/make-mahjong-tiles.mjs). */
+	.live-tile {
+		position: absolute;
+		left: -15.45%;
+		top: -8.54%;
+		width: 130.08%;
+		height: 126.83%;
+		opacity: 0;
+		transition: opacity 250ms ease;
 	}
 
-	.tile-face :global(svg) {
-		width: 78%;
-		height: auto;
+	.live .live-tile {
+		opacity: 1;
 	}
 
-	.tile-reverse,
-	.tile-back {
-		background:
-			radial-gradient(80% 60% at 30% 25%, rgb(255 255 255 / 0.14), transparent 60%),
-			linear-gradient(150deg, #0e7a52, #075c3d 70%);
+	.live .picture {
+		visibility: hidden;
 	}
 
-	.tile-reverse {
-		transform: rotateY(180deg);
+	.live-tile :global(canvas) {
+		display: block;
+		width: 100%;
+		height: 100%;
 	}
 
 	.tile-back {
@@ -218,13 +282,12 @@
 		width: 96px;
 		aspect-ratio: 28 / 38;
 		margin-bottom: var(--space-s, 8px);
+		border-radius: 12px;
 		opacity: 0.55;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.tile {
-			transition-duration: 1ms;
-		}
+		background:
+			radial-gradient(80% 60% at 30% 25%, rgb(255 255 255 / 0.14), transparent 60%),
+			linear-gradient(150deg, #0e7a52, #075c3d 70%);
+		box-shadow: 0 10px 0 -2px #0d6b47;
 	}
 
 	.turn {

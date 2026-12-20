@@ -57,6 +57,12 @@ export const PAGES: MapPage[] = [
 		reach: 'link'
 	},
 	{
+		route: '/games/mahjong/cabinet',
+		area: 'Home',
+		name: 'The Jade Cabinet: your 42 treasures',
+		reach: 'link'
+	},
+	{
 		route: '/games/mahjong/cabinet/[id]',
 		area: 'Home',
 		name: 'A treasure’s story, from the Jade Cabinet',

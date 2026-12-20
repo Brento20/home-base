@@ -25,10 +25,9 @@
 		MahjongCompleted,
 		MahjongSession
 	} from '#lib/features/mahjong/mahjong.server.js';
-	import { FAMILIES, TILES, TILE_COUNT } from '#lib/features/mahjong/tiles.js';
+	import { TILE_COUNT } from '#lib/features/mahjong/tiles.js';
 	import { haptic } from '#lib/ui/haptics.js';
 	import Icon from '#lib/ui/Icon.svelte';
-	import Sheet from '#lib/ui/Sheet.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -37,8 +36,6 @@
 	// (the data layer refreshing behind) doesn't move the tiles under your finger.
 	const status = untrack(() => data.status);
 	let cards = $state<Record<string, TreasureCard>>(untrack(() => ({ ...data.cards })));
-	let owned = $state(new Set(untrack(() => data.owned)));
-	let unseen = $state(new Set(untrack(() => data.status.unseen.map((award) => award.tileId))));
 
 	let host = $state<HTMLDivElement>();
 	let bar = $state<HTMLElement>();
@@ -54,7 +51,8 @@
 	});
 	let problem = $state<string | null>(null);
 	let live = $state('');
-	let cabinetOpen = $state(false);
+	/** Turned over on this visit: the cabinet then shows it settling into its place. */
+	let turnedHere = $state(false);
 
 	/** The game on the table: today's, or yesterday's still unfinished after 2am. */
 	let game = $state<{ id: string | null; date: string; older: boolean }>({
@@ -213,8 +211,6 @@
 				// Nothing to tidy.
 			}
 			cards = { ...cards, [card.id]: card };
-			if (award.kind === 'new') owned = new Set([...owned, award.tileId]);
-			unseen = new Set([...unseen, award.tileId]);
 			await table?.setTreasureFace(card.face);
 			reward = {
 				stage: 'waiting',
@@ -244,8 +240,8 @@
 		if (reward !== shown) return;
 		haptic();
 		reward = { ...shown, stage: 'shown' };
+		turnedHere = true;
 		live = `${shown.card.english}, ${shown.card.chinese}, ${shown.card.pinyin}.`;
-		unseen = new Set([...unseen].filter((id) => id !== shown.award.tileId));
 		if (!shown.award.revealedAt) {
 			move({ op: 'reveal', game: shown.award.sessionId }).then(
 				() => staleDomains(['mahjong']),
@@ -362,11 +358,6 @@
 
 	onMount(() => {
 		document.documentElement.dataset.game = 'mahjong';
-		// Back from a story's "View in Cabinet": open on the cabinet.
-		if (location.hash === '#cabinet') {
-			history.replaceState(history.state, '', location.pathname);
-			cabinetOpen = true;
-		}
 		let closed = false;
 		let stopEditor: (() => void) | undefined;
 		const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -377,7 +368,6 @@
 			if (closed || !host) return;
 			table = await createTable(host, events, { reduceMotion });
 			if (closed) return table.destroy();
-			if (cabinetOpen) table.pause();
 			if (bar) sizes.observe(bar);
 			if (footer) sizes.observe(footer);
 			measure();
@@ -428,15 +418,6 @@
 		};
 	});
 
-	function openCabinet() {
-		cabinetOpen = true;
-		table?.pause();
-	}
-	function closeCabinet() {
-		cabinetOpen = false;
-		table?.resume();
-	}
-
 	const flipsWord = (n: number) => `${n} ${n === 1 ? 'flip' : 'flips'}`;
 	const two = (n: number) => String(n).padStart(2, '0');
 	const statusLine = $derived(
@@ -471,8 +452,8 @@
 	<nav class="bar" aria-label="Mahjong" bind:this={bar}>
 		<a class="button-quiet back" href="/"><Icon name="back" size={18} /> Today</a>
 		<h1 class="name"><Icon name="tiles" size={20} />Mahjong</h1>
-		<button type="button" class="round glass" aria-label="Your cabinet" onclick={openCabinet}
-			><Icon name="cabinet" size={21} /></button
+		<a class="round glass" href="/games/mahjong/cabinet" aria-label="The Jade Cabinet"
+			><Icon name="cabinet" size={21} /></a
 		>
 	</nav>
 	<p class="status" class:faded={inTreasure} aria-hidden={inTreasure}>{statusLine}</p>
@@ -537,7 +518,12 @@
 					<a class="button-primary" href="/games/mahjong/cabinet/{card.id}"
 						>{familiar ? 'Read again' : 'Discover its story'}</a
 					>
-					<button type="button" class="button-quiet" onclick={openCabinet}>View in Cabinet</button>
+					<a
+						class="button-quiet"
+						href="/games/mahjong/cabinet{reward.award.kind === 'new' && turnedHere
+							? `?new=${card.id}`
+							: ''}">View in Cabinet</a
+					>
 				</div>
 				{#if todayWaiting}
 					<button type="button" class="button-secondary" onclick={playToday}
@@ -592,39 +578,6 @@
 		{/if}
 	</footer>
 </div>
-
-<Sheet open={cabinetOpen} title="Your cabinet" onclose={closeCabinet}>
-	<p class="cabinet-count">{two(owned.size)} / {TILE_COUNT} treasures collected</p>
-	{#each FAMILIES as family (family.name)}
-		<section class="shelf" aria-labelledby="shelf-{family.name}">
-			<h3 id="shelf-{family.name}" class="group-title">
-				{family.name} <span lang="zh-Hant">{family.chinese}</span>
-			</h3>
-			<ul class="shelf-tiles" style:--columns={family.size === 4 ? 4 : 3}>
-				{#each TILES.filter((tile) => tile.family === family.name) as tile (tile.id)}
-					{@const card = cards[tile.id]}
-					<li class:found={owned.has(tile.id) && !unseen.has(tile.id)}>
-						{#if owned.has(tile.id) && unseen.has(tile.id)}
-							<span class="shelf-chinese" aria-hidden="true">·</span>
-							<span class="shelf-english">A treasure is waiting</span>
-						{:else if owned.has(tile.id) && card}
-							<a class="shelf-link" href="/games/mahjong/cabinet/{tile.id}">
-								<span class="shelf-chinese" lang="zh-Hant">{card.chinese}</span>
-								<span class="shelf-english">{card.english}</span>
-							</a>
-						{:else}
-							<span class="shelf-chinese" aria-hidden="true">·</span>
-							<span class="shelf-english">Not yet found</span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/each}
-	{#if owned.size === 0}
-		<p class="cabinet-soon">Complete a game to uncover your first treasure.</p>
-	{/if}
-</Sheet>
 
 <style>
 	.mahjong {
@@ -931,65 +884,6 @@
 				opacity: 0;
 			}
 		}
-	}
-
-	.cabinet-count,
-	.cabinet-soon {
-		margin: 0 0 var(--space-m);
-		color: var(--colour-text-muted);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.cabinet-soon {
-		margin: var(--space-m) 0 0;
-		font-size: var(--text-small);
-	}
-
-	.shelf + .shelf {
-		margin-top: var(--space-m);
-	}
-
-	.shelf-tiles {
-		display: grid;
-		grid-template-columns: repeat(var(--columns), 1fr);
-		gap: 8px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.shelf-tiles li,
-	.shelf-link {
-		display: grid;
-		justify-items: center;
-		gap: 2px;
-		text-align: center;
-	}
-
-	.shelf-tiles li {
-		padding: 10px 6px;
-		border-radius: 14px;
-		background: color-mix(in srgb, var(--colour-text) 6%, transparent);
-		color: var(--colour-text-muted);
-	}
-
-	.shelf-tiles li.found {
-		background: color-mix(in srgb, var(--colour-accent) 14%, transparent);
-		color: var(--colour-text);
-	}
-
-	.shelf-link {
-		color: inherit;
-		text-decoration: none;
-	}
-
-	.shelf-chinese {
-		font-size: 22px;
-		line-height: 1.2;
-	}
-
-	.shelf-english {
-		font-size: 12px;
 	}
 
 	:global(html[data-game] .edge-fade.bottom) {

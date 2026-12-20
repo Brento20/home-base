@@ -119,14 +119,3 @@ export async function treasureCards(ids: Iterable<string>): Promise<Record<strin
 	}
 	return cards;
 }
-
-let svgs: Map<string, string> | undefined;
-
-/** A tile's carved face as SVG (the board's own drawing), for the reader. */
-export async function faceDrawing(face: string) {
-	if (!svgs) {
-		const list = (await import('./board/faces.json')).default as { name: string; svg: string }[];
-		svgs = new Map(list.map((f) => [f.name, f.svg]));
-	}
-	return svgs.get(face);
-}
