@@ -14,3 +14,6 @@ bun.lockb
 /playwright-report/
 src/lib/icons/glyphs.ts
 tools/icons/
+
+# The Jade Cabinet, kept exactly as written
+src/lib/features/mahjong/jade-cabinet.json

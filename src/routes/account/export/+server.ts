@@ -28,6 +28,8 @@ const TABLES = [
 	'plan_bring_items',
 	'place_lookups',
 	'letterbox_plays',
+	'mahjong_sessions',
+	'mahjong_awards',
 	'dinner_checkins',
 	'recipes',
 	'recipe_ratings',
