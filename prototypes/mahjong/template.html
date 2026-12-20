@@ -101,12 +101,12 @@ const $ = (id) => document.getElementById(id);
 // so the table still follows home base's themes. DEFAULTS is the shipped look; BEFORE approximates
 // the look before the jade and bone refinement, for side-by-side comparison.
 const DEFAULTS = {
-  jade: { roughness: 0.2, clearcoat: 0.5, clearcoatRoughness: 0.06, ior: 1.65, env: 1.1, sss: 0.7, sssColor: '#3fbf86', wrap: 0.5, distortion: 0.35, power: 3, edgeLight: 0.35, depthDarken: 0.25, parallax: 0.035, deepMix: 0.45 },
-  bone: { roughness: 0.38, clearcoat: 0.14, clearcoatRoughness: 0.28, ior: 1.54, env: 1.0, grain: 0.12, sss: 0.25, sssColor: '#ffb27a', warmShadow: 0.08, edgeGlow: 0.35, ageing: 1, greenBounce: 0.12 },
-  carve: { depth: 1 },
-  light: { exposure: 1, key: 1, keyAngle: -69, keyHeight: 10, fill: 1, fillColor: '#dce6ff', pool: 1, ambient: 1, rim: 1, environment: 1 },
-  shadow: { strength: 1, contact: 1, ao: 0.6, aoRadius: 0.34 },
-  perf: { pixelRatio: 2, shadows: true },
+  jade: { roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.06, ior: 2.06, env: 1.5, sss: 0.33, sssColor: '#3fbf86', wrap: 0.72, distortion: 0.3, power: 3, edgeLight: 0.35, depthDarken: 0.3, parallax: 0.06, deepMix: 0.63 },
+  bone: { roughness: 0.69, clearcoat: 0.14, clearcoatRoughness: 0.52, ior: 1, env: 1.15, grain: 0.47, sss: 0.2, sssColor: '#ffb27a', warmShadow: 0.08, edgeGlow: 0.22, ageing: 1.35, greenBounce: 0.47 },
+  carve: { depth: 2.5 },
+  light: { exposure: 0.9, key: 2, keyAngle: -150, keyHeight: 10, fill: 1.15, fillColor: '#dce6ff', pool: 0.04, ambient: 0.4, rim: 0, environment: 0.4 },
+  shadow: { strength: 0.77, contact: 1.08, ao: 0.29, aoRadius: 0.52 },
+  perf: { pixelRatio: 3, shadows: true },
 };
 const BEFORE = {
   ...structuredClone(DEFAULTS),
