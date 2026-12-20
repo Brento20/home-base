@@ -10,7 +10,16 @@ import {
 } from '#lib/server/sample-data.js';
 import { photoExtension, photoProblem, toBase64 } from '#lib/features/feed/photo-rules.js';
 import { myPlaysOn } from '#lib/features/letterbox/letterbox.server.js';
-import type { FeedPost, FeedReaction, FieldErrors, PostcardGame } from '#lib/types.js';
+import { treasureCards } from '#lib/features/mahjong/cabinet.server.js';
+import { myGamesOn } from '#lib/features/mahjong/mahjong.server.js';
+import { isTileId } from '#lib/features/mahjong/tiles.js';
+import type {
+	FeedPost,
+	FeedReaction,
+	FieldErrors,
+	PostcardBaoyu,
+	PostcardGame
+} from '#lib/types.js';
 import { POSTCARD_MAX } from './friends.js';
 import { downloadPhoto, pairSmall, uploadSmall, withSmall } from '#lib/server/photo-files.js';
 
@@ -35,6 +44,7 @@ interface PostcardRow {
 	body: string;
 	created_at: string;
 	letterbox: unknown;
+	baoyu: unknown;
 	postcard_reactions: { profile_id: string; reaction: FeedReaction; name: string }[];
 	postcard_replies: {
 		id: string;
@@ -48,7 +58,7 @@ interface PostcardRow {
 }
 
 const COLUMNS = `id, from_profile, to_profile, from_name, from_initials, from_colour, from_home, body,
-	photo_path, created_at, letterbox,
+	photo_path, created_at, letterbox, baoyu,
 	postcard_reactions ( profile_id, reaction, name ),
 	postcard_replies ( id, author_id, author_name, author_initials, author_colour, body, created_at )`;
 const BUCKET = 'postcard-photos';
@@ -87,7 +97,8 @@ const toFeedPost = (row: PostcardRow): FeedPost => ({
 		initials: row.from_initials,
 		colour: row.from_colour,
 		home: row.from_home,
-		letterbox: gameOf(row.letterbox)
+		letterbox: gameOf(row.letterbox),
+		baoyu: baoyuOf(row.baoyu)
 	}
 });
 
@@ -109,8 +120,31 @@ function gameOf(value: unknown): PostcardGame | null {
 	};
 }
 
+/** A Baoyu challenge's day, checked over; the tile's names are filled in by withMine. */
+function baoyuOf(value: unknown): PostcardBaoyu | null {
+	if (!value || typeof value !== 'object') return null;
+	const game = value as Record<string, unknown>;
+	if (
+		typeof game.gameDate !== 'string' ||
+		typeof game.tileId !== 'string' ||
+		!isTileId(game.tileId) ||
+		!Number.isInteger(game.flips)
+	)
+		return null;
+	return {
+		gameDate: game.gameDate,
+		tileId: game.tileId,
+		english: '',
+		chinese: '',
+		kind: game.kind === 'familiar' ? 'familiar' : 'new',
+		flips: game.flips as number,
+		mine: null
+	};
+}
+
 /** Your own result for each challenge postcard's day, for the head to head. */
 async function withMine(locals: App.Locals, posts: FeedPost[]): Promise<FeedPost[]> {
+	await withBaoyu(locals, posts);
 	const days = posts.flatMap((post) =>
 		post.postcard?.letterbox ? [post.postcard.letterbox.day] : []
 	);
@@ -123,6 +157,24 @@ async function withMine(locals: App.Locals, posts: FeedPost[]): Promise<FeedPost
 			game.mine = { marks: play.marks, solved: play.solved, hint: play.hint };
 	}
 	return posts;
+}
+
+/** Baoyu challenges: the tile's names, and your own flips that day once you've finished. */
+async function withBaoyu(locals: App.Locals, posts: FeedPost[]) {
+	const games = posts.flatMap((post) => (post.postcard?.baoyu ? [post.postcard.baoyu] : []));
+	if (!games.length) return;
+	const [cards, mine] = await Promise.all([
+		treasureCards(games.map((game) => game.tileId)),
+		myGamesOn(
+			locals,
+			games.map((game) => game.gameDate)
+		)
+	]);
+	for (const game of games) {
+		game.english = cards[game.tileId]?.english ?? '';
+		game.chinese = cards[game.tileId]?.chinese ?? '';
+		game.mine = mine.get(game.gameDate) ?? null;
+	}
 }
 
 /** The newest `limit` postcards sent to your home (or the `limit` before `before`), plus one to tell if there are more. */

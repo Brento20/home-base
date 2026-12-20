@@ -163,6 +163,27 @@ export async function playersToday(
 	return (rows ?? []).map((row) => ({ id: row.profile_id, finishedAt: row.finished_at }));
 }
 
+/** Your own finished games on these days, with their flips (for the head to head on a postcard). */
+export async function myGamesOn(locals: App.Locals, days: string[]): Promise<Map<string, number>> {
+	const unique = [...new Set(days)];
+	if (!unique.length) return new Map();
+	if (!locals.supabase) return sample.finishedOn(myId(locals), unique);
+	const { data, error: problem } = await locals.supabase
+		.from('mahjong_sessions')
+		.select('game_date, flips')
+		.eq('profile_id', myId(locals))
+		.eq('status', 'complete')
+		.in('game_date', unique);
+	if (problem) refuse(problem);
+	return new Map((data ?? []).map((row) => [row.game_date as string, row.flips as number]));
+}
+
+/** Puts today's turned-over tile and its flips on a postcard you've just sent (the database's copy). */
+export async function stampPostcard(locals: App.Locals, card: string) {
+	if (!locals.supabase) return;
+	await call(locals, 'mahjong_stamp_postcard', { card });
+}
+
 // Sample mode ------------------------------------------------------------------------------------
 
 const sample = (() => {
@@ -277,6 +298,14 @@ const sample = (() => {
 				session.status = 'retired';
 		},
 		collection: (player: string) => collection(player).map(strip),
+		finishedOn: (player: string, days: string[]) =>
+			new Map(
+				[...sessions.values()]
+					.filter(
+						(s) => s.player === player && s.status === 'complete' && days.includes(s.gameDate)
+					)
+					.map((s) => [s.gameDate, s.flips])
+			),
 		/** Chris finished his this morning. */
 		players: () => [
 			{

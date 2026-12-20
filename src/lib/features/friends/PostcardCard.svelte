@@ -8,6 +8,7 @@
 	import ReactionBar from '#lib/features/feed/ReactionBar.svelte';
 	import GamePostcard from '#lib/features/letterbox/GamePostcard.svelte';
 	import { puzzleDay, scoreText } from '#lib/features/letterbox/game.js';
+	import BaoyuPostcard from '#lib/features/mahjong/BaoyuPostcard.svelte';
 	import LinkedText from '#lib/features/plans/LinkedText.svelte';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -45,6 +46,17 @@
 		return me < them
 			? `You win this one.`
 			: me > them
+				? `${from.name} takes it.`
+				: 'A draw. Tomorrow decides it.';
+	});
+	// A Baoyu challenge: the sender's tile and flips on paper, then Play, or the head to head
+	// (fewer flips wins).
+	const baoyu = $derived(from.baoyu ?? null);
+	const baoyuVerdict = $derived.by(() => {
+		if (baoyu?.mine == null) return '';
+		return baoyu.mine < baoyu.flips
+			? 'You win this one.'
+			: baoyu.mine > baoyu.flips
 				? `${from.name} takes it.`
 				: 'A draw. Tomorrow decides it.';
 	});
@@ -112,6 +124,39 @@
 			<a class="play" href="/games/letterbox">
 				<Icon name="mailbox" size={18} />
 				{game.day === puzzleDay() ? 'Play today’s Letterbox' : 'That word’s gone: play today’s'}
+			</a>
+		{/if}
+	{:else if baoyu}
+		<div class="game">
+			<BaoyuPostcard
+				gameDate={baoyu.gameDate}
+				tileId={baoyu.tileId}
+				english={baoyu.english}
+				chinese={baoyu.chinese}
+				flips={baoyu.flips}
+				line={post.body}
+				from={mine ? 'You' : from.name}
+			/>
+		</div>
+		{#if baoyu.mine != null && !mine}
+			<div
+				class="versus"
+				aria-label="{from.name} {baoyu.flips} flips, you {baoyu.mine} flips. {baoyuVerdict}"
+			>
+				<p class="side">
+					<span class="side-name">{from.name}</span><span class="side-score"
+						>{baoyu.flips} flips</span
+					>
+				</p>
+				<p class="side you">
+					<span class="side-name">You</span><span class="side-score">{baoyu.mine} flips</span>
+				</p>
+			</div>
+			<p class="verdict">{baoyuVerdict}</p>
+		{:else if !mine}
+			<a class="play" href="/games/baoyu">
+				<Icon name="tiles" size={18} />
+				{baoyu.gameDate === puzzleDay() ? 'Play today’s Baoyu' : 'That game’s gone: play today’s'}
 			</a>
 		{/if}
 	{:else if post.body}

@@ -356,6 +356,21 @@ export interface PostcardFrom {
 	home: string;
 	/** A Letterbox challenge: the sender's result, and yours for the same day once you've played. */
 	letterbox?: PostcardGame | null;
+	/** A Baoyu challenge: the sender's tile and flips, and your flips that day once you've played. */
+	baoyu?: PostcardBaoyu | null;
+}
+
+/** A Baoyu day on a challenge postcard: the tile the sender turned over, and the flips it took. */
+export interface PostcardBaoyu {
+	/** The sender's game day, YYYY-MM-DD. */
+	gameDate: string;
+	tileId: string;
+	english: string;
+	chinese: string;
+	kind: 'new' | 'familiar';
+	flips: number;
+	/** The viewer's own flips the same day, once finished (fewer is better). */
+	mine: number | null;
 }
 
 /** A Letterbox result on a challenge postcard (colours only, never letters). */

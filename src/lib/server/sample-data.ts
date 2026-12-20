@@ -876,6 +876,34 @@ export const sampleLetterbox = {
 
 export const samplePostcards: FeedPost[] = [
 	{
+		id: 'sample-postcard-baoyu',
+		authorId: null,
+		body: 'Forty-two flips and a plum blossom. Your move.',
+		photoUrl: null,
+		createdAt: new Date(Date.now() - 50 * 60_000).toISOString(),
+		reactions: [],
+		replies: [],
+		plans: [],
+		postcard: {
+			profileId: 'sample-sam',
+			toProfileId: 'sample-brenton',
+			name: 'Sam',
+			initials: 'S',
+			colour: '#8fb7a5',
+			home: 'The Terrace',
+			// The tile's names and your own flips are filled in as it's read (postcards.server.ts).
+			baoyu: {
+				gameDate: letterboxToday,
+				tileId: 'flower-plum-blossom',
+				english: '',
+				chinese: '',
+				kind: 'new',
+				flips: 42,
+				mine: null
+			}
+		}
+	},
+	{
 		id: 'sample-postcard-letterbox',
 		authorId: null,
 		body: 'Four. Beat that.',

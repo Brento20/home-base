@@ -8,6 +8,7 @@ import {
 	saveMahjong,
 	startMahjong
 } from '#lib/features/mahjong/mahjong.server.js';
+import { sendChallenge } from '#lib/features/mahjong/challenge.server.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -24,6 +25,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			? (value as number)
 			: null;
 	if (body.op === 'start') return json({ session: await startMahjong(locals) });
+	if (body.op === 'challenge') {
+		const friend = typeof body.friend === 'string' && isUuid(body.friend) ? body.friend : null;
+		const line = typeof body.line === 'string' ? body.line : '';
+		if (!friend && locals.supabase) error(400, 'Who to?');
+		const { message } = await sendChallenge(locals, String(body.friend ?? ''), line);
+		if (message) error(400, message);
+		return json({ sent: true });
+	}
 	if (!game) error(400, 'Which game?');
 	switch (body.op) {
 		case 'save': {
