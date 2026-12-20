@@ -78,6 +78,14 @@
 				older: boolean;
 		  };
 	let reward = $state<Reward | null>(null);
+	/**
+	 * Another game after today's treasure, just for fun: nothing is saved or drawn, and today's
+	 * treasure waits to be shown again (`kept`).
+	 */
+	let practice = $state<{
+		kept: Extract<Reward, { card: TreasureCard }>;
+		done: number | null;
+	} | null>(null);
 
 	// Saving -----------------------------------------------------------------------------------------
 	interface Pending {
@@ -168,9 +176,12 @@
 	// The table's events -----------------------------------------------------------------------------
 	const events = {
 		change: (state: TableState) => (view = state),
-		touched: () => void ensureStarted(),
-		save: queueSave,
-		finished: (flips: number) => void finish(flips),
+		touched: () => !practice && void ensureStarted(),
+		save: (board: SavedBoard, flips: number) => !practice && queueSave(board, flips),
+		finished: (flips: number) => {
+			if (practice) practice = { ...practice, done: flips };
+			else void finish(flips);
+		},
 		announce: (text: string) => (live = text),
 		treasureTap: () => void turn()
 	};
@@ -286,6 +297,25 @@
 		await table?.load(board, flips);
 	}
 
+	/** Another game after today's treasure is collected, just for fun. */
+	async function playAgain() {
+		const kept = reward?.stage === 'shown' ? reward : practice?.kept;
+		if (!kept) return;
+		practice = { kept, done: null };
+		reward = null;
+		live = 'A game just for fun. No treasure this time.';
+		await table?.load(null, 0, { reward: false });
+	}
+
+	/** Back from a game for fun to today's treasure. */
+	async function backToTreasure() {
+		if (!practice) return;
+		const kept = practice.kept;
+		practice = null;
+		reward = kept;
+		await table?.showTreasure(kept.card.face);
+	}
+
 	/** Sets out today's game (putting yesterday's unfinished board away, if that's on the table). */
 	async function playToday() {
 		const old = game.older && reward === null ? game.id : null;
@@ -315,7 +345,7 @@
 
 	// The page ---------------------------------------------------------------------------------------
 	const inTreasure = $derived(
-		reward !== null || view.phase === 'finished' || view.phase === 'treasure'
+		reward !== null || (!practice && (view.phase === 'finished' || view.phase === 'treasure'))
 	);
 
 	function measure() {
@@ -412,7 +442,7 @@
 	const statusLine = $derived(
 		view.phase === 'loading'
 			? ''
-			: `${game.older ? 'Yesterday’s game · ' : ''}Round ${view.round} of 3 · ${flipsWord(view.flips)}`
+			: `${practice ? 'Just for fun · ' : game.older ? 'Yesterday’s game · ' : ''}Round ${view.round} of 3 · ${flipsWord(view.flips)}`
 	);
 	const washing = $derived(!inTreasure && (view.phase === 'wash' || view.phase === 'drop'));
 	const hintLine = $derived(washing && view.washed >= 1 ? 'Ready when you are.' : view.hint);
@@ -515,7 +545,23 @@
 					>
 				{:else}
 					<p class="next">{nextLine}</p>
+					{#if !reward.older}
+						<button type="button" class="button-quiet again" onclick={playAgain}
+							>Play again, just for fun</button
+						>
+					{/if}
 				{/if}
+			</div>
+		{:else if practice?.done}
+			<div class="treasure">
+				<p class="treasure-name"><strong class="english">All clear</strong></p>
+				<p class="treasure-place">{flipsWord(practice.done)} · just for fun</p>
+				<div class="treasure-actions">
+					<button type="button" class="button-primary" onclick={playAgain}>Play again</button>
+					<button type="button" class="button-quiet" onclick={backToTreasure}
+						>Today’s treasure</button
+					>
+				</div>
 			</div>
 		{:else if !inTreasure}
 			<p class="hint">{hintLine}</p>
@@ -534,7 +580,11 @@
 					{/if}
 				</div>
 			{/if}
-			{#if game.older && view.phase !== 'loading'}
+			{#if practice && !practice.done}
+				<button type="button" class="button-quiet later" onclick={backToTreasure}
+					>Back to today’s treasure</button
+				>
+			{:else if game.older && view.phase !== 'loading'}
 				<button type="button" class="button-quiet later" onclick={playToday}
 					>Put it away and play today’s</button
 				>
@@ -847,6 +897,11 @@
 
 	.flips {
 		opacity: 0.8;
+	}
+
+	.again {
+		margin-top: -6px;
+		font-size: var(--text-small);
 	}
 
 	.treasure-actions {

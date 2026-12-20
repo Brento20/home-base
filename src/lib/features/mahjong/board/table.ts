@@ -63,7 +63,11 @@ export interface TableEvents {
 
 export interface Table {
 	/** Lays out a saved game (or a new one, with null), round and table as they were. */
-	load: (board: SavedBoard | null, flips: number) => Promise<void>;
+	/**
+	 * Lays out a saved game (or a new one, with null), round and table as they were. With
+	 * `reward: false` (a game just for fun) the last pair simply clears: no treasure.
+	 */
+	load: (board: SavedBoard | null, flips: number, options?: { reward?: boolean }) => Promise<void>;
 	shuffle: () => void;
 	deal: () => void;
 	/** Turns over the tile in a slot (the buttons for keyboards and screen readers). */
@@ -1780,7 +1784,7 @@ export async function createTable(
 				changed();
 				events.announce(`All three rounds done, in ${flips} flips.`);
 				events.finished(flips);
-				void dimTo(1, 1100);
+				if (rewarding) void dimTo(1, 1100);
 			} else void shot({ dist: 0.93 }, 380).then(() => shot({ dist: 1 }, 900));
 			const mx = (a.x + b.x) / 2;
 			const mz = (a.z + b.z) / 2;
@@ -1805,7 +1809,11 @@ export async function createTable(
 				t2.g.visible = false;
 				t2.blob.visible = false;
 			}
-			if (last) return presentTreasure();
+			if (last) {
+				if (rewarding) return presentTreasure();
+				say('All clear.');
+				return;
+			}
 			if (gone.size === 12) return roundDone();
 			const line = 'A pair. Keep going.';
 			say(line);
@@ -1956,7 +1964,13 @@ export async function createTable(
 		return true;
 	}
 
-	async function load(saved: SavedBoard | null, savedFlips: number) {
+	let rewarding = true;
+	async function load(
+		saved: SavedBoard | null,
+		savedFlips: number,
+		options: { reward?: boolean } = {}
+	) {
+		rewarding = options.reward !== false;
 		touchedYet = Boolean(saved);
 		flips = savedFlips;
 		deck = saved?.deck ?? newDeck();
