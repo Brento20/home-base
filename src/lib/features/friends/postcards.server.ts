@@ -485,6 +485,20 @@ export async function removePostcard(locals: App.Locals, id: string) {
 	return { message: deleteError ? friendlyMessage(deleteError) : null };
 }
 
+/**
+ * Takes back a game postcard whose result couldn't be put on it, so sending it again doesn't leave
+ * two. Says what to tell the sender either way.
+ */
+export async function takeBack(locals: App.Locals, id: string): Promise<{ message: string }> {
+	const { message } = await removePostcard(locals, id);
+	if (message) console.error('[postcards] take back', message);
+	return {
+		message: message
+			? 'It sent without your result. Take it down from their profile and try again.'
+			: 'That didn’t send. Try again.'
+	};
+}
+
 /** In sample mode, blocking someone also takes their postcards down (the database does it live). */
 export function forgetSamplePostcardsFrom(id: string) {
 	for (let index = samplePostcards.length - 1; index >= 0; index--)

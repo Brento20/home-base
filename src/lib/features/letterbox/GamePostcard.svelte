@@ -5,6 +5,7 @@
 	 * both modes, so it reads as something sent, set a degree off straight.
 	 */
 	import { scoreText } from './game.js';
+	import './letterbox.css';
 
 	interface Props {
 		number: number;
@@ -142,15 +143,15 @@
 		width: 13px;
 		height: 13px;
 		border-radius: 3px;
-		background: #e0d5c1;
+		background: var(--lb-paper-miss);
 	}
 
 	.dot.c {
-		background: #d9a521;
+		background: var(--lb-paper-right);
 	}
 
 	.dot.p {
-		background: #7f8ff0;
+		background: var(--lb-paper-near);
 	}
 
 	.line {

@@ -601,15 +601,27 @@ export async function syncWorkouts(
 		);
 		if (problem) dbError(problem);
 	}
-	if (deleted.length)
-		await locals.supabase.from('hevy_workouts').delete().eq('profile_id', me).in('id', deleted);
-	await locals.supabase.from('hevy_links').update({ synced_at: startedSync }).eq('profile_id', me);
+	if (deleted.length) {
+		const { error: problem } = await locals.supabase
+			.from('hevy_workouts')
+			.delete()
+			.eq('profile_id', me)
+			.in('id', deleted);
+		if (problem) dbError(problem);
+	}
 	await assessNew(locals, changed, fetchFn);
 	// Logged in Hevy: its task on the list ticks itself off.
 	const ticked = await tickFromHevy(locals, changed).catch((problem) => {
 		console.error('[training] tick', problem instanceof Error ? problem.message : problem);
 		return 0;
 	});
+	// Only now is this sync done: if anything above fails, the next one starts from the same place
+	// and brings these workouts in again, rather than passing over them for good.
+	const { error: doneProblem } = await locals.supabase
+		.from('hevy_links')
+		.update({ synced_at: startedSync })
+		.eq('profile_id', me);
+	if (doneProblem) dbError(doneProblem);
 	await topUp(locals);
 	return { added: changed.length, ticked };
 }
@@ -622,6 +634,9 @@ async function topUp(locals: App.Locals) {
 			console.error('[training] schedule', problem instanceof Error ? problem.message : problem)
 		);
 }
+
+/** How many assessed workouts a plan remembers: well over what one sync can bring in twice. */
+const ASSESSED_KEPT = 60;
 
 /** Assesses newly logged sessions of the active block (oldest first), once each. */
 async function assessNew(locals: App.Locals, workouts: LoggedWorkout[], fetchFn: Fetch) {
@@ -642,8 +657,10 @@ async function assessNew(locals: App.Locals, workouts: LoggedWorkout[], fetchFn:
 	const catalog = new Map((await myExercises(locals)).map((exercise) => [exercise.id, exercise]));
 	const plan = structuredClone(active.plan);
 	const touched = new Set<string>();
+	const counted = new Set(plan.assessed);
+	const reviews: { id: string; review: Review }[] = [];
 	for (const workout of fresh) {
-		if (reviewed.has(workout.id)) continue;
+		if (reviewed.has(workout.id) || counted.has(workout.id)) continue;
 		const session = plan.sessions.find((entry) => entry.routineId === workout.routineId)!;
 		const deloading =
 			active.deloadUntil !== null && todayISO(new Date(workout.startedAt)) <= active.deloadUntil;
@@ -652,10 +669,14 @@ async function assessNew(locals: App.Locals, workouts: LoggedWorkout[], fetchFn:
 		if (!deloading) session.workout = result.next;
 		plan.progress = result.progress;
 		touched.add(session.key);
-		await saveReview(locals, workout.id, result.review);
+		counted.add(workout.id);
+		reviews.push({ id: workout.id, review: result.review });
 	}
 	if (!touched.size) return { added: workouts.length };
+	// The targets and which workouts are in them first, in one write; then each workout's review.
+	plan.assessed = [...counted].slice(-ASSESSED_KEPT);
 	await updateBlock(locals, active.id, { plan });
+	for (const { id, review } of reviews) await saveReview(locals, id, review);
 	if (active.deloadUntil && active.deloadUntil >= todayISO()) return { added: workouts.length };
 	await pushSessions(locals, plan, [...touched], fetchFn);
 	return { added: workouts.length };
@@ -677,11 +698,13 @@ async function saveReview(locals: App.Locals, id: string, review: Review) {
 		sampleReviews.set(id, review);
 		return;
 	}
-	await locals.supabase
+	const { error: problem } = await locals.supabase
 		.from('hevy_workouts')
 		.update({ review })
 		.eq('profile_id', myId(locals))
 		.eq('id', id);
+	// The targets are already saved: a missing review only means no summary on that workout.
+	if (problem) console.error('[training] review', problem.code);
 }
 
 /** Puts sessions' current targets (or their lighter-week version) into their Hevy routines. */

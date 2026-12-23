@@ -1,11 +1,13 @@
 import { error } from '@sveltejs/kit';
 import { getAccountDetails } from '#lib/features/account/account.server.js';
+import { exportNote, withoutKeptOut } from '#lib/features/account/export.js';
 import { listBlocked, listFriends } from '#lib/features/friends/friends.server.js';
 import { getMyPublicProfile } from '#lib/features/friends/public-profile.server.js';
 import { getFriendCode, listRequests } from '#lib/features/friends/requests.server.js';
 import { getHousehold } from '#lib/features/household/household.server.js';
-import { exportNote, withoutKeptOut } from '#lib/features/account/export.js';
+import { myLetterboxPlays } from '#lib/features/letterbox/letterbox.server.js';
 import { listNotes } from '#lib/features/notes/notes.server.js';
+import { dbError } from '#lib/server/db.js';
 import { todayISO } from '#lib/time.js';
 import type { RequestHandler } from './$types';
 
@@ -16,6 +18,10 @@ import type { RequestHandler } from './$types';
  * they go to. Row-level security decides what each table gives back; then anything that works as a
  * key stays out (secret notes' bodies, push keys, sitter token hashes, iCloud addresses: see
  * features/account/export.ts). Photos are listed by their storage path; the pictures stay put.
+ *
+ * Every table comes back in one call with every row (download_my_data): asked for one by one, the
+ * API stops each at 1,000. Anything that couldn't be read is named under `couldNotRead`, so the
+ * file never looks complete when it isn't.
  */
 
 const TABLES = [
@@ -27,7 +33,6 @@ const TABLES = [
 	'plan_surprises',
 	'plan_bring_items',
 	'place_lookups',
-	'letterbox_plays',
 	'mahjong_sessions',
 	'mahjong_awards',
 	'dinner_checkins',
@@ -91,18 +96,26 @@ export const GET: RequestHandler = async ({ locals }) => {
 			: null;
 
 	const tables: Record<string, unknown[]> = {};
-	if (locals.supabase && locals.householdId) {
-		const results = await Promise.all(
-			TABLES.map((table) => locals.supabase!.from(table).select('*'))
-		);
-		results.forEach(({ data, error: readError }, index) => {
-			if (readError) console.error('[export]', TABLES[index], readError);
-			tables[TABLES[index]] = withoutKeptOut(TABLES[index], data ?? []);
-		});
+	let couldNotRead: string[] = [];
+	if (locals.supabase) {
+		const [{ data, error: readError }, letterbox] = await Promise.all([
+			locals.supabase.rpc('download_my_data', { table_names: [...TABLES] }),
+			// Phones can't read this one (it would give the day's word away), so the server does.
+			myLetterboxPlays(locals)
+		]);
+		if (readError) dbError(readError);
+		const answer = data as { tables: Record<string, unknown[]>; unread: string[] };
+		for (const table of TABLES)
+			if (answer.tables[table]) tables[table] = withoutKeptOut(table, answer.tables[table]);
+		couldNotRead = answer.unread;
+		if (letterbox) tables.letterbox_plays = letterbox;
+		else couldNotRead.push('letterbox_plays');
+		if (couldNotRead.length) console.error('[export] could not read', couldNotRead.join(', '));
 	}
 
 	const body = {
 		exportedAt: new Date().toISOString(),
+		...(couldNotRead.length ? { couldNotRead } : {}),
 		account,
 		publicProfile,
 		home,

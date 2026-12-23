@@ -4,7 +4,7 @@
  * can't be made up; it says no before anything's sent if today's tile isn't turned over yet.
  */
 
-import { sendPostcard } from '#lib/features/friends/postcards.server.js';
+import { sendPostcard, takeBack } from '#lib/features/friends/postcards.server.js';
 import { sampleSentPostcards } from '#lib/server/sample-data.js';
 import { treasureCards } from './cabinet.server.js';
 import { mahjongStatus, stampPostcard } from './mahjong.server.js';
@@ -37,6 +37,11 @@ export async function sendChallenge(
 			};
 		return { message: null };
 	}
-	await stampPostcard(locals, result.id);
+	try {
+		await stampPostcard(locals, result.id);
+	} catch (problem) {
+		console.error('[baoyu] stamp', problem);
+		return takeBack(locals, result.id);
+	}
 	return { message: null };
 }

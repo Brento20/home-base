@@ -17,6 +17,18 @@ const FAST_MODEL = 'claude-haiku-5-5';
 /** Reading photos (receipts, a cookbook page), where accuracy matters more than speed. */
 const SHARP_MODEL = 'claude-sonnet-5-5';
 
+/**
+ * How each model is asked. Both think before they answer, and the thinking counts towards
+ * `max_tokens`: a limit cut to the size of the answer runs out first, and the answer is thrown
+ * away. So `maxTokens` below means the answer alone, and `room` is added for the thinking. It's a
+ * ceiling, not a target: only what's used is paid for. `effort` keeps the thinking short enough
+ * for someone waiting on a form.
+ */
+const MODELS = {
+	fast: { id: FAST_MODEL, effort: 'low', room: 4000 },
+	sharp: { id: SHARP_MODEL, effort: 'medium', room: 8000 }
+} as const;
+
 /** Photos the API reads. The browser shrinks them to a 1600 px JPEG before upload anyway. */
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -34,6 +46,7 @@ interface Ask {
 	system: string;
 	content: string | ContentBlock[];
 	schema: Schema;
+	/** The longest answer expected, not counting any thinking (MODELS adds room for that). */
 	maxTokens?: number;
 	timeoutMs?: number;
 }
@@ -71,6 +84,57 @@ export async function aiAllowed(): Promise<boolean> {
 	return true;
 }
 
+interface Block {
+	type: string;
+	text?: string;
+	citations?: { url?: string }[];
+	content?: { url?: string }[] | unknown;
+}
+
+interface Message {
+	stop_reason?: string;
+	content?: Block[];
+}
+
+/** One request to Claude. Null, with the reason in the log, if it isn't answered. */
+async function callClaude(
+	model: keyof typeof MODELS,
+	{ maxTokens, format, ...body }: Record<string, unknown> & { maxTokens: number; format?: unknown },
+	signal: AbortSignal
+): Promise<Message | null> {
+	const base = (ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '');
+	const { id, effort, room } = MODELS[model];
+	const response = await fetch(`${base}/v1/messages`, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			'x-api-key': ANTHROPIC_API_KEY!,
+			'anthropic-version': '2023-06-01'
+		},
+		body: JSON.stringify({
+			model: id,
+			max_tokens: maxTokens + room,
+			...body,
+			output_config: { effort, ...(format ? { format } : {}) }
+		}),
+		signal
+	});
+	if (!response.ok) {
+		// The body says why (bad key, overloaded, too large); it never includes the key.
+		console.error('[ai] request failed', response.status, (await response.text()).slice(0, 300));
+		return null;
+	}
+	return (await response.json()) as Message;
+}
+
+/** Whether this person may ask right now: a key is set, and they're under the limit. */
+async function mayAsk(): Promise<boolean> {
+	if (!ANTHROPIC_API_KEY) return false;
+	if (await aiAllowed()) return true;
+	console.warn('[ai] skipped: over the per-person limit');
+	return false;
+}
+
 /**
  * Asks Claude for an answer shaped like `schema`. Returns the parsed answer, or null if anything
  * at all goes wrong: the caller falls back to the empty form.
@@ -83,41 +147,19 @@ export async function askForJson<T>({
 	maxTokens = 1500,
 	timeoutMs = 25_000
 }: Ask): Promise<T | null> {
-	if (!ANTHROPIC_API_KEY) return null;
-	if (!(await aiAllowed())) {
-		console.warn('AI helper skipped: over the per-person limit');
-		return null;
-	}
-	const base = (ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '');
-
+	if (!(await mayAsk())) return null;
 	try {
-		const response = await fetch(`${base}/v1/messages`, {
-			method: 'POST',
-			headers: {
-				'content-type': 'application/json',
-				'x-api-key': ANTHROPIC_API_KEY,
-				'anthropic-version': '2023-06-01'
-			},
-			body: JSON.stringify({
-				model: model === 'sharp' ? SHARP_MODEL : FAST_MODEL,
-				max_tokens: maxTokens,
+		const message = await callClaude(
+			model,
+			{
+				maxTokens,
 				system,
 				messages: [{ role: 'user', content }],
-				output_config: { format: { type: 'json_schema', schema } }
-			}),
-			signal: stopWhen(timeoutMs)
-		});
-
-		if (!response.ok) {
-			// The body says why (bad key, overloaded, too large); it never includes the key.
-			console.error('[ai] request failed', response.status, (await response.text()).slice(0, 300));
-			return null;
-		}
-
-		const message = (await response.json()) as {
-			stop_reason?: string;
-			content?: { type: string; text?: string }[];
-		};
+				format: { type: 'json_schema', schema }
+			},
+			stopWhen(timeoutMs)
+		);
+		if (!message) return null;
 		if (message.stop_reason !== 'end_turn') {
 			console.error('[ai] stopped early:', message.stop_reason);
 			return null;
@@ -196,23 +238,12 @@ export async function askWithSearch({
 	maxTokens = 2000,
 	timeoutMs = 40_000
 }: SearchAsk): Promise<{ text: string; sources: string[] } | null> {
-	if (!ANTHROPIC_API_KEY) return null;
-	if (!(await aiAllowed())) {
-		console.warn('AI search skipped: over the per-person limit');
-		return null;
-	}
-	const base = (ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '');
+	if (!(await mayAsk())) return null;
 	const tool = {
 		type: 'web_search_20250305',
 		name: 'web_search',
 		max_uses: maxUses,
 		...(near ? { user_location: { type: 'approximate', ...near } } : {})
-	};
-	type Block = {
-		type: string;
-		text?: string;
-		citations?: { url?: string }[];
-		content?: { url?: string }[] | unknown;
 	};
 	const messages: { role: 'user' | 'assistant'; content: string | Block[] }[] = [
 		{ role: 'user', content }
@@ -220,27 +251,12 @@ export async function askWithSearch({
 	const signal = stopWhen(timeoutMs);
 	try {
 		for (let round = 0; round < 3; round++) {
-			const response = await fetch(`${base}/v1/messages`, {
-				method: 'POST',
-				headers: {
-					'content-type': 'application/json',
-					'x-api-key': ANTHROPIC_API_KEY,
-					'anthropic-version': '2023-06-01'
-				},
-				body: JSON.stringify({
-					model: FAST_MODEL,
-					max_tokens: maxTokens,
-					system,
-					messages,
-					tools: [tool]
-				}),
+			const message = await callClaude(
+				'fast',
+				{ maxTokens, system, messages, tools: [tool] },
 				signal
-			});
-			if (!response.ok) {
-				console.error('[ai] search failed', response.status, (await response.text()).slice(0, 300));
-				return null;
-			}
-			const message = (await response.json()) as { stop_reason?: string; content?: Block[] };
+			);
+			if (!message) return null;
 			const blocks = message.content ?? [];
 			if (message.stop_reason === 'pause_turn') {
 				messages.push({ role: 'assistant', content: blocks });

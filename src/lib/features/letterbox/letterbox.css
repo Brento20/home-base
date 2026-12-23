@@ -1,7 +1,8 @@
 /*
- * Letterbox's tile colours, both modes. Gold is the right letter in the right spot, periwinkle the
- * right letter somewhere else: they differ in lightness as well as hue, so colour-blind eyes can
- * tell them apart, and each carries dark ink at well over 4.5:1.
+ * Letterbox's tile colours, both modes. Green is the right letter in the right spot, periwinkle the
+ * right letter somewhere else: green against blue, not green against yellow, so the common kinds of
+ * colour blindness can still tell them apart, and each carries dark ink at well over 4.5:1. The
+ * postcard's little grid uses its own paper versions (--lb-paper-…), the same in both modes.
  */
 :root {
 	--lb-right: #7cd162;
@@ -13,10 +14,13 @@
 	--lb-edge: rgb(245 237 230 / 0.24);
 	--lb-edge-strong: rgb(245 237 230 / 0.55);
 	--lb-key: rgb(255 255 255 / 0.16);
+	--lb-paper-right: #58ab42;
+	--lb-paper-near: #7f8ff0;
+	--lb-paper-miss: #e0d5c1;
 }
 
 :root[data-mode='light'] {
-	--lb-right: #e5b236;
+	--lb-right: #58ab42;
 	--lb-right-ink: #201502;
 	--lb-near: #8a9bf4;
 	--lb-near-ink: #0c1233;

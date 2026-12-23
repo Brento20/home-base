@@ -88,6 +88,11 @@ export interface Plan {
 	byAi?: boolean;
 	sessions: Session[];
 	progress: Record<string, LiftProgress>;
+	/**
+	 * The last workouts whose results are already in these targets, by id. Saved with the targets
+	 * in one write, so a sync that's tried again never moves them twice for the same workout.
+	 */
+	assessed?: string[];
 }
 
 export interface Block {

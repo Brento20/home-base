@@ -252,12 +252,22 @@
 		reward = { ...shown, stage: 'shown' };
 		turnedHere = true;
 		live = `${shown.card.english}, ${shown.card.chinese}, ${shown.card.pinyin}.`;
-		if (!shown.award.revealedAt) {
-			move({ op: 'reveal', game: shown.award.sessionId }).then(
-				() => staleDomains(['mahjong']),
-				() => {}
-			);
-		}
+		if (!shown.award.revealedAt) void saveReveal(shown.award.sessionId).catch(() => {});
+	}
+
+	/**
+	 * Marks a treasure seen. A challenge waits for this (the postcard can only carry a tile the
+	 * server knows is turned over) and, if it didn't go through the first time, asks again.
+	 */
+	let revealing: { id: string; done: Promise<unknown> } | null = null;
+	function saveReveal(id: string) {
+		if (revealing?.id === id) return revealing.done;
+		const done = move({ op: 'reveal', game: id }).then(() => staleDomains(['mahjong']));
+		revealing = { id, done };
+		done.catch(() => {
+			if (revealing?.done === done) revealing = null;
+		});
+		return done;
 	}
 
 	/** A treasure already drawn: face down if it hasn't been turned over yet, otherwise face up. */
@@ -501,6 +511,8 @@
 		challenging = true;
 		challengeProblem = null;
 		try {
+			if (reward?.stage === 'shown' && !reward.award.revealedAt)
+				await saveReveal(reward.award.sessionId);
 			await move({ op: 'challenge', friend: challengeTo, line: challengeLine });
 			staleDomains(['feed']);
 			const name = friends.find((friend) => friend.id === challengeTo)?.name ?? 'them';

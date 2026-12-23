@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '16 December 2026';
+	const UPDATED = '23 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -116,7 +116,11 @@
 				ticked it off when.
 			</li>
 			<li>Lists and what’s on them, who ticked what, and the pantry staples you keep.</li>
-			<li>Plans: what, when, where and any notes.</li>
+			<li>
+				Plans: what, when, where, any notes, a link, a photo and who’s bringing what. If a place is
+				looked up online, its address, phone, website, menu link and opening hours, kept for your
+				home so the same place needn’t be looked up again.
+			</li>
 			<li>
 				Dinners: the recipe, servings, who’s cooking and when, whether it was cooked, star ratings
 				and your answers to “How was it?”.
@@ -153,13 +157,25 @@
 			<li>Work marks: which expenses you paid that were for work, and what share.</li>
 		</ul>
 
+		<h3>Games</h3>
+		<ul>
+			<li>
+				Letterbox: your guesses each day, how you went, and whether you used the hint or shared.
+			</li>
+			<li>
+				Baoyu: each day’s game (the table while you’re playing, the round and your flips), and the
+				tiles you’ve collected.
+			</li>
+		</ul>
+
 		<h3>Friends, postcards and plan invites</h3>
 		<ul>
 			<li>Who your friends are and since when, and anyone you’ve blocked.</li>
 			<li>Friend requests you’ve sent and received, until they’re answered.</li>
 			<li>
 				Postcards you send and receive, their photos, reactions and replies. A postcard keeps a copy
-				of the sender’s name, initials, colour and home name as they were when it was sent.
+				of the sender’s name, initials, colour and home name as they were when it was sent. A game
+				challenge also carries that day’s result: your Letterbox grid, or your Baoyu tile and flips.
 			</li>
 			<li>Which homes a plan was shared with, and each person’s answer.</li>
 		</ul>
@@ -242,6 +258,10 @@
 			down or block you.
 		</p>
 		<p>
+			Your friends and the people you live with see that you’ve played Letterbox or Baoyu today, not
+			how you went. That stays yours until you share it or send a challenge postcard.
+		</p>
+		<p>
 			When your home is invited to a plan, everyone in both homes sees the plan, who’s on it and
 			each person’s answer. Only the home that made the plan can change it.
 		</p>
@@ -272,7 +292,14 @@
 		</p>
 		<ul>
 			<li>
-				<strong>Fill it in</strong> (new plan or task): the words you typed and today’s date.
+				<strong>Fill it in</strong> (new plan or task): the words you typed and today’s date. For a plan,
+				also the screenshot you add, or for a link, the event’s page, which home base’s server fetches
+				and passes on. For a task, also the first names of the people in your home, so it knows who you
+				mean.
+			</li>
+			<li>
+				<strong>Finding a place</strong> for a plan: the place’s name and suburb, and your home’s nearest
+				big city, to search the web with. Never who’s going or anything else from the plan.
 			</li>
 			<li>
 				<strong>Recipe import:</strong> the text you paste, the photo you take, or for a link, the page
@@ -298,8 +325,12 @@
 			</li>
 			<li>
 				<strong>The line about your day on Today:</strong> your chores, tonight’s dinner and who’s cooking,
-				today’s plans, and who owes whom and roughly how much, by first name. It’s asked for at most once
-				a day and kept on your phone. Turn it off with Daily summary in You &amp; friends › Preferences.
+				today’s plans, and who owes whom and roughly how much, by first name. It’s asked for when you
+				open Today and something has changed since the last one, and kept on your phone. Turn it off with
+				Daily summary in You &amp; friends › Preferences.
+			</li>
+			<li>
+				<strong>Letterbox’s hint:</strong> the day’s word, to write a clue for it. Nothing about you.
 			</li>
 		</ul>
 		<p>

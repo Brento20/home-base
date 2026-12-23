@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { getHousehold, myId } from '#lib/features/household/household.server.js';
 import { listFriends } from '#lib/features/friends/friends.server.js';
-import { sendPostcard } from '#lib/features/friends/postcards.server.js';
+import { sendPostcard, takeBack } from '#lib/features/friends/postcards.server.js';
 import { adminClient, adminReady } from '#lib/server/admin.server.js';
 import { aiConfigured, askForJson } from '#lib/server/ai.js';
 import { dbError } from '#lib/server/db.js';
@@ -404,7 +404,10 @@ export async function sendChallenge(
 		.update({ letterbox: game })
 		.eq('id', result.id)
 		.eq('from_profile', myId(locals));
-	if (stampError) dbError(stampError);
+	if (stampError) {
+		console.error('[letterbox] stamp', stampError.code);
+		return takeBack(locals, result.id);
+	}
 	await writePlay(locals, { ...row, shared_at: row.shared_at ?? new Date().toISOString() });
 	return { message: null };
 }
@@ -435,6 +438,19 @@ async function myResults(locals: App.Locals): Promise<(DayResult & { marks: stri
 			tries: row.guesses.length,
 			marks: row.marks
 		}));
+}
+
+/** All your own plays, for Download my data; null if they can't be read (it says so in the file). */
+export async function myLetterboxPlays(locals: App.Locals): Promise<unknown[] | null> {
+	if (!locals.supabase || !adminReady()) return null;
+	const { data, error: readError } = await adminClient()
+		.from('letterbox_plays')
+		.select('day, guesses, marks, solved, finished_at, hint, revealed, shared_at')
+		.eq('profile_id', myId(locals))
+		.order('day', { ascending: false })
+		.limit(1000);
+	if (readError) console.error('[letterbox] export', readError.code);
+	return readError ? null : (data ?? []);
 }
 
 /** The stats page: how many played and solved, days in a row, tries, and this week. */
