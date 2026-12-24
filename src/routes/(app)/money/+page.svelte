@@ -61,14 +61,15 @@
 		<section class="yours" aria-labelledby="yours-heading">
 			<h2 id="yours-heading" class="section-heading">Just you</h2>
 			<PersonalCard personal={personal ?? null} />
-			<a class="work-row" href="/money/work">
-				<Icon name="suitcase" size={20} />
-				<span class="work-text">
-					<span>Work expenses</span>
-					<span class="work-detail">Receipts and totals for tax time</span>
-				</span>
-				<Icon name="chevron" size={16} />
-			</a>
+			<div class="grouped">
+				<a class="grouped-row" href="/money/work">
+					<span class="grouped-icon"><Icon name="suitcase" size={16} /></span>
+					<span class="grouped-label"
+						>Work expenses<span class="grouped-sub">Receipts and totals for tax time</span></span
+					>
+					<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+				</a>
+			</div>
 		</section>
 	{/snippet}
 </Reveal>
@@ -100,34 +101,5 @@
 		flex-direction: column;
 		gap: 12px;
 		margin-top: var(--space-xl);
-	}
-
-	.work-row {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		padding: 10px 6px 10px 18px;
-		color: var(--colour-text);
-		text-decoration: none;
-	}
-
-	.work-row > :global(.icon) {
-		color: var(--colour-text-muted);
-	}
-
-	.work-row > :global(.icon:last-child) {
-		color: var(--colour-text-faint);
-	}
-
-	.work-text {
-		display: flex;
-		flex: 1;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.work-detail {
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
 	}
 </style>

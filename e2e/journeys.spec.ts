@@ -855,7 +855,8 @@ test('House-sitter link: pick what to share, open it signed out, stop it', async
 	await (await openYou(page)).getByRole('link', { name: 'House-sitter link' }).click();
 	await page.getByLabel('Who it’s for').fill(`Sam ${run}`);
 	await page.getByLabel('A message for them').fill('Feed Pickles twice a day.');
-	await page.getByRole('checkbox', { name: /Wifi/ }).check();
+	await page.locator('.switch-row', { hasText: 'Wifi' }).click();
+	await expect(page.getByRole('switch', { name: /Wifi/ })).toBeChecked();
 	await page.getByRole('button', { name: 'Make a sitter link' }).click();
 	const field = page.getByLabel('House-sitter link', { exact: true });
 	await expect(field).toHaveValue(/\/sitter\/[\w-]{32}$/);
@@ -938,7 +939,7 @@ test('Plans calendar: the day you picked is still picked when you come back from
 	// Into one of its plans, and back with the Plans link.
 	await page.locator('.calendar a[href^="/plans/"]').first().click();
 	await expect(page).toHaveURL(/\/plans\/[^/?]+$/);
-	await page.locator('a.back', { hasText: 'Plans' }).click();
+	await page.locator('a.back-link', { hasText: 'Plans' }).click();
 	await expect(picked).toHaveAttribute('aria-pressed', 'true');
 	expect(errors).toEqual([]);
 });
@@ -1380,7 +1381,7 @@ test('Recipe photos: add one to a library recipe, see it on its shelf, then remo
 	// The camera button opens the phone's own picker; the photo saves as soon as it's picked,
 	// with a small copy beside it for the list's thumbnail (src/lib/photo-sizes.ts).
 	await recordFormFields(page);
-	await page.locator('.header-tools input[type="file"]').setInputFiles(photo);
+	await page.locator('.page-header .trailing input[type="file"]').setInputFiles(photo);
 	await expect.poll(() => sentFields(page)).toContainEqual(['photo', 'photoSmall']);
 	await expect(page.locator('.hero img')).toBeVisible();
 
@@ -1422,6 +1423,8 @@ test('Plan extras: the vibe suggests itself, the screen wears it, and a link com
 	await expect(page.getByRole('radio', { name: 'Celebrate' })).toBeChecked();
 	await page.locator('label[for="plan-add-link"]').click();
 	await page.locator('input[name="link"]').fill('example.com/booking');
+	// Late tonight, so it isn't over (and without weather) whatever time this runs.
+	await page.locator('input[name="startTime"]').fill('23:59');
 	await page.getByRole('button', { name: 'Lock it in' }).click();
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Anniversary drinks ${run}`);
@@ -1433,7 +1436,7 @@ test('Plan extras: the vibe suggests itself, the screen wears it, and a link com
 
 	// Leaving takes the vibe with it.
 	const planUrl = page.url();
-	await page.locator('.top-bar .back').click();
+	await page.locator('.page-header .back-link').click();
 	await expect(page).toHaveURL(/\/plans$/);
 	await expect(page.locator('html')).not.toHaveAttribute('data-vibe', /.+/);
 

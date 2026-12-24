@@ -121,9 +121,9 @@
 	h2 {
 		margin: 0 0 10px;
 		font-family: var(--font-display);
-		font-size: 22px;
+		font-size: var(--text-headline);
 		line-height: 1.15;
-		font-weight: var(--weight-display-l);
+		font-weight: var(--weight-display-m);
 		text-wrap: balance;
 	}
 
@@ -136,8 +136,9 @@
 	.board {
 		margin: 0;
 		padding: 0 16px;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		list-style: none;
 	}
 
@@ -162,8 +163,8 @@
 
 	.dollars {
 		font-family: var(--font-display);
-		font-size: 20px;
-		font-weight: var(--weight-display-l);
+		font-size: var(--text-headline);
+		font-weight: var(--weight-display-m);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -199,7 +200,7 @@
 		width: 158px;
 		padding: 0;
 		border: 0;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: none;
 		color: var(--colour-text);
 		font-size: var(--text-small);

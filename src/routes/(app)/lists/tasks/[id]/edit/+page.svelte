@@ -3,7 +3,6 @@
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import TaskForm from '#lib/features/tasks/TaskForm.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -26,13 +25,7 @@
 	<title>Edit {data.task.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/lists/tasks/{data.task.id}"
-			><Icon name="back" size={18} /> Task</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: `/lists/tasks/${data.task.id}`, name: 'Task' }} />
 
 {#key form}
 	<TaskForm

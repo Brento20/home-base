@@ -33,11 +33,7 @@
 	<title>Past tasks · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/lists/tasks"><Icon name="back" size={18} /> Tasks</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/lists/tasks', name: 'Tasks' }} />
 
 {#if groups.length === 0}
 	<p class="empty">Ticked-off tasks will show up here.</p>

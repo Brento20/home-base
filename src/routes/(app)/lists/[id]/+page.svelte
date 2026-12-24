@@ -3,7 +3,6 @@
 	import { save } from '#lib/ui/save.svelte.js';
 	import ListDetail from '#lib/features/lists/ListDetail.svelte';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -20,12 +19,13 @@
 	<title>{data.list.name} · home base</title>
 </svelte:head>
 
-<PageHeader title={data.list.name}>
-	{#snippet lead()}
-		<a class="button-quiet" href={data.list.completedAt ? '/lists/past' : '/lists'}
-			><Icon name="back" size={18} /> {data.list.completedAt ? 'Past lists' : 'Lists'}</a
-		>
-	{/snippet}
+<PageHeader
+	title={data.list.name}
+	back={{
+		href: data.list.completedAt ? '/lists/past' : '/lists',
+		name: data.list.completedAt ? 'Past lists' : 'Lists'
+	}}
+>
 	{#snippet trailing()}
 		<button
 			class="button-edit"

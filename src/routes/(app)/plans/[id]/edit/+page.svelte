@@ -4,7 +4,6 @@
 	import PlanForm from '#lib/features/plans/PlanForm.svelte';
 	import { listNames } from '#lib/features/plans/plan-guests.js';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -26,11 +25,7 @@
 	<title>{data.plan.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/plans/{data.plan.id}"><Icon name="back" size={18} /> Plan</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: `/plans/${data.plan.id}`, name: 'Plan' }} />
 
 <PlanForm
 	values={form?.values ?? data.values}

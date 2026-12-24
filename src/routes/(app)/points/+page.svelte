@@ -4,7 +4,6 @@
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { formatClock, formatDayLabel, zonedParts } from '#lib/time.js';
 	import type { PageProps } from './$types';
@@ -39,13 +38,11 @@
 	<title>Scores · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/"><Icon name="back" size={18} /> Today</a>
-	{/snippet}
-</PageHeader>
-
-<p class="intro">One point for every task you tick off. The week starts fresh on Monday.</p>
+<PageHeader
+	title={heading}
+	back={{ href: '/', name: 'Today' }}
+	intro="One point for every task you tick off. The week starts fresh on Monday."
+/>
 
 <div class="board">
 	{#each rows as row (row.person.id)}
@@ -93,13 +90,6 @@
 </section>
 
 <style>
-	.intro {
-		margin-top: -8px;
-		margin-bottom: var(--space-l);
-		color: var(--colour-text-muted);
-		font-size: var(--text-small);
-	}
-
 	.board {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -219,6 +209,6 @@
 	}
 
 	.empty {
-		color: var(--colour-text-faint);
+		color: var(--colour-text-muted);
 	}
 </style>

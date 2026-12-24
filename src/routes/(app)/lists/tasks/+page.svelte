@@ -27,7 +27,7 @@
 <Reveal
 	of={screen}
 	placeholder={[58, 58, 58, 58, 58, 58]}
-	radius={16}
+	radius={18}
 	gap={8}
 	label="Loading tasks"
 >

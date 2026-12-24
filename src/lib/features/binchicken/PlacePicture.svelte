@@ -25,7 +25,7 @@
 		height: auto;
 		aspect-ratio: 936 / 636;
 		object-fit: cover;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 	}
 
 	:global(:root[data-mode='light']) .night,

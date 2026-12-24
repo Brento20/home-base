@@ -225,7 +225,7 @@
 		gap: 14px;
 		min-height: 68px;
 		padding: 12px 16px 12px 12px;
-		border-radius: 20px;
+		border-radius: var(--radius-field);
 		background: var(--colour-accent);
 		color: var(--colour-on-accent);
 		text-decoration: none;
@@ -283,7 +283,7 @@
 		width: 100%;
 		padding: 12px 4px 10px;
 		border: 0;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		font: inherit;

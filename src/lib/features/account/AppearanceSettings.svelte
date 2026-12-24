@@ -93,7 +93,7 @@
 </script>
 
 <section class="appearance" aria-labelledby="appearance-heading">
-	<h2 id="appearance-heading" class="section-label caption-label">Appearance</h2>
+	<h2 id="appearance-heading" class="group-title">Appearance</h2>
 
 	<div class="modes" role="radiogroup" aria-label="Light or dark">
 		{#each MODES as mode (mode.value)}
@@ -140,7 +140,7 @@
 		<p class="footnote">Light or dark with your iPhone: {shown} right now.</p>
 	{/if}
 
-	<h3 class="section-label caption-label">Background through the day</h3>
+	<h3 class="group-title">Background through the day</h3>
 	<ul class="group">
 		{#each PARTS as part (part.key)}
 			{@const palette = paletteOf(theme[part.key])}
@@ -205,11 +205,7 @@
 		margin-top: var(--space-2xl);
 	}
 
-	.section-label {
-		margin: 0 0 10px 4px;
-	}
-
-	h3.section-label {
+	h3.group-title {
 		margin-top: var(--space-xl);
 	}
 
@@ -252,7 +248,7 @@
 		place-items: center;
 		width: 100%;
 		aspect-ratio: 5 / 4;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator-strong);
 	}
 
@@ -320,7 +316,7 @@
 	.group {
 		margin: 0;
 		padding: 0;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--glass-body);
 		box-shadow:
 			inset 0 0 0 var(--hairline) var(--colour-separator),

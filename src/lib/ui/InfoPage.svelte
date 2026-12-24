@@ -6,7 +6,7 @@
 	 * styled here.
 	 */
 	import type { Snippet } from 'svelte';
-	import Icon from '#lib/ui/Icon.svelte';
+	import PageHeader from './PageHeader.svelte';
 
 	let {
 		title,
@@ -25,12 +25,11 @@
 </script>
 
 <main class="info" data-page>
-	<a class="button-quiet back" href={home ? '/home' : '/welcome'} onclick={back}>
-		<Icon name="back" size={18} />
-		{home ? 'Home' : 'Back'}
-	</a>
-	<h1>{title}</h1>
-	<p class="lead">{lead}</p>
+	<PageHeader
+		{title}
+		back={{ href: home ? '/home' : '/welcome', name: home ? 'Home' : 'Back', onclick: back }}
+		intro={lead}
+	/>
 	{@render children()}
 </main>
 
@@ -38,29 +37,8 @@
 	.info {
 		max-width: 40rem;
 		margin: 0 auto;
-		padding: calc(env(safe-area-inset-top) + 24px) var(--page-gutter)
+		padding: calc(env(safe-area-inset-top) + 28px) var(--page-gutter)
 			calc(env(safe-area-inset-bottom) + 48px);
-	}
-
-	.back {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		min-height: var(--tap-target);
-		margin-left: -8px;
-	}
-
-	h1 {
-		margin-top: var(--space-l);
-		font-size: var(--text-page-title);
-		font-weight: var(--weight-strong);
-		letter-spacing: var(--tracking-tight);
-	}
-
-	.lead {
-		margin-top: var(--space-s);
-		color: var(--colour-text-muted);
-		text-wrap: pretty;
 	}
 
 	.info :global(section) {
@@ -68,8 +46,10 @@
 	}
 
 	.info :global(h2) {
-		font-size: var(--text-body);
-		font-weight: var(--weight-strong);
+		font-family: var(--font-display);
+		font-size: var(--text-headline);
+		font-weight: var(--weight-display-m);
+		letter-spacing: var(--tracking-display-m);
 	}
 
 	.info :global(h3) {
@@ -79,7 +59,7 @@
 		color: var(--colour-text-muted);
 	}
 
-	.info :global(:is(p, ul, ol)) {
+	.info :global(section :is(p, ul, ol)) {
 		margin-top: var(--space-s);
 		line-height: 1.55;
 		text-wrap: pretty;

@@ -90,7 +90,7 @@
 		display: flex;
 		flex-direction: column;
 		padding: 4px 16px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}

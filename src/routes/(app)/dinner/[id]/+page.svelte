@@ -126,36 +126,35 @@
 			<img src={data.photoUrl} alt="The dish" decoding="async" />
 		</div>
 	{/if}
-	<PageHeader title={recipe.title}>
-		{#snippet lead()}
-			<a class="button-quiet" href="/dinner"><Icon name="back" size={18} /> Dinner</a>
-		{/snippet}
+	<PageHeader
+		title={recipe.title}
+		back={{ href: '/dinner', name: 'Dinner' }}
+		overPicture={Boolean(data.photoUrl)}
+	>
 		{#snippet trailing()}
-			<span class="header-tools">
-				{#if data.photoUrl}
-					<button
-						type="button"
-						class="button-edit icon"
-						aria-label="Photo"
-						aria-busy={photoBusy}
-						onclick={() => (sheet = 'photo')}
-					>
-						<Icon name="camera" size={18} />
-					</button>
-				{:else}
-					<PhotoUpload
-						action="?/photo"
-						label="Add a photo"
-						class="button-edit icon"
-						bind:busy={photoBusy}
-						onsaved={photoSaved}
-						onproblem={photoProblem}
-					>
-						<Icon name="camera" size={18} />
-					</PhotoUpload>
-				{/if}
-				{#if recipe.custom}<a class="button-edit" href="/dinner/{recipe.id}/edit">Edit</a>{/if}
-			</span>
+			{#if data.photoUrl}
+				<button
+					type="button"
+					class="button-edit icon"
+					aria-label="Photo"
+					aria-busy={photoBusy}
+					onclick={() => (sheet = 'photo')}
+				>
+					<Icon name="camera" size={18} />
+				</button>
+			{:else}
+				<PhotoUpload
+					action="?/photo"
+					label="Add a photo"
+					class="button-edit icon"
+					bind:busy={photoBusy}
+					onsaved={photoSaved}
+					onproblem={photoProblem}
+				>
+					<Icon name="camera" size={18} />
+				</PhotoUpload>
+			{/if}
+			{#if recipe.custom}<a class="button-edit" href="/dinner/{recipe.id}/edit">Edit</a>{/if}
 		{/snippet}
 	</PageHeader>
 </div>
@@ -344,35 +343,6 @@
 
 	.has-photo :global(.page-title) {
 		text-shadow: 0 1px 18px rgb(0 0 0 / 0.45);
-	}
-
-	.has-photo :global(.lead .button-quiet),
-	.has-photo :global(.lead .button-edit) {
-		border-color: rgb(255 255 255 / 0.22);
-		background: rgb(14 10 8 / 0.5);
-		-webkit-backdrop-filter: blur(12px);
-		backdrop-filter: blur(12px);
-		color: #fff;
-	}
-
-	.has-photo :global(.lead .button-quiet) {
-		padding: 0 14px 0 10px;
-		border-radius: var(--radius-pill);
-	}
-
-	/* On the glass pill, the chevron's stroke sits as far in as the word does on the other side. */
-	.has-photo :global(.lead .button-quiet > .icon-back) {
-		margin-inline-start: calc(var(--icon-size) * -3.5 / 24);
-	}
-
-	.header-tools {
-		display: flex;
-		gap: 8px;
-	}
-
-	.header-tools :global(.icon) {
-		min-width: var(--tap-target);
-		padding: 0;
 	}
 
 	.photo-note {

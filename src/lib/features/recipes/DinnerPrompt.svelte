@@ -129,7 +129,7 @@
 	.prompt {
 		position: relative;
 		margin-bottom: var(--space-l);
-		border-radius: 24px;
+		border-radius: var(--radius-tile);
 	}
 
 	.body {
@@ -166,7 +166,7 @@
 		bottom: 0;
 		width: 46%;
 		object-fit: cover;
-		border-radius: 0 24px 24px 0;
+		border-radius: 0 var(--radius-tile) var(--radius-tile) 0;
 		-webkit-mask-image: linear-gradient(90deg, transparent, #000 55%);
 		mask-image: linear-gradient(90deg, transparent, #000 55%);
 		opacity: 0.9;

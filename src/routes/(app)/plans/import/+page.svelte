@@ -1,9 +1,9 @@
 <script lang="ts">
+	import SaveDock from '#lib/ui/SaveDock.svelte';
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -20,11 +20,7 @@
 	<title>Import calendar · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/plans"><Icon name="back" size={18} /> Plans</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/plans', name: 'Plans' }} />
 
 {#if form && 'imported' in form && form.imported}
 	{@const result = form.imported}
@@ -44,9 +40,9 @@
 	</div>
 {:else}
 	<div class="intro">
-		<p>
+		<p class="muted">
 			Copy upcoming events from an Apple Calendar export into Plans. It’s a one-time copy: later
-			changes in Calendar won’t show up here, but importing.busy the same file again won’t add
+			changes in Calendar won’t show up here, but importing the same file again won’t add
 			duplicates.
 		</p>
 		<p class="muted">
@@ -58,25 +54,15 @@
 	<form
 		method="POST"
 		enctype="multipart/form-data"
-		class="form-stack"
+		class="form-stack docked"
 		use:enhance={importing.enhance}
 	>
 		<label class="field">
 			<span class="field-label">Calendar file</span>
-			<input
-				class="field-input file"
-				type="file"
-				name="calendar"
-				accept=".ics,text/calendar"
-				required
-			/>
+			<input class="field-input" type="file" name="calendar" accept=".ics,text/calendar" required />
 		</label>
 		{#if form && 'message' in form}<p class="field-error" role="alert">{form.message}</p>{/if}
-		<div class="form-actions">
-			<button class="button-primary" disabled={importing.busy}
-				>{importing.busy ? 'Importing…' : 'Import'}</button
-			>
-		</div>
+		<SaveDock label="Import" busyLabel="Importing…" saving={importing.busy} />
 	</form>
 {/if}
 
@@ -91,12 +77,6 @@
 
 	.muted {
 		color: var(--colour-text-muted);
-		font-size: var(--text-small);
-	}
-
-	.file {
-		padding: 12px;
-		font-size: var(--text-small);
 	}
 
 	.result {

@@ -20,13 +20,11 @@
 	<title>Preferences · home base</title>
 </svelte:head>
 
-<PageHeader title="Preferences">
-	{#snippet lead()}
-		<a class="button-quiet" href="/profile"><Icon name="back" size={18} /> You &amp; friends</a>
-	{/snippet}
-</PageHeader>
-
-<p class="explain">Just for you: your housemates keep their own. Changes save as you tap.</p>
+<PageHeader
+	title="Preferences"
+	back={{ href: '/profile', name: 'You & friends' }}
+	intro="Just for you: your housemates keep their own. Changes save as you tap."
+/>
 
 <NotificationSettings pushKey={data.pushKey} sampleMode={data.sampleMode} />
 
@@ -67,11 +65,6 @@
 </p>
 
 <style>
-	.explain {
-		margin: 0 0 var(--space-l);
-		color: var(--colour-text-muted);
-	}
-
 	.calendars {
 		margin-bottom: var(--space-xl);
 	}

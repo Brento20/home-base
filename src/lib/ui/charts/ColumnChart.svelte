@@ -61,6 +61,11 @@
 		return past.length ? past.reduce((sum, column) => sum + column.value, 0) / past.length : 0;
 	});
 
+	// The average's label goes at whichever end has the shorter columns, clear of them if it can be.
+	const labelLeft = $derived(
+		(columns[0]?.value ?? 0) < Math.max(0, ...columns.slice(-2).map((column) => column.value))
+	);
+
 	const slot = $derived(plotW / Math.max(columns.length, 1));
 	// Thin columns with a gap between them; never wider than 18 units.
 	const barW = $derived(Math.max(2, Math.min(18, slot - 2)));
@@ -109,7 +114,11 @@
 		{#if showAverage && average > 0}
 			<g class="average">
 				<line x1={PAD_LEFT} x2={W} y1={y(average)} y2={y(average)} />
-				<text x={W} y={y(average) - 4} text-anchor="end">avg {formatShort(average)}</text>
+				<text
+					x={labelLeft ? PAD_LEFT + 4 : W}
+					y={y(average) - 4}
+					text-anchor={labelLeft ? 'start' : 'end'}>avg {formatShort(average)}</text
+				>
 			</g>
 		{/if}
 
@@ -188,6 +197,15 @@
 		font-size: 10px;
 		fill: var(--colour-text-faint);
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* If the average's label has to sit over a column, it wears a halo of the card behind it. */
+	.average text {
+		fill: var(--colour-text-muted);
+		stroke: var(--colour-ground);
+		stroke-width: 3px;
+		stroke-linejoin: round;
+		paint-order: stroke;
 	}
 
 	/* The columns rise from the baseline, left to right, when the chart comes into view. */

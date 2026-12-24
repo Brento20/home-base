@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { describeSettlement } from '#lib/features/expenses/describe.js';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { formatLongDate } from '#lib/time.js';
 	import type { PageProps } from './$types';
@@ -14,13 +13,7 @@
 	<title>Repayment · home base</title>
 </svelte:head>
 
-<PageHeader title="Repayment">
-	{#snippet lead()}
-		<a class="button-quiet" href="/money/{data.group.id}"
-			><Icon name="back" size={18} /> {data.group.name}</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Repayment" back={{ href: `/money/${data.group.id}`, name: data.group.name }} />
 
 <p class="what">
 	{describeSettlement(

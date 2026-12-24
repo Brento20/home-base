@@ -5,7 +5,6 @@
 	import { save } from '#lib/ui/save.svelte.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -25,13 +24,7 @@
 	<title>Group settings · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/money/{data.group.id}"
-			><Icon name="back" size={18} /> {data.group.name}</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: `/money/${data.group.id}`, name: data.group.name }} />
 
 <div class="stack">
 	<GlassCard>

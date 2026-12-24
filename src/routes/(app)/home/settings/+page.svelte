@@ -6,7 +6,6 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import ShareLink from '#lib/ui/ShareLink.svelte';
 	import { placesLeft } from '#lib/features/homes/invites.js';
@@ -73,11 +72,7 @@
 	<title>Home settings · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/home"><Icon name="back" size={18} /> Home</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/home', name: 'Home' }} />
 
 <section aria-labelledby="people-heading">
 	<h2 id="people-heading" class="section-label caption-label">Everyone here</h2>

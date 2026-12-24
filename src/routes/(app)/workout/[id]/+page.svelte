@@ -33,10 +33,7 @@
 	<title>{workout.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={workout.title}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/"><Icon name="back" size={18} /> Today</a>
-	{/snippet}
+<PageHeader title={workout.title} back={{ href: '/', name: 'Today' }}>
 	{#snippet trailing()}
 		{#if data.mine && !task.completedAt}
 			<a class="button-edit" href="/workout/{task.id}/edit">Edit</a>
@@ -172,7 +169,7 @@
 		align-items: flex-start;
 		gap: var(--space-s);
 		padding: var(--space-m);
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 		background: var(--colour-press);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}

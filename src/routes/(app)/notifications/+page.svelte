@@ -33,11 +33,7 @@
 	<title>Notifications · home base</title>
 </svelte:head>
 
-<PageHeader title="Notifications">
-	{#snippet lead()}
-		<a class="button-quiet" href="/home"><Icon name="back" size={18} /> Home</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Notifications" back={{ href: '/home', name: 'Home' }} />
 
 {#if data.notifications.length === 0}
 	<p class="empty">

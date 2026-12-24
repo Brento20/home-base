@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import {
 		describePlanTime,
 		describeReveal,
@@ -168,15 +169,17 @@
 			/>
 		</div>
 	{/if}
-	<nav class="top-bar" aria-label="Plan">
-		<a class="button-quiet back" href={plansPlace.get()} onclick={back}
-			><Icon name="back" size={18} /> Plans</a
-		>
-		{#if !plan.invitedBy && !plan.calendar?.repeats && !hiddenForMe}<a
-				class="button-edit"
-				href="/plans/{plan.id}/edit">Edit</a
-			>{/if}
-	</nav>
+	<PageHeader
+		back={{ href: plansPlace.get(), name: 'Plans', onclick: back }}
+		overPicture={Boolean(showPhoto)}
+	>
+		{#snippet trailing()}
+			{#if !plan.invitedBy && !plan.calendar?.repeats && !hiddenForMe}<a
+					class="button-edit"
+					href="/plans/{plan.id}/edit">Edit</a
+				>{/if}
+		{/snippet}
+	</PageHeader>
 </div>
 
 {#if plannedByMe && surprise}
@@ -508,14 +511,8 @@
 		background: linear-gradient(180deg, rgb(0 0 0 / 0.38), transparent 32%);
 	}
 
-	.has-photo .top-bar {
+	.has-photo :global(.page-header) {
 		position: relative;
-	}
-
-	.has-photo .back,
-	.has-photo .button-edit {
-		color: #fff;
-		text-shadow: 0 1px 12px rgb(0 0 0 / 0.4);
 	}
 
 	:global(.top.has-photo ~ .summary),
@@ -527,20 +524,13 @@
 		margin-top: 0;
 	}
 
-	.top-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin: -10px -4px var(--space-l) -4px;
-	}
-
 	.from-post {
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		min-height: 60px;
 		padding: 10px 14px;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		color: inherit;
 		text-decoration: none;
@@ -628,7 +618,7 @@
 		gap: 14px;
 		min-height: 68px;
 		padding: 10px 14px 10px 10px;
-		border-radius: 20px;
+		border-radius: var(--radius-field);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		color: inherit;
 		text-decoration: none;
@@ -679,7 +669,7 @@
 		gap: 12px;
 		margin-bottom: var(--space-m);
 		padding: 12px 12px 12px 16px;
-		border-radius: 20px;
+		border-radius: var(--radius-field);
 		background: var(--colour-accent-soft);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
 	}
@@ -768,7 +758,7 @@
 		max-width: 280px;
 		margin-top: 18px;
 		padding: 12px 18px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-accent-soft);
 	}
 
@@ -1024,6 +1014,11 @@
 
 	.detail {
 		padding: 0 4px;
+	}
+
+	/* A list's own edges line up with the plan's card, not with the words. */
+	.detail :global(.grouped) {
+		margin-inline: -4px;
 	}
 
 	.detail-label {

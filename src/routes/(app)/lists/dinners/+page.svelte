@@ -56,11 +56,7 @@
 	<title>Shop for dinners · home base</title>
 </svelte:head>
 
-<PageHeader title="Shop for dinners">
-	{#snippet lead()}
-		<a class="button-quiet" href="/lists"><Icon name="back" size={18} /> Lists</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Shop for dinners" back={{ href: '/lists', name: 'Lists' }} />
 
 {#if data.dinners.length === 0}
 	<p class="empty">

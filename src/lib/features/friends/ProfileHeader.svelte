@@ -43,7 +43,7 @@
 		gap: 6px;
 		padding: 28px 18px 20px;
 		overflow: hidden;
-		border-radius: 28px;
+		border-radius: var(--radius-card);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		text-align: center;

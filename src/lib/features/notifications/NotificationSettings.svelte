@@ -174,7 +174,7 @@
 </script>
 
 <section class="notification-settings" id="notifications" aria-labelledby="notifications-heading">
-	<h2 id="notifications-heading" class="section-label caption-label">Notifications</h2>
+	<h2 id="notifications-heading" class="group-title">Notifications</h2>
 
 	{#if stage === 'on' && settings}
 		<ul class="grouped">
@@ -287,10 +287,6 @@
 	}
 
 	/* Lined up with the Appearance and Display labels below it. */
-	.section-label {
-		margin-left: 4px;
-	}
-
 	.quiet {
 		margin-top: var(--space-m);
 	}
@@ -322,7 +318,7 @@
 		align-items: flex-start;
 		gap: var(--space-s);
 		padding: 18px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}

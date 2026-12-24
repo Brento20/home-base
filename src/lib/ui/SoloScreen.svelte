@@ -1,24 +1,26 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { Back } from './back.js';
+	import BackLink from './BackLink.svelte';
 
 	interface Props {
 		title: string;
 		/** One or two sentences under the title. */
 		lead?: string;
-		/** A back link or similar, above the title. */
-		top?: Snippet;
+		/** Top left, where it is on every other screen; the rest of the page is centred below it. */
+		back?: Back;
 		/** Quiet links under the content, e.g. "Already have an account?" */
 		footer?: Snippet;
 		children?: Snippet;
 	}
 
-	let { title, lead, top, footer, children }: Props = $props();
+	let { title, lead, back, footer, children }: Props = $props();
 </script>
 
 <!-- One task per screen, centred, with no tab bar: sign up, sign in, profile, build or join. -->
 <main class="solo" data-page>
+	{#if back}<div class="top"><BackLink {...back} /></div>{/if}
 	<div class="column">
-		{#if top}<div class="top">{@render top()}</div>{/if}
 		<header>
 			<h1>{title}</h1>
 			{#if lead}<p class="lead">{lead}</p>{/if}
@@ -31,8 +33,9 @@
 <style>
 	.solo {
 		display: flex;
+		flex-direction: column;
 		min-height: 100dvh;
-		padding: calc(env(safe-area-inset-top) + 32px) var(--page-gutter)
+		padding: calc(env(safe-area-inset-top) + 28px) var(--page-gutter)
 			calc(env(safe-area-inset-bottom) + 32px);
 	}
 
@@ -47,7 +50,7 @@
 	}
 
 	.top {
-		margin: 0 0 calc(var(--space-s) * -1) -4px;
+		margin: -10px -4px var(--space-m);
 	}
 
 	h1 {

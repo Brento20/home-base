@@ -46,7 +46,7 @@
 <style>
 	.work {
 		position: relative;
-		border-radius: 24px;
+		border-radius: var(--radius-tile);
 	}
 
 	.body {
@@ -107,7 +107,7 @@
 
 	.chips li {
 		padding: 5px 10px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: color-mix(in srgb, var(--colour-accent) 7%, transparent);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		font-size: var(--text-caption);

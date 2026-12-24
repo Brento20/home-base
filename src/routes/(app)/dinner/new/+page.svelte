@@ -4,7 +4,6 @@
 	import { BLANK_RECIPE_FORM } from '#lib/features/recipes/recipe.js';
 	import RecipeForm from '#lib/features/recipes/RecipeForm.svelte';
 	import AssistBox from '#lib/ui/AssistBox.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -37,11 +36,7 @@
 	<title>Add a recipe · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/dinner"><Icon name="back" size={18} /> Dinner</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/dinner', name: 'Dinner' }} />
 
 {#if data.ai}
 	<AssistBox

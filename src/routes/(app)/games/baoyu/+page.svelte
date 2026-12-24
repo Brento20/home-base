@@ -1,4 +1,5 @@
 <script lang="ts">
+	import GameBar from '#lib/ui/GameBar.svelte';
 	/**
 	 * Mahjong: one game a day, three rounds of six pairs, and a jade treasure for finishing.
 	 * The table (board/table.ts, three.js and Rapier) loads only here. This page keeps the score:
@@ -523,15 +524,19 @@
 	<div class="mesh" aria-hidden="true"></div>
 	<div class="edge" aria-hidden="true"></div>
 
-	<nav class="bar" aria-label="Baoyu" bind:this={bar}>
-		<a class="button-quiet back" href="/"><Icon name="back" size={18} /> Today</a>
-		<h1 class="name">
-			{#if treasureTitle}{treasureTitle}{:else}<Icon name="tiles" size={20} />Baoyu{/if}
-		</h1>
-		<a class="round glass" href="/games/baoyu/cabinet" aria-label="The Jade Cabinet"
-			><Icon name="cabinet" size={21} /></a
-		>
-	</nav>
+	<GameBar
+		name={treasureTitle || 'Baoyu'}
+		icon={treasureTitle ? undefined : 'tiles'}
+		back={{ href: '/', name: 'Today' }}
+		edgeToEdge
+		bind:element={bar}
+	>
+		{#snippet tool()}
+			<a class="button-edit icon" href="/games/baoyu/cabinet" aria-label="The Jade Cabinet"
+				><Icon name="cabinet" size={20} /></a
+			>
+		{/snippet}
+	</GameBar>
 	<p class="status" class:faded={inTreasure} aria-hidden={inTreasure}>{statusLine}</p>
 	{#if reward?.stage === 'shown'}
 		<!-- The tile's character, large and faint behind it, once it's been turned over. -->
@@ -762,63 +767,20 @@
 			linear-gradient(var(--colour-ground), transparent 16%, transparent 80%, var(--colour-ground));
 	}
 
-	.bar {
+	/* Over the table. */
+	.mahjong > :global(.game-bar) {
 		position: absolute;
 		top: 0;
 		left: 0;
 		right: 0;
-		padding: calc(env(safe-area-inset-top) + 10px) 14px 0;
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		gap: 8px;
 		z-index: 3;
-	}
-
-	.back {
-		justify-self: start;
-	}
-
-	.name {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 21px;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
-		-webkit-touch-callout: none;
-	}
-
-	.name :global(svg) {
-		color: var(--colour-accent);
-	}
-
-	.round {
-		justify-self: end;
-		display: grid;
-		place-items: center;
-		width: var(--tap-target);
-		height: var(--tap-target);
-		border: 0;
-		border-radius: 50%;
-		color: var(--colour-text);
-		cursor: pointer;
-	}
-
-	.glass {
-		background: color-mix(in srgb, var(--colour-ground) 56%, transparent);
-		-webkit-backdrop-filter: blur(24px) saturate(150%);
-		backdrop-filter: blur(24px) saturate(150%);
-		box-shadow: 0 0 0 1.25px color-mix(in srgb, var(--colour-text) 14%, transparent);
 	}
 
 	.status {
 		position: absolute;
 		left: 0;
 		right: 0;
-		top: calc(env(safe-area-inset-top) + 64px);
+		top: calc(env(safe-area-inset-top) + 68px);
 		margin: 0;
 		text-align: center;
 		z-index: 3;
@@ -904,7 +866,7 @@
 	.loader-name {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 28px;
+		font-size: var(--text-page-title);
 		font-weight: var(--weight-display-l);
 		letter-spacing: var(--tracking-display-l);
 	}
@@ -1063,7 +1025,7 @@
 	.english {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 44px;
+		font-size: min(2.5882rem, 60px);
 		line-height: 1;
 		font-weight: var(--weight-display-l);
 		letter-spacing: -0.03em;
@@ -1071,7 +1033,7 @@
 
 	.names {
 		margin: 2px 0 0;
-		font-size: 17px;
+		font-size: var(--text-body);
 	}
 
 	/* Each half stays in one piece; wrapped, "sounds like" takes its own line without the dot. */

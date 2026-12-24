@@ -7,7 +7,6 @@
 	import { saveForm } from '#lib/ui/save.svelte.js';
 	import ProfileHeader from '#lib/features/friends/ProfileHeader.svelte';
 	import PublicFieldsCard from '#lib/features/friends/PublicFieldsCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -23,13 +22,7 @@
 	<title>{person.name} · home base</title>
 </svelte:head>
 
-<PageHeader title={person.name}>
-	{#snippet lead()}
-		<button class="button-quiet" type="button" onclick={() => history.back()}
-			><Icon name="back" size={18} /> Back</button
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader title={person.name} back={{ name: 'Back', onclick: () => history.back() }} />
 
 <div class="stack">
 	<ProfileHeader

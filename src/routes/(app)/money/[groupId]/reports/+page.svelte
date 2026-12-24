@@ -132,16 +132,11 @@
 	<title>Reports · {data.group.name} · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/money/{data.group.id}"
-			><Icon name="back" size={18} /> {data.group.name}</a
-		>
-	{/snippet}
+<PageHeader title={heading} back={{ href: `/money/${data.group.id}`, name: data.group.name }}>
 	{#snippet trailing()}
 		<button
 			type="button"
-			class="button-quiet filter-button"
+			class="button-edit filter-button"
 			class:on={hidden.size > 0}
 			onclick={openPicker}
 			aria-label={hidden.size ? `Filter: ${hidden.size} left out` : 'Filter categories'}
@@ -375,7 +370,7 @@
 		{#if data.paidBy.length > 1}
 			{@const paidTotal = data.paidBy.reduce((sum, row) => sum + row.cents, 0)}
 			<section aria-labelledby="paid-heading">
-				<h2 id="paid-heading" class="section-label caption-label">Who paid</h2>
+				<h2 id="paid-heading" class="group-title">Who paid</h2>
 				<div class="split" aria-hidden="true">
 					{#each data.paidBy as row, index (row.personId)}
 						<span
@@ -404,14 +399,14 @@
 
 		{#if !data.category && data.biggest.length > 0}
 			<section aria-labelledby="biggest-heading">
-				<h2 id="biggest-heading" class="section-label caption-label">Biggest spends</h2>
+				<h2 id="biggest-heading" class="group-title">Biggest spends</h2>
 				{@render drillList(data.biggest)}
 			</section>
 		{/if}
 	{/if}
 
 	<section aria-labelledby="other-heading">
-		<h2 id="other-heading" class="section-label caption-label">Other dates</h2>
+		<h2 id="other-heading" class="group-title">Other dates</h2>
 		<ul class="grouped">
 			<li>
 				<button type="button" class="grouped-row" onclick={() => (choosing = true)}>

@@ -6,7 +6,6 @@
 	import { enhance } from '$app/forms';
 	import { formatPostTime } from '#lib/time.js';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
@@ -36,13 +35,7 @@
 	<title>Hevy · home base</title>
 </svelte:head>
 
-<PageHeader title="Hevy">
-	{#snippet lead()}
-		<a class="button-quiet" href="/profile/preferences"
-			><Icon name="back" size={18} /> Preferences</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Hevy" back={{ href: '/profile/preferences', name: 'Preferences' }} />
 
 {#if !data.ready}
 	<p class="footer-note">Hevy isn’t set up on this server yet.</p>

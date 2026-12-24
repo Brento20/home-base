@@ -30,11 +30,7 @@
 	<title>{friend.name} · home base</title>
 </svelte:head>
 
-<PageHeader title={friend.name}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/profile"><Icon name="back" size={18} /> You &amp; friends</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={friend.name} back={{ href: '/profile', name: 'You & friends' }} />
 
 <div class="stack">
 	<ProfileHeader

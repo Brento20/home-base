@@ -276,9 +276,7 @@
 	{#if showEmail}<p class="email">Signed up as {account.email}</p>{/if}
 
 	{#if showActions}
-		<div class="form-actions">
-			<button class="button-primary" disabled={saving}>{saving ? 'Saving…' : submitLabel}</button>
-		</div>
+		<button class="button-primary" disabled={saving}>{saving ? 'Saving…' : submitLabel}</button>
 	{/if}
 </form>
 

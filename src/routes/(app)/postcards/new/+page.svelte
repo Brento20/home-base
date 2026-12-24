@@ -8,7 +8,6 @@
 	import { PLACEHOLDERS } from '#lib/copy/voice.js';
 	import PostComposer from '#lib/features/feed/PostComposer.svelte';
 	import { POSTCARD_MAX } from '#lib/features/friends/friends.js';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -24,11 +23,7 @@
 	<title>Send a postcard · home base</title>
 </svelte:head>
 
-<PageHeader title="Send a postcard">
-	{#snippet lead()}
-		<a class="button-quiet" href={back}><Icon name="back" size={18} /> Back</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Send a postcard" back={{ href: back, name: 'Back' }} />
 
 {#if data.friends.length === 0}
 	<p class="explain">

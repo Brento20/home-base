@@ -382,7 +382,7 @@
 		min-height: 52px;
 		margin-bottom: 8px;
 		padding: 0 14px 0 16px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		color: var(--colour-text);

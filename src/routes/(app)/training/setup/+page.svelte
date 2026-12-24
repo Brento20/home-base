@@ -25,7 +25,6 @@
 	import ActionDock from '#lib/ui/ActionDock.svelte';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import IconEtching from '#lib/icons/IconEtching.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { placeholderReel } from '#lib/ui/placeholder-reel.js';
 	import { save } from '#lib/ui/save.svelte.js';
@@ -111,17 +110,12 @@
 	<title>Set up training · home base</title>
 </svelte:head>
 
-<PageHeader title="Training">
-	{#snippet lead()}
-		{#if enhanced && step > 0 && !building.busy}
-			<button type="button" class="button-quiet" onclick={() => step--}
-				><Icon name="back" size={18} /> Back</button
-			>
-		{:else}
-			<a class="button-quiet" href="/training"><Icon name="back" size={18} /> Training</a>
-		{/if}
-	{/snippet}
-</PageHeader>
+<PageHeader
+	title="Set up training"
+	back={enhanced && step > 0 && !building.busy
+		? { name: 'Back', onclick: () => step-- }
+		: { href: '/training', name: 'Training' }}
+/>
 
 {#if enhanced && !building.busy}
 	<div
@@ -466,7 +460,7 @@
 		flex-direction: column;
 		gap: 6px;
 		padding: 12px 14px;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--colour-well);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}

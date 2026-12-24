@@ -150,7 +150,7 @@
 		<a class="button-quiet" href="/profile/preferences/calendars">Sync with Apple Calendar</a>
 	</p>
 {:else}
-	<Reveal of={list} placeholder={[92, 92, 92, 92]} radius={22} label="Loading plans">
+	<Reveal of={list} placeholder={[92, 92, 92, 92]} radius={24} label="Loading plans">
 		{#if groups.length === 0}
 			<div class="empty">
 				<span class="empty-motif"><IconEtching icon="calendar" /></span>

@@ -5,7 +5,6 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { saveForm } from '#lib/ui/save.svelte.js';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { formatDayLabel, todayISO } from '#lib/time.js';
 	import type { PageProps } from './$types';
@@ -24,11 +23,7 @@
 	<title>Manage friends · home base</title>
 </svelte:head>
 
-<PageHeader title="Manage friends">
-	{#snippet lead()}
-		<a class="button-quiet" href="/profile"><Icon name="back" size={18} /> You &amp; friends</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Manage friends" back={{ href: '/profile', name: 'You & friends' }} />
 
 {#if form?.message}<p class="field-error" role="alert">{form.message}</p>{/if}
 

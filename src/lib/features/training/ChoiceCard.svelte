@@ -22,7 +22,7 @@
 </script>
 
 <label class="choice" class:picked>
-	<GlassSurface radius={22} squish glow={picked} />
+	<GlassSurface radius={24} squish glow={picked} />
 	<input class="visually-hidden" type="radio" {name} {value} bind:group />
 	<span class="body">
 		{#if icon}<span class="badge" aria-hidden="true"><Icon name={icon} size={20} /></span>{/if}

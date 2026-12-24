@@ -16,14 +16,21 @@
 		busyLabel?: string;
 		saving?: boolean;
 		disabled?: boolean;
+		/** The id of the form it saves, when more of the page sits between the two. */
+		form?: string;
 	}
 
-	let { label, busyLabel = 'Saving…', saving = false, disabled = false }: Props = $props();
+	let { label, busyLabel = 'Saving…', saving = false, disabled = false, form }: Props = $props();
 	const keyboard = keyboardHeight();
 </script>
 
 <ActionDock lift={keyboard.current}>
-	<button class="button-primary act save" disabled={saving || disabled} {@attach working(saving)}>
+	<button
+		class="button-primary act save"
+		disabled={saving || disabled}
+		{form}
+		{@attach working(saving)}
+	>
 		{saving ? busyLabel : label}
 	</button>
 </ActionDock>

@@ -28,11 +28,7 @@
 	<title>Work expenses · home base</title>
 </svelte:head>
 
-<PageHeader title="Work expenses">
-	{#snippet lead()}
-		<a class="button-quiet" href="/money"><Icon name="back" size={18} /> Money</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Work expenses" back={{ href: '/money', name: 'Money' }} />
 
 <div class="period">
 	<a

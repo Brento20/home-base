@@ -4,7 +4,6 @@
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import SoloScreen from '#lib/ui/SoloScreen.svelte';
 	import type { PageProps } from './$types';
 
@@ -22,11 +21,8 @@
 <SoloScreen
 	title={heading}
 	lead="Ask someone in the home to send you an invite link. Open it on this phone, or paste it here."
+	back={{ href: '/setup', name: 'Back' }}
 >
-	{#snippet top()}
-		<a class="button-quiet" href="/setup"><Icon name="back" size={18} /> Back</a>
-	{/snippet}
-
 	<GlassCard>
 		<form novalidate method="POST" class="form-stack" use:enhance={opening.enhance}>
 			<label class="field">

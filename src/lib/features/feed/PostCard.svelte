@@ -38,7 +38,7 @@
 </script>
 
 <article class="post" class:full aria-labelledby="post-{post.id}-by">
-	<GlassSurface radius={26} />
+	<GlassSurface radius={28} />
 	<div class="body">
 		<header class="byline">
 			<Avatar person={author} size={38} ring />
@@ -105,7 +105,7 @@
 <style>
 	.post {
 		position: relative;
-		border-radius: 26px;
+		border-radius: var(--radius-card);
 	}
 
 	.body {
@@ -177,7 +177,7 @@
 	.photo {
 		display: block;
 		width: 100%;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--colour-press);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}
@@ -195,7 +195,7 @@
 		gap: 12px;
 		min-height: 52px;
 		padding: 8px 12px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-accent-soft);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
 		color: inherit;

@@ -34,6 +34,7 @@
 	import StampAlbum from './StampAlbum.svelte';
 	import StartCard from './StartCard.svelte';
 	import { puzzleDay } from '#lib/features/letterbox/game.js';
+	import GameBar from '#lib/ui/GameBar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import type { Profile } from '#lib/types.js';
@@ -384,22 +385,25 @@
 </svelte:head>
 
 <div class="page">
-	<nav
-		class="bar"
-		class:over-sky={screen === 'start'}
-		class:away={playing}
-		aria-label="Bin Chicken"
-	>
-		<a class="button-quiet back" href={out.href}><Icon name="back" size={18} /> {out.name}</a>
-		<h1 class="name"><Icon name="ibis" size={22} />Bin Chicken</h1>
-		<button
-			type="button"
-			class="round"
-			aria-label="Sound"
-			aria-pressed={kept.sound}
-			onclick={toggleSound}><Icon name={kept.sound ? 'sound' : 'muted'} size={21} /></button
+	<div class="bar" class:over-sky={screen === 'start'} class:away={playing}>
+		<GameBar
+			name="Bin Chicken"
+			icon="ibis"
+			back={{ href: out.href, name: out.name }}
+			edgeToEdge
+			overPicture={screen === 'start'}
 		>
-	</nav>
+			{#snippet tool()}
+				<button
+					type="button"
+					class="button-edit icon"
+					aria-label="Sound"
+					aria-pressed={kept.sound}
+					onclick={toggleSound}><Icon name={kept.sound ? 'sound' : 'muted'} size={20} /></button
+				>
+			{/snippet}
+		</GameBar>
+	</div>
 
 	<!-- The picnic, edge to edge. It keeps its place behind the results. -->
 	<div class="box" class:away={screen === 'results'} inert={screen === 'results'}>
@@ -551,95 +555,19 @@
 		-webkit-user-select: none;
 	}
 
-	.bar {
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		gap: 8px;
-		padding: calc(env(safe-area-inset-top) + 8px) 14px 8px;
-	}
-
-	.back {
-		justify-self: start;
-	}
-
-	.name {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 21px;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
-	}
-
-	.name :global(svg) {
-		color: var(--colour-accent);
-	}
-
-	.round {
-		justify-self: end;
-		display: grid;
-		place-items: center;
-		width: var(--tap-target);
-		height: var(--tap-target);
-		border: 0;
-		border-radius: 50%;
-		background: none;
-		color: var(--colour-text-muted);
-	}
-
-	/* Over the picnic, everything in it sits on a little tab of its own. */
+	/* Over the picnic, everything in it sits on a little tab of its own (.over-picture). */
 	.over-sky {
 		z-index: 3;
 	}
 
-	.over-sky > * {
-		height: 40px;
-		min-height: 0;
-		box-sizing: border-box;
-		border-radius: var(--radius-pill);
-		background: color-mix(in srgb, var(--colour-ground) 90%, transparent);
-		box-shadow:
-			var(--glass-highlight),
-			0 10px 22px -12px rgb(40 20 10 / 0.6);
-	}
-
-	.over-sky .back {
-		padding: 0 14px 0 9px;
-		color: var(--colour-text);
-	}
-
-	.over-sky .name {
-		padding: 0 15px 0 11px;
-		font-size: 19px;
-	}
-
-	.over-sky .round {
-		width: 40px;
-		color: var(--colour-text);
-	}
-
-	/* 40 to look at, 44 and more to touch. */
-	.over-sky .back,
-	.over-sky .round,
 	.pause {
 		position: relative;
 	}
 
-	.over-sky .back::after,
-	.over-sky .round::after,
 	.pause::after {
 		content: '';
 		position: absolute;
 		inset: -5px;
-	}
-
-	@media (max-width: 374px) {
-		.over-sky .name :global(svg) {
-			display: none;
-		}
 	}
 
 	/* The results are under it, so it keeps its room. */
@@ -691,7 +619,7 @@
 			0 18px 30px -8px rgb(40 20 10 / 0.55);
 		color: #2a2118;
 		font-family: var(--font-display);
-		font-size: 44px;
+		font-size: min(2.5882rem, 60px);
 		line-height: 1;
 		font-weight: var(--weight-display-l);
 		letter-spacing: var(--tracking-display-l);
@@ -801,9 +729,9 @@
 			var(--glass-highlight),
 			0 10px 22px -12px rgb(40 20 10 / 0.6);
 		font-family: var(--font-display);
-		font-size: 22px;
+		font-size: var(--text-headline);
 		line-height: 1;
-		font-weight: var(--weight-display-l);
+		font-weight: var(--weight-display-m);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -826,7 +754,7 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 		padding: 20px 20px 18px;
-		border-radius: 28px;
+		border-radius: var(--radius-card);
 		background: color-mix(in srgb, var(--colour-ground) 96%, transparent);
 		box-shadow:
 			var(--glass-highlight),
@@ -836,7 +764,7 @@
 	.paused {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 29px;
+		font-size: var(--text-page-title);
 		line-height: 1.05;
 		font-weight: var(--weight-display-l);
 	}

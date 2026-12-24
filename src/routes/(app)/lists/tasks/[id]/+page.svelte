@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/ui/PageHeader.svelte';
 	/**
 	 * A task's details, read-only: the same shape as a plan's page. Edit (top right) opens the
 	 * form; ticking it off and deleting are here, as everywhere else.
@@ -43,10 +44,9 @@
 	<title>{task.title} · home base</title>
 </svelte:head>
 
-<nav class="top-bar" aria-label="Task">
-	<a class="button-quiet back" href="/lists/tasks"><Icon name="back" size={18} /> Tasks</a>
-	<a class="button-edit" href="/lists/tasks/{task.id}/edit">Edit</a>
-</nav>
+<PageHeader back={{ href: '/lists/tasks', name: 'Tasks' }}>
+	{#snippet trailing()}<a class="button-edit" href="/lists/tasks/{task.id}/edit">Edit</a>{/snippet}
+</PageHeader>
 
 <article class="summary">
 	<header class="hero">
@@ -123,13 +123,6 @@
 <ConfirmDelete action="?/delete" label="Delete task" />
 
 <style>
-	.top-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin: -10px -4px var(--space-l) -4px;
-	}
-
 	.summary {
 		display: flex;
 		flex-direction: column;

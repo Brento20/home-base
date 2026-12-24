@@ -4,7 +4,6 @@
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
 	import { page } from '$app/state';
-	import Icon from '#lib/ui/Icon.svelte';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SoloScreen from '#lib/ui/SoloScreen.svelte';
@@ -24,12 +23,12 @@
 	<title>New password · home base</title>
 </svelte:head>
 
-<SoloScreen title={heading}>
-	{#snippet top()}
-		<a class="button-quiet back" href={fromProfile ? '/profile/details' : '/'}
-			><Icon name="back" size={18} /> {fromProfile ? 'Details and account' : 'Today'}</a
-		>
-	{/snippet}
+<SoloScreen
+	title={heading}
+	back={fromProfile
+		? { href: '/profile/details', name: 'Details and account' }
+		: { href: '/', name: 'Today' }}
+>
 	<GlassCard>
 		<form method="POST" class="form-stack" use:enhance={submitting.enhance}>
 			<PasswordField

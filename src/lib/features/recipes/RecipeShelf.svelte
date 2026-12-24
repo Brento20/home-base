@@ -139,7 +139,7 @@
 		width: 136px;
 		height: 100px;
 		margin-bottom: 4px;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		object-fit: cover;
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);

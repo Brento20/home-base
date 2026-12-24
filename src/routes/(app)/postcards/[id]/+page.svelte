@@ -21,13 +21,10 @@
 	<title>{data.mine ? 'Your postcard' : `Postcard from ${from.name}`} · home base</title>
 </svelte:head>
 
-<PageHeader title="Postcard">
-	{#snippet lead()}
-		<a class="button-quiet" href={back}
-			><Icon name="back" size={18} /> {data.mine && data.otherName ? data.otherName : 'Today'}</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader
+	title="Postcard"
+	back={{ href: back, name: data.mine && data.otherName ? data.otherName : 'Today' }}
+/>
 
 <PostcardCard
 	post={{ ...card, postcard: from }}
@@ -37,14 +34,17 @@
 	full
 />
 
-{#if !data.mine && from.profileId}
-	<a class="sender" href="/people/{from.profileId}">See {from.name}’s profile</a>
-{/if}
-
-{#if data.canSendBack}
-	<a class="button-secondary button-block send-back" href="/postcards/new?to={from.profileId}">
-		<Icon name="compose" size={18} /> Send one back
-	</a>
+{#if data.canSendBack || (!data.mine && from.profileId)}
+	<div class="next">
+		{#if data.canSendBack}
+			<a class="button-secondary" href="/postcards/new?to={from.profileId}">
+				<Icon name="compose" size={18} /> Send one back
+			</a>
+		{/if}
+		{#if !data.mine && from.profileId}
+			<a class="button-secondary" href="/people/{from.profileId}">See their profile</a>
+		{/if}
+	</div>
 {/if}
 
 <Conversation
@@ -72,19 +72,21 @@
 {/if}
 
 <style>
-	.sender {
-		display: inline-block;
-		margin-top: var(--space-s);
-		font-size: var(--text-small);
-		color: var(--colour-accent);
+	.next {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		margin-top: var(--space-m);
 	}
 
-	.send-back {
-		display: flex;
+	.next a {
+		flex: 1;
+		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		gap: 8px;
-		margin-top: var(--space-m);
+		padding-inline: 14px;
+		white-space: nowrap;
 	}
 
 	.note {

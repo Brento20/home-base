@@ -5,7 +5,6 @@
 	import { listNames } from '#lib/features/plans/plan-guests.js';
 	import { PLAN_TITLE_MAX } from '#lib/features/plans/plan-input.js';
 	import AssistBox from '#lib/ui/AssistBox.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -44,15 +43,10 @@
 	<title>New plan · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		{#if postId}
-			<a class="button-quiet" href="/feed/{postId}"><Icon name="back" size={18} /> Post</a>
-		{:else}
-			<a class="button-quiet" href="/plans"><Icon name="back" size={18} /> Plans</a>
-		{/if}
-	{/snippet}
-</PageHeader>
+<PageHeader
+	title={heading}
+	back={postId ? { href: `/feed/${postId}`, name: 'Post' } : { href: '/plans', name: 'Plans' }}
+/>
 
 {#if postId}
 	<p class="from-post">From the home feed. Pick a time and it’ll show on the post too.</p>

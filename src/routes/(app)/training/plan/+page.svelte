@@ -61,11 +61,10 @@
 	<title>{data.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={data.which === 'draft' ? 'Your plan' : 'Plan'}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/training"><Icon name="back" size={18} /> Training</a>
-	{/snippet}
-</PageHeader>
+<PageHeader
+	title={data.which === 'draft' ? 'Your plan' : 'Plan'}
+	back={{ href: '/training', name: 'Training' }}
+/>
 
 {#if redoing.busy}
 	<div class="building" role="status">
@@ -100,7 +99,7 @@
 		<section class="focus" aria-labelledby="focus-title">
 			<h3 id="focus-title" class="group-title">Where the work goes</h3>
 			<div class="focus-card">
-				<GlassSurface radius={26} />
+				<GlassSurface radius={28} />
 				<div class="focus-body">
 					<p class="focus-head">
 						<span class="side">Front</span>
@@ -122,7 +121,7 @@
 			<ol class="sessions">
 				{#each data.sessions as session (session.key)}
 					<li class="session" class:open={open === session.key}>
-						<GlassSurface radius={22} squish={open !== session.key} />
+						<GlassSurface radius={24} squish={open !== session.key} />
 						<button
 							type="button"
 							class="head"
@@ -282,7 +281,7 @@
 		gap: 6px;
 		margin-top: auto;
 		padding: 5px 10px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--colour-fill);
 		font-size: var(--text-caption);
 		font-weight: var(--weight-medium);
@@ -296,7 +295,7 @@
 		align-items: flex-start;
 		margin: 0;
 		padding: 12px 14px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
@@ -319,7 +318,7 @@
 
 	.focus-card {
 		position: relative;
-		border-radius: 26px;
+		border-radius: var(--radius-card);
 	}
 
 	/* A soft pool of the accent behind the figure, like light through the glass. */
@@ -394,7 +393,7 @@
 
 	.session {
 		position: relative;
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 	}
 
 	.head,
@@ -412,7 +411,7 @@
 		min-height: 68px;
 		padding: 12px 16px 12px 12px;
 		border: 0;
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 		background: none;
 		color: inherit;
 		font: inherit;
@@ -424,7 +423,7 @@
 	}
 
 	.open .head {
-		border-radius: 22px 22px 0 0;
+		border-radius: var(--radius-tile) var(--radius-tile) 0 0;
 		box-shadow: none;
 	}
 

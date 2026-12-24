@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SaveDock from '#lib/ui/SaveDock.svelte';
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import { untrack } from 'svelte';
@@ -7,7 +8,6 @@
 	import { describeDebt } from '#lib/features/expenses/describe.js';
 	import { centsToInput, currencySymbol } from '#lib/features/expenses/money.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { Debt } from '#lib/features/expenses/balances.js';
 	import type { PageProps } from './$types';
@@ -38,18 +38,11 @@
 	<title>Settle up · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/money/{data.group.id}"
-			><Icon name="back" size={18} /> {data.group.name}</a
-		>
-	{/snippet}
-</PageHeader>
-
-<p class="intro">
-	Record money you’ve paid each other outside the app, like a bank transfer. It moves the balance,
-	and isn’t counted as spending.
-</p>
+<PageHeader
+	title={heading}
+	back={{ href: `/money/${data.group.id}`, name: data.group.name }}
+	intro="Record money you’ve paid each other outside the app, like a bank transfer. It moves the balance, and isn’t counted as spending."
+/>
 
 {#if data.debts.length > 1}
 	<div class="suggestions" role="group" aria-label="Suggested repayments">
@@ -64,7 +57,7 @@
 	</div>
 {/if}
 
-<form method="POST" class="form-stack" use:enhance={saving.enhance}>
+<form method="POST" class="form-stack docked" use:enhance={saving.enhance}>
 	<fieldset class="field">
 		<legend class="field-label">Who paid</legend>
 		<div class="choice-pills">
@@ -123,20 +116,10 @@
 
 	{#if form?.message}<p class="form-message" role="alert">{form.message}</p>{/if}
 
-	<div class="form-actions">
-		<button class="button-primary" disabled={saving.busy}
-			>{saving.busy ? 'Saving…' : 'Record repayment'}</button
-		>
-	</div>
+	<SaveDock label="Record repayment" saving={saving.busy} />
 </form>
 
 <style>
-	.intro {
-		max-width: 36ch;
-		margin-bottom: var(--space-l);
-		color: var(--colour-text-muted);
-	}
-
 	.suggestions {
 		display: flex;
 		flex-wrap: wrap;

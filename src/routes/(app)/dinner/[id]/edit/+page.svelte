@@ -2,7 +2,6 @@
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import RecipeForm from '#lib/features/recipes/RecipeForm.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -14,12 +13,7 @@
 	<title>Edit {data.recipe.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/dinner/{data.recipe.id}"><Icon name="back" size={18} /> Recipe</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: `/dinner/${data.recipe.id}`, name: 'Recipe' }} />
 
 <RecipeForm
 	values={form?.values ?? data.values}

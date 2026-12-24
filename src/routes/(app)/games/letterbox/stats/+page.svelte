@@ -16,11 +16,7 @@
 	<title>Letterbox stats · home base</title>
 </svelte:head>
 
-<PageHeader title="Letterbox">
-	{#snippet lead()}
-		<a class="button-quiet" href="/home"><Icon name="back" size={18} /> Home</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Letterbox" back={{ href: '/home', name: 'Home' }} />
 
 {#if !data.ready}
 	<p class="muted">Letterbox isn’t set up here yet.</p>
@@ -105,7 +101,7 @@
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		margin: 0;
 		padding: 18px 6px;
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}
@@ -121,7 +117,7 @@
 	.numbers dd {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 28px;
+		font-size: var(--text-page-title);
 		line-height: 1;
 		font-weight: var(--weight-display-l);
 		font-variant-numeric: tabular-nums;
@@ -207,7 +203,7 @@
 		padding: 0 8px;
 		border-radius: 6px;
 		background: var(--colour-fill-strong);
-		font-size: 13px;
+		font-size: var(--text-caption);
 		font-weight: var(--weight-strong);
 		font-variant-numeric: tabular-nums;
 	}

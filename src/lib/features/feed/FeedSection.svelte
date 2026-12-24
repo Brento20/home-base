@@ -158,7 +158,7 @@
 	.arriving {
 		min-height: 180px;
 		margin-top: var(--space-m);
-		border-radius: 24px;
+		border-radius: var(--radius-tile);
 		background: var(--colour-fill);
 		opacity: 0.5;
 	}
@@ -191,7 +191,7 @@
 
 	.empty {
 		padding: var(--space-s) 0;
-		color: var(--colour-text-faint);
+		color: var(--colour-text-muted);
 	}
 
 	.empty a {

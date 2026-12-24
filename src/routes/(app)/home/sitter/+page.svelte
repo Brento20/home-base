@@ -14,7 +14,6 @@
 		SITTER_MESSAGE_MAX
 	} from '#lib/features/sitter/sitter.js';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import ShareLink from '#lib/ui/ShareLink.svelte';
 	import { addDays, formatDayLabel, todayISO } from '#lib/time.js';
@@ -48,16 +47,11 @@
 	<title>House-sitter link · home base</title>
 </svelte:head>
 
-<PageHeader title="House-sitter link">
-	{#snippet lead()}
-		<a class="button-quiet" href="/home"><Icon name="back" size={18} /> Home</a>
-	{/snippet}
-</PageHeader>
-
-<p class="explain">
-	Someone looking after the place gets one page with just what you pick. No account, nothing else of
-	your home, and never money.
-</p>
+<PageHeader
+	title="House-sitter link"
+	back={{ href: '/home', name: 'Home' }}
+	intro="Someone looking after the place gets one page with just what you pick. No account, nothing else of your home, and never money."
+/>
 
 <div class="stack">
 	<GlassCard>
@@ -91,19 +85,22 @@
 					<ul class="grouped">
 						{#each data.notes as note (note.id)}
 							<li>
-								<label class="grouped-row">
-									<input
-										type="checkbox"
-										name="notes"
-										value={note.id}
-										checked={picked.has(note.id)}
-									/>
+								<label class="grouped-row switch-row">
 									<span class="grouped-label">
 										{note.title}
 										{#if note.isSecret}<span class="grouped-sub"
 												>Secret: shown once they tap it</span
 											>{/if}
 									</span>
+									<input
+										class="hidden-input"
+										type="checkbox"
+										role="switch"
+										name="notes"
+										value={note.id}
+										checked={picked.has(note.id)}
+									/>
+									<span class="switch" aria-hidden="true"></span>
 								</label>
 							</li>
 						{/each}
@@ -111,10 +108,21 @@
 				</fieldset>
 			{/if}
 
-			<label class="field check">
-				<input type="checkbox" name="chores" checked={sent?.showChores ?? true} />
-				<span>Show the chores due before it ends</span>
-			</label>
+			<ul class="grouped">
+				<li>
+					<label class="grouped-row switch-row">
+						<span class="grouped-label">Show the chores due before it ends</span>
+						<input
+							class="hidden-input"
+							type="checkbox"
+							role="switch"
+							name="chores"
+							checked={sent?.showChores ?? true}
+						/>
+						<span class="switch" aria-hidden="true"></span>
+					</label>
+				</li>
+			</ul>
 
 			<label class="field">
 				<span class="field-label">Last day</span>
@@ -170,12 +178,6 @@
 </div>
 
 <style>
-	.explain {
-		max-width: 38ch;
-		margin-bottom: var(--space-l);
-		color: var(--colour-text-muted);
-	}
-
 	.stack {
 		display: flex;
 		flex-direction: column;
@@ -186,21 +188,6 @@
 		margin: 0;
 		padding: 0;
 		border: 0;
-	}
-
-	.grouped-row input,
-	.check input {
-		width: 20px;
-		height: 20px;
-		flex: none;
-		accent-color: var(--colour-accent);
-	}
-
-	.check {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		gap: 12px;
 	}
 
 	.danger {

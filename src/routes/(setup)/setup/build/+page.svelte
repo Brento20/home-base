@@ -3,7 +3,6 @@
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import HomeForm from '#lib/features/homes/HomeForm.svelte';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import SoloScreen from '#lib/ui/SoloScreen.svelte';
 	import type { PageProps } from './$types';
 
@@ -20,11 +19,8 @@
 <SoloScreen
 	title={heading}
 	lead="Give it a name. Once it’s built, invite people with a link from Home settings."
+	back={{ href: '/setup', name: 'Back' }}
 >
-	{#snippet top()}
-		<a class="button-quiet" href="/setup"><Icon name="back" size={18} /> Back</a>
-	{/snippet}
-
 	<GlassCard>
 		<HomeForm name={form?.name} errors={form?.errors} message={form?.message} />
 	</GlassCard>

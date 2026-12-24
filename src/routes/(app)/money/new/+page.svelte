@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SaveDock from '#lib/ui/SaveDock.svelte';
 	import { PLACEHOLDERS } from '#lib/copy/voice.js';
 	import { placeholderReel } from '#lib/ui/placeholder-reel.js';
 	import { pick } from '#lib/copy/pick.js';
@@ -6,7 +7,6 @@
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -25,13 +25,9 @@
 	<title>New group · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/money"><Icon name="back" size={18} /> Money</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/money', name: 'Money' }} />
 
-<form method="POST" class="form-stack" use:enhance={saving.enhance}>
+<form method="POST" class="form-stack docked" use:enhance={saving.enhance}>
 	<label class="field">
 		<span class="field-label">Group name</span>
 		<input
@@ -76,11 +72,7 @@
 
 	{#if form?.message}<p class="form-message" role="alert">{form.message}</p>{/if}
 
-	<div class="form-actions">
-		<button class="button-primary" disabled={saving.busy}
-			>{saving.busy ? 'Making…' : 'Make group'}</button
-		>
-	</div>
+	<SaveDock label="Make group" busyLabel="Making…" saving={saving.busy} />
 </form>
 
 <style>

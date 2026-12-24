@@ -77,11 +77,7 @@
 	<title>{shownName} · home base</title>
 </svelte:head>
 
-<PageHeader title="You &amp; friends">
-	{#snippet lead()}
-		<a class="button-quiet" href="/home"><Icon name="back" size={18} /> Home</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="You &amp; friends" back={{ href: '/home', name: 'Home' }} />
 
 <div class="stack">
 	<!-- Requests waiting on you come first: they're the thing to act on. -->
@@ -300,7 +296,7 @@
 		align-items: center;
 		gap: 6px;
 		padding: 6px 0;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		color: inherit;
 		text-align: center;
 		text-decoration: none;

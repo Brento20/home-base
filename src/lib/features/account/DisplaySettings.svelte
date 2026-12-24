@@ -150,7 +150,7 @@
 </script>
 
 <section class="display" aria-labelledby="calmer-heading">
-	<h2 id="calmer-heading" class="section-label caption-label">Calmer screens</h2>
+	<h2 id="calmer-heading" class="group-title">Calmer screens</h2>
 	<ul class="grouped">
 		<li>
 			<label class="grouped-row switch-row">
@@ -188,7 +188,7 @@
 		</li>
 	</ul>
 
-	<h2 class="section-label caption-label today-label" id="today-heading">Today</h2>
+	<h2 class="group-title today-label" id="today-heading">Today</h2>
 	<ul class="grouped" aria-labelledby="today-heading">
 		<li>
 			<label class="grouped-row switch-row">
@@ -258,7 +258,7 @@
 		</li>
 	</ul>
 
-	<h2 class="section-label caption-label today-label" id="fun-heading">Just for fun</h2>
+	<h2 class="group-title today-label" id="fun-heading">Just for fun</h2>
 	<ul class="grouped" aria-labelledby="fun-heading">
 		<li>
 			<label class="grouped-row switch-row">
@@ -357,7 +357,7 @@
 		{/if}
 	</ul>
 
-	<h2 class="section-label caption-label today-label" id="money-heading">Money</h2>
+	<h2 class="group-title today-label" id="money-heading">Money</h2>
 	<ul class="grouped" aria-labelledby="money-heading">
 		<li class="grouped-row stacked">
 			<span class="grouped-label" id="nudge-label"
@@ -392,10 +392,6 @@
 <style>
 	.display {
 		margin-top: var(--space-2xl);
-	}
-
-	.section-label {
-		margin: 0 0 10px 4px;
 	}
 
 	.today-label {

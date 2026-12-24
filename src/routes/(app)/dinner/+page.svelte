@@ -102,12 +102,9 @@
 	<title>Plan dinner · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/"><Icon name="back" size={18} /> Today</a>
-	{/snippet}
+<PageHeader title={heading} back={{ href: '/', name: 'Today' }}>
 	{#snippet trailing()}
-		<a class="button-quiet" href="/lists/dinners">Shop for dinners</a>
+		<a class="button-edit" href="/lists/dinners">Shop for dinners</a>
 	{/snippet}
 	{#snippet action()}
 		<RoundButton icon="plus" label="Add a recipe" href="/dinner/new" />
@@ -409,7 +406,7 @@
 		flex-direction: column;
 		gap: var(--space-m);
 		padding: var(--space-m);
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 		background: var(--colour-press);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		animation: open-down 320ms cubic-bezier(0.22, 1, 0.36, 1);

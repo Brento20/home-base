@@ -9,7 +9,6 @@
 	import { enhance } from '$app/forms';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
@@ -78,13 +77,7 @@
 	<title>Calendars · home base</title>
 </svelte:head>
 
-<PageHeader title="Calendars">
-	{#snippet lead()}
-		<a class="button-quiet" href="/profile/preferences"
-			><Icon name="back" size={18} /> Preferences</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Calendars" back={{ href: '/profile/preferences', name: 'Preferences' }} />
 
 {#if data.sampleMode}
 	<p class="footer-note">Calendar sync is off on sample data.</p>

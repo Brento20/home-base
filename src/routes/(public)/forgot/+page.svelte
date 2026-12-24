@@ -4,7 +4,6 @@
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import SoloScreen from '#lib/ui/SoloScreen.svelte';
 	import type { PageProps } from './$types';
 
@@ -28,11 +27,11 @@
 		{#snippet footer()}<a href="/login">Back to sign in</a>{/snippet}
 	</SoloScreen>
 {:else}
-	<SoloScreen title={heading} lead="We’ll email you a link to set a new one.">
-		{#snippet top()}
-			<a class="button-quiet" href="/login"><Icon name="back" size={18} /> Sign in</a>
-		{/snippet}
-
+	<SoloScreen
+		title={heading}
+		lead="We’ll email you a link to set a new one."
+		back={{ href: '/login', name: 'Sign in' }}
+	>
 		<GlassCard>
 			<form method="POST" class="form-stack" use:enhance={submitting.enhance}>
 				<label class="field">

@@ -5,7 +5,6 @@
 	 * A hidden note's photos stay blurred until Show. Edit is at the top.
 	 */
 	import LinkedText from '#lib/features/plans/LinkedText.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { NotePhoto } from '#lib/types.js';
 	import type { PageProps } from './$types';
@@ -30,12 +29,9 @@
 	<title>{data.note.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={data.note.title}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/home"><Icon name="back" size={18} /> Home</a>
-	{/snippet}
+<PageHeader title={data.note.title} back={{ href: '/home', name: 'Home' }}>
 	{#snippet trailing()}
-		<a class="button-quiet" href="/home/notes/{data.note.id}">Edit</a>
+		<a class="button-edit" href="/home/notes/{data.note.id}">Edit</a>
 	{/snippet}
 </PageHeader>
 

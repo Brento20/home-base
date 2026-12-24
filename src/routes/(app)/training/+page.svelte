@@ -46,11 +46,7 @@
 	<title>Training · home base</title>
 </svelte:head>
 
-<PageHeader title="Training">
-	{#snippet lead()}
-		<a class="button-quiet" href="/"><Icon name="back" size={18} /> Today</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Training" back={{ href: '/', name: 'Today' }} />
 
 <div class="training">
 	<!-- The one thing that matters now. -->
@@ -99,7 +95,7 @@
 	{#if data.active}
 		<!-- The week, as seven dots on a strip of glass: the session letter on training days, ticked when done. -->
 		<div class="week-strip">
-			<GlassSurface radius={26} />
+			<GlassSurface radius={28} />
 			<ol class="week" aria-label="This week">
 				{#each data.week as day (day.date)}
 					<li
@@ -121,7 +117,7 @@
 
 		{#if data.note}
 			<div class="check-in">
-				<GlassSurface radius={22} />
+				<GlassSurface radius={24} />
 				<div class="check-in-body">
 					<p class="caption-label">Check-in</p>
 					<p class="check-in-text">{data.note.text}</p>
@@ -183,7 +179,7 @@
 					colour="var(--colour-accent)"
 					title="Kilograms lifted by week"
 					format={formatVolume}
-					formatShort={(kg) => (kg >= 1000 ? `${Math.round(kg / 100) / 10}t` : `${kg}`)}
+					formatShort={(kg) => `${Math.round(kg / 100) / 10}t`}
 					idle="Tap a week to see what you lifted"
 					readout={(column) => `Week of ${column.label}: ${formatVolume(column.value)}`}
 					headings={['Week of', 'Lifted']}
@@ -242,7 +238,7 @@
 
 	.week-strip {
 		position: relative;
-		border-radius: 26px;
+		border-radius: var(--radius-card);
 	}
 
 	.week {
@@ -306,7 +302,7 @@
 
 	.check-in {
 		position: relative;
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 	}
 
 	.check-in-body {
@@ -408,7 +404,7 @@
 		width: fit-content;
 		margin-top: 4px;
 		padding: 2px 8px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--colour-accent);
 		color: var(--colour-on-accent);
 		font-size: var(--text-micro);

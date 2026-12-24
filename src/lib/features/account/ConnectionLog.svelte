@@ -54,7 +54,7 @@
 </script>
 
 <section aria-labelledby="connection-heading">
-	<h2 id="connection-heading" class="section-label caption-label">Connection</h2>
+	<h2 id="connection-heading" class="visually-hidden">Connection</h2>
 	{#if entries.length === 0}
 		<p class="quiet">Nothing slow on this phone lately. Anything over 1.5 seconds shows up here.</p>
 	{:else}
@@ -84,13 +84,8 @@
 </section>
 
 <style>
-	section {
-		margin-top: var(--space-xl);
-	}
-
 	.quiet {
 		color: var(--colour-text-muted);
-		font-size: var(--text-small);
 	}
 
 	.actions {

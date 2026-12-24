@@ -43,7 +43,7 @@
 {/snippet}
 
 <div class="tile" class:tint class:small>
-	<GlassSurface radius={20} />
+	<GlassSurface radius={18} />
 	<div class="body">
 		<div class="top">
 			<span class="label">{label}</span>
@@ -60,7 +60,7 @@
 <style>
 	.tile {
 		position: relative;
-		border-radius: 20px;
+		border-radius: var(--radius-field);
 		min-width: 0;
 	}
 
@@ -152,7 +152,7 @@
 	.badge {
 		flex: none;
 		padding: 3px 8px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--colour-accent);
 		color: var(--colour-on-accent);
 		font-size: var(--text-micro);

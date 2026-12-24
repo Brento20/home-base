@@ -44,11 +44,7 @@
 	<title>{task.title} · home base</title>
 </svelte:head>
 
-<PageHeader title={task.title}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/"><Icon name="back" size={18} /> Today</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={task.title} back={{ href: '/', name: 'Today' }} />
 
 <div class="cook">
 	<dl class="facts">
@@ -186,7 +182,7 @@
 		flex-direction: column;
 		gap: 6px;
 		padding: var(--space-m);
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 		background: var(--colour-accent-soft);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
 	}

@@ -29,11 +29,7 @@
 	<title>New task · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/lists/tasks"><Icon name="back" size={18} /> Tasks</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/lists/tasks', name: 'Tasks' }} />
 
 <!-- Workouts are tasks too, built on a page of their own from your Hevy exercises. -->
 <a class="workout-link" href="/workout/new">

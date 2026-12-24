@@ -1,4 +1,5 @@
 <script lang="ts">
+	import GameBar from '#lib/ui/GameBar.svelte';
 	/**
 	 * Letterbox: guess today's five-letter word in six. Everyone gets the same word, new at 2am
 	 * Sydney time. Each guess goes to the server (which alone knows the word) and comes back as
@@ -278,30 +279,31 @@
 <svelte:window onkeydown={keydown} />
 
 {#if !data.ready || !play}
-	<nav class="bar" aria-label="Letterbox">
-		<a class="button-quiet" href="/"><Icon name="back" size={18} /> Today</a>
-	</nav>
+	<GameBar name="Letterbox" icon="mailbox" back={{ href: '/', name: 'Today' }} />
 	<p class="off">Letterbox isn’t set up here yet.</p>
 {:else}
 	<div class="game">
-		<nav class="bar" aria-label="Letterbox">
-			<a class="button-quiet back" href="/"><Icon name="back" size={18} /> Today</a>
-			<h1 class="name">
-				<Icon name="mailbox" size={20} />Letterbox <span class="number">#{play.number}</span>
-			</h1>
-			{#if showResult}
-				<a class="round" href="/games/letterbox/stats" aria-label="Your stats"
-					><Icon name="chart" size={22} /></a
-				>
-			{:else}
-				<button
-					type="button"
-					class="round"
-					aria-label="How to play"
-					onclick={() => (helpOpen = true)}><Icon name="info" size={22} /></button
-				>
-			{/if}
-		</nav>
+		<GameBar
+			name="Letterbox"
+			icon="mailbox"
+			note="#{play.number}"
+			back={{ href: '/', name: 'Today' }}
+		>
+			{#snippet tool()}
+				{#if showResult}
+					<a class="button-edit icon" href="/games/letterbox/stats" aria-label="Your stats"
+						><Icon name="chart" size={20} /></a
+					>
+				{:else}
+					<button
+						type="button"
+						class="button-edit icon"
+						aria-label="How to play"
+						onclick={() => (helpOpen = true)}><Icon name="info" size={20} /></button
+					>
+				{/if}
+			{/snippet}
+		</GameBar>
 
 		{#if !showResult}
 			<div class="play">
@@ -542,52 +544,6 @@
 		display: none;
 	}
 
-	.bar {
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		gap: 8px;
-	}
-
-	.back {
-		justify-self: start;
-	}
-
-	.name {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 21px;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
-	}
-
-	.name :global(svg) {
-		color: var(--colour-accent);
-	}
-
-	.number {
-		font-family: var(--font-sans);
-		font-size: var(--text-small);
-		font-weight: var(--weight-regular);
-		color: var(--colour-text-muted);
-	}
-
-	.round {
-		justify-self: end;
-		display: grid;
-		place-items: center;
-		width: var(--tap-target);
-		height: var(--tap-target);
-		border: 0;
-		border-radius: 50%;
-		background: none;
-		color: var(--colour-text-muted);
-		cursor: pointer;
-	}
-
 	.off {
 		margin-top: var(--space-l);
 		color: var(--colour-text-muted);
@@ -695,10 +651,10 @@
 	.result-words h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 34px;
+		font-size: var(--text-event-title);
 		line-height: 1;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
+		font-weight: var(--weight-display-xl);
+		letter-spacing: var(--tracking-display-xl);
 	}
 
 	.note {
@@ -748,7 +704,7 @@
 		gap: 12px;
 		min-height: 60px;
 		padding: 8px 14px 8px 16px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}
@@ -848,7 +804,7 @@
 		min-height: 64px;
 		padding: 10px 16px;
 		border: 0;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		color: var(--colour-text);

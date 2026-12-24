@@ -24,11 +24,7 @@
 	<title>{data.session.title} · home base</title>
 </svelte:head>
 
-<PageHeader title="Session">
-	{#snippet lead()}
-		<a class="button-quiet" href="/training"><Icon name="back" size={18} /> Training</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Session" back={{ href: '/training', name: 'Training' }} />
 
 <div class="session">
 	<TrainingHero
@@ -144,7 +140,7 @@
 
 	.lifts-card {
 		position: relative;
-		border-radius: 24px;
+		border-radius: var(--radius-tile);
 	}
 
 	.lifts {

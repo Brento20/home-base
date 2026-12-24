@@ -4,7 +4,6 @@
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SoloScreen from '#lib/ui/SoloScreen.svelte';
 	import type { PageProps } from './$types';
@@ -20,11 +19,7 @@
 	<title>Sign in · home base</title>
 </svelte:head>
 
-<SoloScreen title={heading}>
-	{#snippet top()}
-		<a class="button-quiet" href="/welcome"><Icon name="back" size={18} /> Back</a>
-	{/snippet}
-
+<SoloScreen title={heading} back={{ href: '/welcome', name: 'Back' }}>
 	{#if data.sampleMode}
 		<p class="aside">
 			Supabase isn’t connected yet, so the app is running on sample data. Add the keys in

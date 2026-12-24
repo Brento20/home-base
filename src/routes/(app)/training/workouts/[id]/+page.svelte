@@ -13,7 +13,6 @@
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import type { LinePoint } from '#lib/ui/charts/scale.js';
 	import { formatPostTime } from '#lib/time.js';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -81,11 +80,7 @@
 	<title>{data.workout.title} · home base</title>
 </svelte:head>
 
-<PageHeader title="Workout">
-	{#snippet lead()}
-		<a class="button-quiet" href="/training"><Icon name="back" size={18} /> Training</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Workout" back={{ href: '/training', name: 'Training' }} />
 
 <div class="workout">
 	<TrainingHero
@@ -351,7 +346,7 @@
 
 	.lifts-card {
 		position: relative;
-		border-radius: 24px;
+		border-radius: var(--radius-tile);
 	}
 
 	.exercises {
@@ -408,7 +403,7 @@
 
 	.badge {
 		padding: 2px 8px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--colour-accent);
 		color: var(--colour-on-accent);
 		font-size: var(--text-micro);

@@ -172,7 +172,7 @@
 		width: 100%;
 		max-height: 420px;
 		object-fit: cover;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}
 

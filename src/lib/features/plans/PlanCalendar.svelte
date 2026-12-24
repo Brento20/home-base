@@ -216,7 +216,7 @@
 		ontouchend={onTouchEnd}
 		ontouchcancel={() => (touchStart = null)}
 	>
-		<GlassSurface radius={26} />
+		<GlassSurface radius={28} />
 		{#key month}
 			<div
 				class="grid"
@@ -368,7 +368,7 @@
 
 	.grid-card {
 		position: relative;
-		border-radius: 26px;
+		border-radius: var(--radius-card);
 	}
 
 	.grid-card {

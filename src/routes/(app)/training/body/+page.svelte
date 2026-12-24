@@ -69,11 +69,7 @@
 	<title>Body · home base</title>
 </svelte:head>
 
-<PageHeader title="Body">
-	{#snippet lead()}
-		<a class="button-quiet" href="/training"><Icon name="back" size={18} /> Training</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Body" back={{ href: '/training', name: 'Training' }} />
 
 <div class="page">
 	{#if data.problem}<p class="field-error" role="alert">{data.problem}</p>{/if}
@@ -320,7 +316,7 @@
 
 	.heart-card {
 		position: relative;
-		border-radius: 24px;
+		border-radius: var(--radius-tile);
 	}
 
 	.heart-body {
@@ -406,7 +402,7 @@
 		flex-direction: column;
 		gap: 6px;
 		padding: 12px 14px;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--colour-well);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}

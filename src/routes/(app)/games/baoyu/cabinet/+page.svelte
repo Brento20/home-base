@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/ui/PageHeader.svelte';
 	/**
 	 * The Jade Cabinet: every tile's place on its family's shelf, in the cabinet's order. Found
 	 * treasures rest face up (pictures drawn by the game's own table, tools/make-mahjong-tiles.mjs)
@@ -14,7 +15,6 @@
 	import { page } from '$app/state';
 	import { nextGameLine } from '#lib/features/mahjong/day.js';
 	import { FAMILIES, TILES, TILE_COUNT } from '#lib/features/mahjong/tiles.js';
-	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -142,18 +142,14 @@
 </svelte:head>
 
 <div class="cabinet">
-	<nav class="top" aria-label="The Jade Cabinet">
-		<button type="button" class="button-quiet" onclick={back}
-			><Icon name="back" size={18} /> {backLabel}</button
-		>
-	</nav>
+	<PageHeader
+		title="The Jade Cabinet"
+		back={{ name: backLabel, onclick: back }}
+		intro="Each tile you collect comes with a short story. Finish a day’s game to add one."
+	/>
 
-	<header class="head">
-		<h1>The Jade Cabinet</h1>
-		<p class="count"><strong>{data.collected} of {TILE_COUNT} collected</strong></p>
-		<p class="intro">
-			Each tile you collect comes with a short story. Finish a day’s game to add one.
-		</p>
+	<div class="head">
+		<p class="count">{data.collected} of {TILE_COUNT} collected</p>
 		{#if complete}
 			<div class="complete" role="status">
 				<p><strong>All 42 collected.</strong> Every story is yours to read.</p>
@@ -165,7 +161,7 @@
 				{#if action}<a class="button-primary" href="/games/baoyu">{action}</a>{/if}
 			</div>
 		{/if}
-	</header>
+	</div>
 
 	{#each FAMILIES as family (family.name)}
 		<section class="shelf" aria-labelledby="family-{family.name}">
@@ -239,44 +235,15 @@
 		padding-bottom: var(--space-xl, 48px);
 	}
 
-	.top {
-		position: sticky;
-		top: calc(env(safe-area-inset-top) + 6px);
-		z-index: 2;
-		width: fit-content;
-	}
-
-	.top button {
-		background: color-mix(in srgb, var(--colour-ground) 60%, transparent);
-		-webkit-backdrop-filter: blur(20px) saturate(150%);
-		backdrop-filter: blur(20px) saturate(150%);
-		border-radius: 999px;
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--colour-text) 12%, transparent);
-	}
-
 	.head {
 		display: grid;
 		gap: 8px;
-		padding: var(--space-m) 0 var(--space-s, 8px);
-	}
-
-	h1 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 34px;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
 	}
 
 	.count {
 		margin: 0;
+		font-weight: var(--weight-medium);
 		font-variant-numeric: tabular-nums;
-	}
-
-	.intro {
-		margin: 0;
-		color: var(--colour-text-muted);
-		line-height: 1.6;
 	}
 
 	.complete,
@@ -286,8 +253,11 @@
 		justify-items: start;
 		margin-top: var(--space-s, 8px);
 		padding: var(--space-m);
-		border-radius: 20px;
-		background: color-mix(in srgb, var(--colour-accent) 12%, transparent);
+		border-radius: var(--radius-tile);
+		background: var(--glass-body);
+		box-shadow:
+			inset 0 0 0 var(--hairline) var(--colour-separator),
+			var(--glass-highlight);
 	}
 
 	.complete p,
@@ -315,15 +285,15 @@
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 21px;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
+		font-size: var(--text-headline);
+		font-weight: var(--weight-display-m);
+		letter-spacing: var(--tracking-display-m);
 	}
 
 	h2 span {
 		margin-left: 4px;
 		font-family: var(--font-sans);
-		font-size: 16px;
+		font-size: var(--text-body);
 		font-weight: var(--weight-regular);
 		color: var(--colour-text-muted);
 	}
@@ -407,7 +377,7 @@
 
 	.label {
 		min-height: 1.3em;
-		font-size: 12px;
+		font-size: var(--text-caption);
 		line-height: 1.3;
 		white-space: nowrap;
 	}
@@ -497,7 +467,7 @@
 		z-index: 4;
 		margin: 0;
 		padding: 12px 18px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		max-width: calc(100vw - 40px);
 		text-align: center;
 		animation: rise 220ms ease both;

@@ -41,8 +41,9 @@
 		margin: 0;
 		padding: 0;
 		overflow: hidden;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 		list-style: none;
 	}
 

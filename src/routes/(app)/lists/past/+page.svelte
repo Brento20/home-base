@@ -23,11 +23,7 @@
 	<title>Past lists · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/lists"><Icon name="back" size={18} /> Lists</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/lists', name: 'Lists' }} />
 
 {#if data.lists.length === 0}
 	<p class="empty">Finished lists will show up here.</p>

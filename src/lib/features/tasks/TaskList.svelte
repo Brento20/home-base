@@ -140,7 +140,7 @@
 	.who {
 		display: flex;
 		padding: 2px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}
@@ -151,7 +151,7 @@
 		place-items: center;
 		min-height: 30px;
 		padding: 0 12px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-size: var(--text-caption);
 		font-weight: var(--weight-medium);
 		color: var(--colour-text-muted);

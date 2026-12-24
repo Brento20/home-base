@@ -2,7 +2,6 @@
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import NoteForm from '#lib/features/notes/NoteForm.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -36,11 +35,7 @@
 	<title>New note · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/home"><Icon name="back" size={18} /> Home</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/home', name: 'Home' }} />
 
 <NoteForm
 	action=""

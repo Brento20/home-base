@@ -117,7 +117,7 @@
 		right: -6px;
 		min-width: 200px;
 		padding: 6px;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--surface-raised);
 		box-shadow:
 			inset 0 0 0 var(--hairline) var(--colour-separator-strong),

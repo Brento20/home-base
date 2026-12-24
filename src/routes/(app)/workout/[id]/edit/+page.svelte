@@ -1,7 +1,6 @@
 <script lang="ts">
 	import WorkoutEditor from '#lib/features/hevy/WorkoutEditor.svelte';
 	import type { Workout } from '#lib/features/hevy/workout.js';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -15,12 +14,7 @@
 	<title>Edit workout · home base</title>
 </svelte:head>
 
-<PageHeader title="Edit workout">
-	{#snippet lead()}
-		<a class="button-quiet" href="/workout/{data.task.id}"><Icon name="back" size={18} /> Workout</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Edit workout" back={{ href: `/workout/${data.task.id}`, name: 'Workout' }} />
 
 {#key form}
 	<WorkoutEditor

@@ -80,20 +80,13 @@
 	<title>Apple Health · home base</title>
 </svelte:head>
 
-<PageHeader title="Apple Health">
-	{#snippet lead()}
-		<a class="button-quiet" href="/profile/preferences">
-			<Icon name="back" size={18} /> Preferences
-		</a>
-	{/snippet}
-</PageHeader>
+<PageHeader
+	title="Apple Health"
+	back={{ href: '/profile/preferences', name: 'Preferences' }}
+	intro="Your heart rate and energy from your Apple Watch, on each workout in Training. An iPhone Shortcut sends them after you train. Only you see them."
+/>
 
 <div class="health">
-	<p class="lead">
-		Your heart rate and energy from your Apple Watch, on each workout in Training. An iPhone
-		Shortcut sends them after you train. Only you see them.
-	</p>
-
 	{#if data.link && !key}
 		<section aria-labelledby="status-heading">
 			<h2 id="status-heading" class="group-title">
@@ -125,7 +118,7 @@
 	{/if}
 
 	<section aria-labelledby="steps-heading">
-		<h2 id="steps-heading" class="group-title">Set it up</h2>
+		<h2 id="steps-heading" class="section-label caption-label">Set it up</h2>
 		{#if data.link?.lastPostAt && !data.link.lastNote && !showSteps && !key}
 			<button type="button" class="button-quiet show-steps" onclick={() => (showSteps = true)}>
 				Set it up again
@@ -280,11 +273,6 @@
 		gap: var(--space-xl);
 	}
 
-	.lead {
-		margin: calc(-1 * var(--space-m)) 0 0;
-		color: var(--colour-text-muted);
-	}
-
 	.private {
 		display: inline-flex;
 		align-items: center;
@@ -395,7 +383,7 @@
 		align-items: flex-start;
 		margin: var(--space-m) 0 0;
 		padding: 12px 14px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		font-size: var(--text-small);
 		color: var(--colour-text);

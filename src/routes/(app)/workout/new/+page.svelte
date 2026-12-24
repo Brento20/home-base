@@ -1,9 +1,9 @@
 <script lang="ts">
+	import IconEtching from '#lib/icons/IconEtching.svelte';
 	import { GOALS, KITS, TIMES } from '#lib/features/hevy/builder.js';
 	import WorkoutEditor from '#lib/features/hevy/WorkoutEditor.svelte';
 	import type { Workout } from '#lib/features/hevy/workout.js';
 	import AssistBox from '#lib/ui/AssistBox.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -27,15 +27,11 @@
 	<title>New workout · home base</title>
 </svelte:head>
 
-<PageHeader title="New workout">
-	{#snippet lead()}
-		<a class="button-quiet" href="/lists/tasks"><Icon name="back" size={18} /> Tasks</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="New workout" back={{ href: '/lists/tasks', name: 'Tasks' }} />
 
 {#if !data.connected}
 	<div class="connect">
-		<Icon name="dumbbell" size={28} />
+		<span class="empty-motif"><IconEtching icon="dumbbell" /></span>
 		<p>
 			Workouts are built from your own Hevy exercises and sent to your Hevy as a routine. Connect it
 			first: it takes a minute.
@@ -134,11 +130,18 @@
 	.connect {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
+		align-items: flex-start;
 		gap: var(--space-m);
-		padding: var(--space-xl) var(--space-l);
-		text-align: center;
+		max-width: 34ch;
 		color: var(--colour-text-muted);
+	}
+
+	/* Empty screens get the cards' etched drawing, bolder, as their picture. */
+	.empty-motif {
+		display: block;
+		width: 64px;
+		--motif-colour: var(--colour-text);
+		--motif-opacity: 0.22;
 	}
 
 	.connect p {

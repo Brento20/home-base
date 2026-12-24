@@ -47,11 +47,7 @@
 	<title>{data.title} · home base</title>
 </svelte:head>
 
-<PageHeader title="Lift">
-	{#snippet lead()}
-		<a class="button-quiet" href="/training"><Icon name="back" size={18} /> Training</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Lift" back={{ href: '/training', name: 'Training' }} />
 
 <div class="lift-page">
 	<TrainingHero eyebrow={data.muscle ? muscleName(data.muscle) : 'Lift'} title={data.title}>

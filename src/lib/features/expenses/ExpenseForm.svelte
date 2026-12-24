@@ -632,7 +632,7 @@
 		max-height: 88dvh;
 		padding: 12px;
 		border: none;
-		border-radius: 20px;
+		border-radius: var(--radius-field);
 		background: var(--colour-surface, #111);
 	}
 

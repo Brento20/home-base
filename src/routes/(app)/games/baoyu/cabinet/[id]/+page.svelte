@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/ui/PageHeader.svelte';
 	/**
 	 * A treasure's story: the tile, its names and how to say it, then the story, its meaning, a
 	 * little Mandarin, a moment of reflection, a curiosity, and where it all comes from. Written
@@ -85,11 +86,7 @@
 </svelte:head>
 
 <div class="reader">
-	<nav class="top" aria-label="Story">
-		<button type="button" class="button-quiet" onclick={leave}
-			><Icon name="back" size={18} /> {fromCabinet ? 'Cabinet' : 'Baoyu'}</button
-		>
-	</nav>
+	<PageHeader back={{ name: fromCabinet ? 'Cabinet' : 'Baoyu', onclick: leave }} />
 
 	{#if data.locked}
 		<div class="closed">
@@ -238,20 +235,10 @@
 		padding-bottom: var(--space-xl, 48px);
 	}
 
-	/* A small glass Back that stays at the top while you read. */
-	.top {
-		position: sticky;
-		top: calc(env(safe-area-inset-top) + 6px);
-		z-index: 3;
-		width: fit-content;
-	}
-
-	.top button {
-		background: color-mix(in srgb, var(--colour-ground) 60%, transparent);
-		-webkit-backdrop-filter: blur(20px) saturate(150%);
-		backdrop-filter: blur(20px) saturate(150%);
-		border-radius: 999px;
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--colour-text) 12%, transparent);
+	/* The warm light starts behind the back link. */
+	.reader > :global(.page-header) {
+		position: relative;
+		z-index: 1;
 	}
 
 	/* The top: the live tile over its character, large and faint, on a pool of warm light. */
@@ -260,8 +247,8 @@
 		display: grid;
 		justify-items: center;
 		text-align: center;
-		margin: -56px calc(-1 * var(--page-gutter)) 0;
-		padding: 64px var(--page-gutter) 26px;
+		margin: -70px calc(-1 * var(--page-gutter)) 0;
+		padding: 78px var(--page-gutter) 26px;
 		background: radial-gradient(
 			90% 60% at 50% 34%,
 			color-mix(in srgb, var(--glow-one) 26%, transparent),
@@ -345,7 +332,7 @@
 		position: relative;
 		margin: 6px 0 0;
 		font-family: var(--font-display);
-		font-size: 44px;
+		font-size: min(2.5882rem, 60px);
 		line-height: 1;
 		font-weight: var(--weight-display-l);
 		letter-spacing: -0.03em;
@@ -354,7 +341,7 @@
 	.names {
 		position: relative;
 		margin: 10px 0 0;
-		font-size: 17px;
+		font-size: var(--text-body);
 	}
 
 	.sounds,
@@ -370,7 +357,7 @@
 	.sounds {
 		position: relative;
 		margin: 2px 0 0;
-		font-size: 15px;
+		font-size: var(--text-small);
 	}
 
 	.meta {
@@ -385,7 +372,7 @@
 	:global(:root[data-pool]) .body {
 		margin-inline: calc(-1 * var(--page-gutter) + 6px);
 		padding: 16px calc(var(--page-gutter) - 6px) 24px;
-		border-radius: 28px;
+		border-radius: var(--radius-card);
 		background: var(--pool-frost);
 		background-size:
 			var(--grain-size) var(--grain-size),
@@ -396,9 +383,9 @@
 	.tip {
 		margin: 0;
 		padding: 14px 16px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: color-mix(in srgb, var(--colour-text) 5%, transparent);
-		font-size: 14px;
+		font-size: var(--text-small);
 		line-height: 1.55;
 		color: color-mix(in srgb, var(--colour-text) 78%, transparent);
 	}
@@ -410,10 +397,10 @@
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 21px;
+		font-size: var(--text-headline);
 		line-height: 1.2;
-		font-weight: var(--weight-display-l);
-		letter-spacing: -0.02em;
+		font-weight: var(--weight-display-m);
+		letter-spacing: var(--tracking-display-m);
 	}
 
 	.genre {
@@ -441,7 +428,7 @@
 	.passage-chinese {
 		margin: 0 0 12px;
 		font-family: 'Noto Serif TC', 'Songti TC', 'STSong', serif;
-		font-size: 19px;
+		font-size: var(--text-headline);
 		line-height: 1.8;
 		letter-spacing: 0.04em;
 	}
@@ -452,7 +439,7 @@
 		flex-direction: row-reverse;
 		gap: 2px;
 		margin: 0;
-		font-size: 20px;
+		font-size: var(--text-headline);
 		line-height: 1.5;
 		letter-spacing: 0.12em;
 	}
@@ -488,16 +475,16 @@
 
 	.term-chinese {
 		font-family: 'Noto Serif TC', 'Songti TC', 'STSong', serif;
-		font-size: 21px;
+		font-size: var(--text-headline);
 	}
 
 	.term-pinyin {
-		font-size: 15px;
+		font-size: var(--text-small);
 		color: var(--colour-accent);
 	}
 
 	.term-english {
-		font-size: 15px;
+		font-size: var(--text-small);
 		color: color-mix(in srgb, var(--colour-text) 75%, transparent);
 	}
 
@@ -521,9 +508,9 @@
 
 	.summary-title {
 		font-family: var(--font-display);
-		font-size: 21px;
-		font-weight: var(--weight-display-l);
-		letter-spacing: -0.02em;
+		font-size: var(--text-headline);
+		font-weight: var(--weight-display-m);
+		letter-spacing: var(--tracking-display-m);
 	}
 
 	.summary-count {
@@ -591,7 +578,7 @@
 	}
 
 	.closed h1 {
-		font-size: 30px;
+		font-size: var(--text-event-title);
 	}
 
 	.closed p {

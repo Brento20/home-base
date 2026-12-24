@@ -109,7 +109,7 @@
 <style>
 	.shopping {
 		position: relative;
-		border-radius: 24px;
+		border-radius: var(--radius-tile);
 	}
 
 	.body {
@@ -177,7 +177,7 @@
 		height: 44px;
 		margin: 0;
 		padding: 0 4px 0 14px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--colour-well);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}

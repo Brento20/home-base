@@ -4,7 +4,6 @@
 	import { enhance } from '$app/forms';
 	import { save } from '#lib/ui/save.svelte.js';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SoloScreen from '#lib/ui/SoloScreen.svelte';
 	import type { FieldErrors } from '#lib/types.js';
@@ -35,11 +34,11 @@
 		</p>
 	</SoloScreen>
 {:else}
-	<SoloScreen title={heading} lead="Start with your email and a password. Your profile comes next.">
-		{#snippet top()}
-			<a class="button-quiet" href="/welcome"><Icon name="back" size={18} /> Back</a>
-		{/snippet}
-
+	<SoloScreen
+		title={heading}
+		lead="Start with your email and a password. Your profile comes next."
+		back={{ href: '/welcome', name: 'Back' }}
+	>
 		<GlassCard>
 			<form method="POST" class="form-stack" use:enhance={submitting.enhance}>
 				<label class="field">

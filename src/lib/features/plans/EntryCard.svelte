@@ -41,7 +41,7 @@
 </script>
 
 <a class="entry-card" class:past {href} data-vibe={vibe || undefined}>
-	<GlassSurface radius={22} squish />
+	<GlassSurface radius={24} squish />
 	<span class="body">
 		<span
 			class="when caption-label"
@@ -69,7 +69,7 @@
 	.entry-card {
 		position: relative;
 		display: block;
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 		color: inherit;
 		text-decoration: none;
 		-webkit-touch-callout: none;

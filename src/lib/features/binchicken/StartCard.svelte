@@ -136,7 +136,7 @@
 	h2 {
 		margin: 2px 0 0;
 		font-family: var(--font-display);
-		font-size: 29px;
+		font-size: var(--text-page-title);
 		line-height: 1.05;
 		font-weight: var(--weight-display-l);
 		letter-spacing: var(--tracking-display-l);
@@ -215,7 +215,7 @@
 		flex: none;
 		display: grid;
 		justify-items: center;
-		font-size: 13px;
+		font-size: var(--text-caption);
 		line-height: 1.2;
 		font-weight: var(--weight-strong);
 		font-variant-numeric: tabular-nums;

@@ -268,8 +268,10 @@ legend.field-label {
  * the plan screen's top bar. One outlined pill, the same on every screen.
  */
 .button-edit {
-	display: inline-grid;
-	place-items: center;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-s);
 	min-width: 72px;
 	min-height: var(--tap-target);
 	padding: 0 18px;
@@ -296,6 +298,70 @@ legend.field-label {
 	background-color: var(--colour-fill);
 	transition-duration: var(--duration-press);
 	transition-timing-function: var(--ease-out);
+}
+
+/* The browser's own "Choose file", in the app's clothes. */
+.field-input[type='file'] {
+	padding: 7px 14px 7px 7px;
+	color: var(--colour-text-muted);
+}
+
+.field-input[type='file']::file-selector-button {
+	min-height: 40px;
+	margin-right: 12px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: 10px;
+	background: var(--colour-fill-strong);
+	color: var(--colour-text);
+	font: inherit;
+	font-size: var(--text-small);
+	font-weight: var(--weight-medium);
+}
+
+/* The same button holding just an icon (a recipe's camera, a game's one tool): a circle. */
+.button-edit.icon {
+	min-width: var(--tap-target);
+	padding: 0;
+}
+
+/*
+ * The top row over a picture (a plan's or recipe's photo, the picnic): each part on its own solid
+ * pill, so it reads on any picture, in light and dark. 40 to look at, 44 and more to touch.
+ */
+.over-picture > .back-link,
+.over-picture .button-edit,
+.over-picture > .game-name {
+	position: relative;
+	height: 40px;
+	min-height: 0;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: color-mix(in srgb, var(--colour-ground) 90%, transparent);
+	box-shadow:
+		var(--glass-highlight),
+		0 10px 22px -12px rgb(40 20 10 / 0.6);
+	color: var(--colour-text);
+}
+
+.over-picture > .back-link {
+	padding: 0 14px 0 9px;
+}
+
+.over-picture .button-edit.icon {
+	min-width: 40px;
+}
+
+.over-picture > .back-link::after,
+.over-picture .button-edit::after {
+	content: '';
+	position: absolute;
+	inset: -5px;
+}
+
+/* On a pill, the chevron's stroke sits as far in as the word does on the other side. */
+.over-picture > .back-link > .icon-back:first-child {
+	margin-inline-start: calc(var(--icon-size) * -3.5 / 24);
 }
 
 /*

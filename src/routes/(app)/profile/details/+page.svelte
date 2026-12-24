@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SaveDock from '#lib/ui/SaveDock.svelte';
 	/**
 	 * Details and account: the private part of you. Your names, pronouns and birthday (only you
 	 * and your home see them), then your email and password.
@@ -16,11 +17,7 @@
 	<title>Details and account · home base</title>
 </svelte:head>
 
-<PageHeader title="Details and account">
-	{#snippet lead()}
-		<a class="button-quiet" href="/profile"><Icon name="back" size={18} /> You &amp; friends</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Details and account" back={{ href: '/profile', name: 'You & friends' }} />
 
 <ProfileForm
 	id="details-form"
@@ -52,18 +49,10 @@
 	</ul>
 </section>
 
-<div class="form-actions save">
-	<button class="button-primary" form="details-form" disabled={saving}
-		>{saving ? 'Saving…' : 'Save'}</button
-	>
-</div>
+<SaveDock label="Save" {saving} form="details-form" />
 
 <style>
 	.account {
-		margin-top: var(--space-2xl);
-	}
-
-	.save {
 		margin-top: var(--space-2xl);
 	}
 </style>

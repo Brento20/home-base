@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SaveDock from '#lib/ui/SaveDock.svelte';
 	/**
 	 * Edit profile: everything other people see, in one place. Your photo, nickname and colour
 	 * (your home and friends), then your public profile (anyone signed in, friends or not): the
@@ -10,7 +11,6 @@
 		PUBLIC_FIELD_MAX,
 		PUBLIC_FIELDS
 	} from '#lib/features/friends/public-profile.js';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -32,11 +32,7 @@
 	<title>Edit profile · home base</title>
 </svelte:head>
 
-<PageHeader title="Edit profile">
-	{#snippet lead()}
-		<a class="button-quiet" href="/profile"><Icon name="back" size={18} /> You &amp; friends</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title="Edit profile" back={{ href: '/profile', name: 'You & friends' }} />
 
 <ProfileForm
 	id="profile-form"
@@ -88,11 +84,7 @@
 	</div>
 </section>
 
-<div class="form-actions save">
-	<button class="button-primary" form="profile-form" disabled={saving}
-		>{saving ? 'Saving…' : 'Save'}</button
-	>
-</div>
+<SaveDock label="Save" {saving} form="profile-form" />
 
 <style>
 	.public {
@@ -107,9 +99,5 @@
 		resize: none;
 		field-sizing: content;
 		min-height: 64px;
-	}
-
-	.save {
-		margin-top: var(--space-2xl);
 	}
 </style>

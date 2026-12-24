@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SaveDock from '#lib/ui/SaveDock.svelte';
 	import { PLACEHOLDERS } from '#lib/copy/voice.js';
 	import { placeholderReel } from '#lib/ui/placeholder-reel.js';
 	/**
@@ -64,7 +65,7 @@
 	method="POST"
 	{action}
 	enctype="multipart/form-data"
-	class="form-stack"
+	class="form-stack docked"
 	use:enhance={saving.enhance}
 >
 	<label class="field">
@@ -109,11 +110,7 @@
 		</span>
 	</div>
 
-	<div class="form-actions">
-		<button class="button-primary" disabled={saving.busy || readingPhotos}
-			>{saving.busy ? 'Saving…' : submitLabel}</button
-		>
-	</div>
+	<SaveDock label={submitLabel} saving={saving.busy} disabled={readingPhotos} />
 </form>
 
 <style>

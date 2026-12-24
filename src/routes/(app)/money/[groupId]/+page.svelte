@@ -86,10 +86,7 @@
 	<title>{data.group.name} · home base</title>
 </svelte:head>
 
-<PageHeader title={data.group.name}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/money"><Icon name="back" size={18} /> Money</a>
-	{/snippet}
+<PageHeader title={data.group.name} back={{ href: '/money', name: 'Money' }}>
 	{#snippet action()}
 		<RoundButton icon="plus" label="Add expense" href="/money/{data.group.id}/expenses/new" />
 	{/snippet}
@@ -109,8 +106,8 @@
 	</GlassCard>
 
 	<nav class="links" aria-label="Your spending">
-		<a href="/money/{data.group.id}/reports">Reports</a>
-		<a href="/money/work">Work expenses</a>
+		<a class="button-edit" href="/money/{data.group.id}/reports">Reports</a>
+		<a class="button-edit" href="/money/work">Work expenses</a>
 	</nav>
 {:else}
 	<GlassCard lit glow={myNet !== 0}>
@@ -135,15 +132,15 @@
 	</GlassCard>
 
 	<nav class="links" aria-label="Group">
-		<a href="/money/{data.group.id}/reports">Reports</a>
-		<a href="/money/{data.group.id}/settings">Group settings</a>
+		<a class="button-edit" href="/money/{data.group.id}/reports">Reports</a>
+		<a class="button-edit" href="/money/{data.group.id}/settings">Group settings</a>
 	</nav>
 {/if}
 
 {#if data.recurring.length}
 	<!-- Bills that add themselves; each opens to change, pause or stop it. -->
 	<section class="repeats" aria-labelledby="repeats-heading">
-		<h2 id="repeats-heading" class="section-label caption-label">Repeats</h2>
+		<h2 id="repeats-heading" class="group-title">Repeats</h2>
 		<ul class="grouped">
 			{#each data.recurring as bill (bill.id)}
 				<li>
@@ -259,17 +256,12 @@
 
 	.links {
 		display: flex;
-		gap: var(--space-l);
-		margin: var(--space-m) 0 var(--space-s);
+		gap: 12px;
+		margin: var(--space-m) 0 var(--space-l);
 	}
 
 	.links a {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--tap-target);
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-		text-decoration: none;
+		flex: 1;
 	}
 
 	.empty {

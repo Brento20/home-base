@@ -8,7 +8,6 @@
 	import ExpenseForm from '#lib/features/expenses/ExpenseForm.svelte';
 	import { frequencyLabel } from '#lib/features/expenses/recurring.js';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { formatDayLabel, todayISO } from '#lib/time.js';
 	import type { PageProps } from './$types';
@@ -20,13 +19,10 @@
 	<title>{data.bill.description} · home base</title>
 </svelte:head>
 
-<PageHeader title={data.bill.description}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/money/{data.group.id}"
-			><Icon name="back" size={18} /> {data.group.name}</a
-		>
-	{/snippet}
-</PageHeader>
+<PageHeader
+	title={data.bill.description}
+	back={{ href: `/money/${data.group.id}`, name: data.group.name }}
+/>
 
 <div class="status">
 	<p>
@@ -65,7 +61,7 @@
 		gap: var(--space-m);
 		margin-bottom: var(--space-l);
 		padding: 12px 16px;
-		border-radius: 16px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}

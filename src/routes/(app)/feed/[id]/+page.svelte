@@ -1,7 +1,7 @@
 <script lang="ts">
+	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Conversation from '#lib/features/feed/Conversation.svelte';
 	import PostCard from '#lib/features/feed/PostCard.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import type { Profile } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
@@ -24,9 +24,7 @@
 	<title>{nameFor(post.authorId)}’s post · home base</title>
 </svelte:head>
 
-<nav class="top-bar" aria-label="Post">
-	<a class="button-quiet back" href="/"><Icon name="back" size={18} /> Today</a>
-</nav>
+<PageHeader back={{ href: '/', name: 'Today' }} />
 
 <!-- The page's heading for VoiceOver; the card itself says who posted. -->
 <h1 class="visually-hidden">{nameFor(post.authorId)}’s post</h1>
@@ -40,12 +38,3 @@
 	replyMax={data.replyMax}
 	problem={form?.replyProblem}
 />
-
-<style>
-	.top-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin: -10px 0 var(--space-m) -4px;
-	}
-</style>

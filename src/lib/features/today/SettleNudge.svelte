@@ -83,7 +83,7 @@
 		gap: 4px 12px;
 		align-items: center;
 		padding: 14px 16px 10px;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}

@@ -44,7 +44,7 @@
 </script>
 
 <div class="wifi">
-	<GlassSurface radius={22} />
+	<GlassSurface radius={24} />
 	<div class="row">
 		<span class="glyph"><Icon name="wifi" size={22} /></span>
 		<span class="text">
@@ -98,7 +98,7 @@
 <style>
 	.wifi {
 		position: relative;
-		border-radius: 22px;
+		border-radius: var(--radius-tile);
 	}
 
 	.row {
@@ -152,7 +152,7 @@
 		min-height: 40px;
 		padding: 0 14px;
 		border: 0;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--colour-fill-strong);
 		font: inherit;
 		font-size: var(--text-small);
@@ -175,7 +175,7 @@
 		width: min(220px, 62vw);
 		aspect-ratio: 1;
 		overflow: hidden;
-		border-radius: 18px;
+		border-radius: var(--radius-field);
 		background: white;
 	}
 

@@ -2,7 +2,6 @@
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import PostComposer from '#lib/features/feed/PostComposer.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -16,10 +15,6 @@
 	<title>Post update · home base</title>
 </svelte:head>
 
-<PageHeader title={heading}>
-	{#snippet lead()}
-		<a class="button-quiet" href="/"><Icon name="back" size={18} /> Today</a>
-	{/snippet}
-</PageHeader>
+<PageHeader title={heading} back={{ href: '/', name: 'Today' }} />
 
 <PostComposer errors={form?.errors} body={form?.body} maxLength={data.maxLength} />
