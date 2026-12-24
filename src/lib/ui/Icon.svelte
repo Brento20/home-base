@@ -55,6 +55,7 @@
 			'<rect x="3.5" y="5" width="9" height="12" rx="2"/><rect x="11.5" y="7" width="9" height="12" rx="2" fill="var(--colour-ground)"/><path d="M14.5 11.5h3M16 10v6"/>',
 		ibis: '<path d="M4 15.5c1-3.6 4-5.3 7.6-5.3 2 0 2.6-1.1 2.6-2.7a2.7 2.7 0 0 1 5.3-.6c1.5.3 2.3 1.9 2 4.6"/><path d="M4 15.5c3.4 1.7 9.2 1.5 11-3.1.5-1.3.4-2.9.6-4.5"/><path d="M9 16.7V21M12.3 16v5"/>',
 		stopwatch: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.8h5"/>',
+		pause: '<path d="M9 6v12M15 6v12" stroke-width="2.6"/>',
 		sound:
 			'<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4"/>',
 		muted:

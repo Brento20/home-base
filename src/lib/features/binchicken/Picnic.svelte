@@ -9,6 +9,10 @@
 	 * whatever was in the bin. Until its score is through, this phone keeps it (phone.ts) and
 	 * sends it again next time. Putting the phone down only pauses it.
 	 *
+	 * The picnic fills the whole screen, behind the clock too. While he's playing there's only the
+	 * time, the money and a pause button: leaving is on the pause card, so a stray thumb can't cost
+	 * a go. The results are an ordinary page, with the ordinary header.
+	 *
 	 * With a `challenge` it's a friend's picnic instead, from their postcard: three goes of its own,
 	 * nothing to do with the day's.
 	 */
@@ -122,6 +126,8 @@
 	let saved = $state<'yes' | 'saving' | 'no'>('yes');
 	/** The go being had, or null for one that's just for fun. */
 	let current: Go | null = null;
+	/** The same, for the pause card. */
+	let counts = $state(false);
 	/** The go just had, for the results. */
 	let last = $state.raw<{
 		picnic: typeof picnic;
@@ -138,6 +144,7 @@
 	function begin(go: Go | null) {
 		if (closed) return;
 		current = go;
+		counts = go !== null;
 		laid = '';
 		screen = 'playing';
 		game?.start();
@@ -229,6 +236,9 @@
 		}
 	};
 
+	function pause() {
+		if (game?.pause()) screen = 'paused';
+	}
 	function carryOn() {
 		screen = 'playing';
 		game?.carryOn();
@@ -271,6 +281,27 @@
 		sentTo = friend.name;
 	}
 
+	// Full screen ----------------------------------------------------------------------------------
+	const full = $derived(screen !== 'results');
+	const playing = $derived(screen === 'playing' || screen === 'paused');
+	/** Where leaving goes. */
+	const out = $derived(
+		visit ? { href: `/postcards/${visit.id}`, name: 'Postcard' } : { href: '/', name: 'Today' }
+	);
+	// The app's fade behind the clock goes, and where the phone draws its own strip up there
+	// (iPhones in light mode), it's the colour of the sky.
+	$effect(() => {
+		const root = document.documentElement;
+		root.toggleAttribute('data-game-full', full);
+		const strip = document.querySelector('meta[name="theme-color"]');
+		if (!strip || !full || !game) return;
+		void picnic; // Another place, another sky.
+		const usual = strip.getAttribute('content') ?? '';
+		strip.setAttribute('content', game.sky());
+		return () => strip.setAttribute('content', usual);
+	});
+	onMount(() => () => document.documentElement.removeAttribute('data-game-full'));
+
 	// The page --------------------------------------------------------------------------------------
 	// He stands on top of the start card, however tall today's is.
 	const standOnCard = () => {
@@ -304,7 +335,7 @@
 		});
 		const visibility = () => {
 			if (document.visibilityState === 'visible') void newDay();
-			else if (game?.pause()) screen = 'paused';
+			else pause();
 		};
 		document.addEventListener('visibilitychange', visibility);
 		addEventListener('online', again);
@@ -326,14 +357,8 @@
 </svelte:head>
 
 <div class="page">
-	<nav class="bar" aria-label="Bin Chicken">
-		{#if visit}
-			<a class="button-quiet back" href="/postcards/{visit.id}"
-				><Icon name="back" size={18} /> Postcard</a
-			>
-		{:else}
-			<a class="button-quiet back" href="/"><Icon name="back" size={18} /> Today</a>
-		{/if}
+	<nav class="bar" class:over-sky={full} class:away={playing} aria-label="Bin Chicken">
+		<a class="button-quiet back" href={out.href}><Icon name="back" size={18} /> {out.name}</a>
 		<h1 class="name"><Icon name="ibis" size={22} />Bin Chicken</h1>
 		<button
 			type="button"
@@ -344,7 +369,7 @@
 		>
 	</nav>
 
-	<!-- The picnic: a shadow box, set into the page. It keeps its place behind the results. -->
+	<!-- The picnic, edge to edge. It keeps its place behind the results. -->
 	<div class="box" class:away={screen === 'results'} inert={screen === 'results'}>
 		<canvas
 			bind:this={canvas}
@@ -354,7 +379,7 @@
 		></canvas>
 		<div class="grain" aria-hidden="true"></div>
 
-		{#if screen === 'playing' || screen === 'paused'}
+		{#if playing}
 			<div class="chips">
 				<p class="chip" class:low={left <= 5} role="timer" aria-label="{left} seconds left">
 					<Icon name="stopwatch" size={18} />{left}
@@ -362,6 +387,13 @@
 				<p class="chip" aria-label="${dollars} in the bin">
 					<Icon name="bin" size={18} />${dollars}
 				</p>
+				<button
+					type="button"
+					class="pause"
+					aria-label="Pause"
+					disabled={screen === 'paused'}
+					onclick={pause}><Icon name="pause" size={20} /></button
+				>
 			</div>
 		{/if}
 
@@ -397,9 +429,20 @@
 		{:else if screen === 'paused'}
 			<section class="card" aria-label="Paused">
 				<h2 class="paused">He’ll wait</h2>
-				<p class="quiet">{left} seconds left, and ${dollars} in the bin.</p>
+				<p class="quiet">
+					{left}
+					{left === 1 ? 'second' : 'seconds'} left, and ${dollars} in the bin.{counts
+						? ' Leave now and that’s your score for this go.'
+						: ''}
+				</p>
 				<!-- svelte-ignore a11y_autofocus (it's the one thing to do) -->
 				<button type="button" class="button-primary" autofocus onclick={carryOn}>Carry on</button>
+				<div class="more">
+					<a class="button-quiet" href={out.href}>Leave</a>
+					<button type="button" class="button-quiet" onclick={toggleSound}
+						>Turn sound {kept.sound ? 'off' : 'on'}</button
+					>
+				</div>
 			</section>
 		{/if}
 	</div>
@@ -508,17 +551,77 @@
 		color: var(--colour-text-muted);
 	}
 
-	.box,
+	/* Over the picnic, everything in it sits on a little tab of its own. */
+	.over-sky {
+		z-index: 3;
+	}
+
+	.over-sky > * {
+		height: 40px;
+		min-height: 0;
+		box-sizing: border-box;
+		border-radius: var(--radius-pill);
+		background: color-mix(in srgb, var(--colour-ground) 90%, transparent);
+		box-shadow:
+			var(--glass-highlight),
+			0 10px 22px -12px rgb(40 20 10 / 0.6);
+	}
+
+	.over-sky .back {
+		padding: 0 14px 0 9px;
+		color: var(--colour-text);
+	}
+
+	.over-sky .name {
+		padding: 0 15px 0 11px;
+		font-size: 19px;
+	}
+
+	.over-sky .round {
+		width: 40px;
+		color: var(--colour-text);
+	}
+
+	/* 40 to look at, 44 and more to touch. */
+	.over-sky .back,
+	.over-sky .round,
+	.pause {
+		position: relative;
+	}
+
+	.over-sky .back::after,
+	.over-sky .round::after,
+	.pause::after {
+		content: '';
+		position: absolute;
+		inset: -5px;
+	}
+
+	@media (max-width: 374px) {
+		.over-sky .name :global(svg) {
+			display: none;
+		}
+	}
+
+	/* The results are under it, so it keeps its room. */
+	.bar.away {
+		visibility: hidden;
+	}
+
 	.over {
 		grid-area: 2 / 1;
 		min-height: 0;
 	}
 
 	.box {
+		grid-area: 1 / 1 / 3 / 2;
 		position: relative;
+		min-height: 0;
 		overflow: hidden;
-		border-radius: 28px 28px 0 0;
-		box-shadow: 0 -1px 0 var(--colour-separator-strong);
+	}
+
+	.bar {
+		grid-area: 1 / 1;
 	}
 
 	/* Still there, so its size is kept, but not to look at. */
@@ -526,13 +629,12 @@
 		visibility: hidden;
 	}
 
-	/* The inside edge of the box, throwing its shadow on the picnic. */
+	/* The edges of the screen, throwing their shadow on the picnic: still a paper box. */
 	.box::before {
 		content: '';
 		position: absolute;
 		inset: 0;
 		z-index: 1;
-		border-radius: inherit;
 		pointer-events: none;
 		box-shadow:
 			inset 0 9px 20px -4px rgb(40 20 12 / 0.5),
@@ -568,16 +670,38 @@
 		inset: 0 0 auto;
 		z-index: 2;
 		display: flex;
-		justify-content: space-between;
-		padding: 10px 12px;
+		gap: 8px;
+		padding: calc(env(safe-area-inset-top) + 8px) 14px 0;
 		pointer-events: none;
+	}
+
+	/* The time on one side; the money and the pause button on the other. */
+	.chips > :first-child {
+		margin-right: auto;
+	}
+
+	.pause {
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: color-mix(in srgb, var(--colour-ground) 88%, transparent);
+		box-shadow:
+			var(--glass-highlight),
+			0 10px 22px -12px rgb(40 20 10 / 0.6);
+		color: var(--colour-text);
+		pointer-events: auto;
 	}
 
 	.chip {
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		height: 38px;
+		height: 40px;
+		box-sizing: border-box;
 		margin: 0;
 		padding: 0 13px 0 10px;
 		border-radius: var(--radius-pill);
@@ -637,7 +761,15 @@
 		overscroll-behavior: contain;
 	}
 
-	:global(html[data-game] .edge-fade.bottom) {
+	.more {
+		display: flex;
+		justify-content: center;
+		gap: 20px;
+		margin-bottom: -6px;
+	}
+
+	:global(html[data-game] .edge-fade.bottom),
+	:global(html[data-game-full] .edge-fade.top) {
 		display: none;
 	}
 </style>

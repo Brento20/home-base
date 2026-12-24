@@ -2119,7 +2119,9 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ page }
 	await expect(page.getByRole('timer')).toHaveText('28');
 	await page.mouse.up();
 
-	await page.locator('.back').click();
+	await page.getByRole('button', { name: 'Pause' }).click();
+	await expect(card).toContainText('He’ll wait');
+	await card.getByRole('link', { name: 'Leave' }).click();
 	await expect(page).toHaveURL(/\/$/);
 	await open(page, '/games/bin-chicken');
 	await expect(card.getByRole('button', { name: 'Go 2 of 3' })).toBeVisible();
@@ -2137,7 +2139,9 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ page }
 	await card.getByRole('button', { name: 'Play just for fun' }).click();
 	await expect(page.getByRole('timer')).toBeVisible();
 	await page.unroute('**/games/bin-chicken/play');
-	await page.locator('.back').click();
+	await page.getByRole('button', { name: 'Pause' }).click();
+	await expect(card).toContainText('He’ll wait');
+	await card.getByRole('link', { name: 'Leave' }).click();
 	await expect(page).toHaveURL(/\/$/);
 
 	// It's still go 2, and home base won't have a score nobody could get.

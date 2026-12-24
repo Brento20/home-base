@@ -18,7 +18,7 @@ import { clearPlates, food } from './food-art.js';
 import { newGo, play, say, step } from './go.js';
 import { paint } from './paint.js';
 import { ART } from './places/index.js';
-import { DAY, drawOn, DUSK, g, onCanvas, pen, setPalette } from './scissors.js';
+import { P, DAY, drawOn, DUSK, g, onCanvas, pen, setPalette } from './scissors.js';
 import { mixed } from './scenery.js';
 import { chatter, closeSound, hush, listen, setSoundOn, wake } from './sounds.js';
 import { paintGround, setStage } from './stage.js';
@@ -203,6 +203,8 @@ export function createPicnic(canvas: HTMLCanvasElement, on: PicnicEvents) {
 		},
 		/** What's in the bin so far, for a go that's walked out on. */
 		soFar: () => ({ dollars: game.go.cash, best: game.go.best, left: game.go.b.tower.length }),
+		/** The top of the sky, for whatever the phone draws above the page. */
+		sky: () => P.sky[0],
 		/** Where the top of the start card is, in pixels down the canvas. */
 		standOn(top: number) {
 			game.cardTop = top;
