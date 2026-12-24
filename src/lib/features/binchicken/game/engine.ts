@@ -175,16 +175,18 @@ export function createPicnic(canvas: HTMLCanvasElement, on: PicnicEvents) {
 		},
 		/** From inside a tap: a phone only lets sound start there, and the go may be a moment off. */
 		wake,
-		start() {
+		/** `waiting` sets it all out but doesn't start the clock: `carryOn` does. */
+		start(waiting = false) {
 			wake();
 			letGo();
 			game.go = newGo(game.picnic);
 			game.mode = 'play';
-			held = false;
+			held = waiting;
 			owed = 0;
 			told = '';
-			listen(ART[game.where]);
+			if (!waiting) listen(ART[game.where]);
 			say(196, 330, 'Go go go!', '#ffc46b', 36);
+			paint(ctx);
 			tellScore();
 		},
 		/** The phone's been put down mid-go: everything stops where it is, until `carryOn`. */

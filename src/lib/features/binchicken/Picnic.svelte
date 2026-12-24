@@ -11,13 +11,15 @@
 	 *
 	 * The picnic fills the whole screen, behind the clock too. While he's playing there's only the
 	 * time, the money and a pause button: leaving is on the pause card, so a stray thumb can't cost
-	 * a go. The results are an ordinary page, with the ordinary header.
+	 * a go. The results are an ordinary page, with the ordinary header, already there behind the
+	 * picnic: when time's up it's lifted away like scenery, and lowered again for the next go.
 	 *
 	 * With a `challenge` it's a friend's picnic instead, from their postcard: three goes of its own,
 	 * nothing to do with the day's.
 	 */
 	import { onMount, tick } from 'svelte';
-	import { fade } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fly } from 'svelte/transition';
 	import { savedOnThisPhone, staleDomains } from '#lib/data/client.js';
 	import ChallengeSheet from '#lib/features/friends/ChallengeSheet.svelte';
 	import { bestOf, canChallenge, dayAfter, finished, withFinished } from './day.js';
@@ -46,8 +48,14 @@
 	}
 	let { day: loaded, me, people, friends = [], challenge = null }: Props = $props();
 
-	/** How long he stands there at the end before the results come up. */
-	const A_MOMENT = 650;
+	/** How long "Time's up!" stays up before the picnic goes, in ms. */
+	const A_MOMENT = 1100;
+	/** How long the picnic takes to go up, and to come down again (the same in the styles). */
+	const LIFT = 680;
+	const LOWER = 480;
+	const calm = $derived(prefersReducedMotion.current);
+	/** The results wait where they are until the picnic's come down over them. */
+	const stay = (_results: Element) => ({ duration: calm ? 0 : LOWER });
 
 	const nameOf = (id: string) =>
 		people.find((person) => person.id === id)?.displayName ?? 'Someone';
@@ -66,7 +74,19 @@
 	/** The goes had at this picnic. */
 	const goes = $derived((visit ?? day).goes);
 
-	let screen = $state<'start' | 'playing' | 'paused' | 'results'>('start');
+	/** `ending` is time up, with the picnic still there. */
+	let screen = $state<'start' | 'playing' | 'paused' | 'ending' | 'results'>('start');
+	const playing = $derived(['playing', 'paused', 'ending'].includes(screen));
+	/** The picnic's all the way up, out of sight of the results. */
+	let lifted = $state(false);
+	$effect(() => {
+		if (screen !== 'results') return;
+		const timer = setTimeout(() => (lifted = true), calm ? 0 : LIFT);
+		return () => {
+			clearTimeout(timer);
+			lifted = false;
+		};
+	});
 	let sheet = $state<'scores' | 'stamps' | 'challenge' | null>(null);
 	let trouble = $state<string | null>(null);
 
@@ -111,8 +131,7 @@
 
 	/** After 2am there's a new picnic. */
 	async function newDay() {
-		if (visit || puzzleDay() === day.date || screen === 'playing' || screen === 'paused')
-			return false;
+		if (visit || puzzleDay() === day.date || playing) return false;
 		await freshen();
 		screen = 'start';
 		return true;
@@ -146,8 +165,15 @@
 		current = go;
 		counts = go !== null;
 		laid = '';
+		// After the results the picnic has to come back down, and the clock waits for it.
+		const lowering = screen === 'results' && !calm;
+		game?.start(lowering);
 		screen = 'playing';
-		game?.start();
+		if (!lowering) return;
+		scenery = setTimeout(() => {
+			if (document.visibilityState === 'visible') game?.carryOn();
+			else screen = 'paused';
+		}, LOWER);
 	}
 
 	async function play() {
@@ -221,7 +247,8 @@
 	}
 
 	const played = () => Math.floor(GO_SECONDS - Math.max(0, game?.go.left ?? GO_SECONDS));
-	let ending: ReturnType<typeof setTimeout> | undefined;
+	/** Waiting to take the picnic away, or for it to be back. */
+	let scenery: ReturnType<typeof setTimeout> | undefined;
 	const events = {
 		score(seconds: number, inTheBin: number) {
 			left = seconds;
@@ -232,7 +259,8 @@
 		},
 		finished(tally: Tally) {
 			finish(tally, GO_SECONDS);
-			ending = setTimeout(() => (screen = 'results'), A_MOMENT);
+			screen = 'ending';
+			scenery = setTimeout(() => (screen = 'results'), A_MOMENT);
 		}
 	};
 
@@ -282,8 +310,7 @@
 	}
 
 	// Full screen ----------------------------------------------------------------------------------
-	const full = $derived(screen !== 'results');
-	const playing = $derived(screen === 'playing' || screen === 'paused');
+	const full = $derived(!lifted);
 	/** Where leaving goes. */
 	const out = $derived(
 		visit ? { href: `/postcards/${visit.id}`, name: 'Postcard' } : { href: '/', name: 'Today' }
@@ -341,7 +368,7 @@
 		addEventListener('online', again);
 		return () => {
 			closed = true;
-			clearTimeout(ending);
+			clearTimeout(scenery);
 			if (game && current) finish(game.soFar(), played(), true);
 			sizes.disconnect();
 			document.removeEventListener('visibilitychange', visibility);
@@ -357,7 +384,12 @@
 </svelte:head>
 
 <div class="page">
-	<nav class="bar" class:over-sky={full} class:away={playing} aria-label="Bin Chicken">
+	<nav
+		class="bar"
+		class:over-sky={screen === 'start'}
+		class:away={playing}
+		aria-label="Bin Chicken"
+	>
 		<a class="button-quiet back" href={out.href}><Icon name="back" size={18} /> {out.name}</a>
 		<h1 class="name"><Icon name="ibis" size={22} />Bin Chicken</h1>
 		<button
@@ -391,16 +423,19 @@
 					type="button"
 					class="pause"
 					aria-label="Pause"
-					disabled={screen === 'paused'}
+					disabled={screen !== 'playing'}
 					onclick={pause}><Icon name="pause" size={20} /></button
 				>
 			</div>
 		{/if}
 
+		{#if screen === 'ending'}<p class="times-up" aria-hidden="true">Time’s up!</p>{/if}
+
 		{#if screen === 'start'}
 			<section
 				class="card"
 				bind:this={card}
+				out:fly={{ y: 60, duration: calm ? 0 : 220 }}
 				aria-label={visit ? `${visit.from}’s picnic` : 'Today’s picnic'}
 			>
 				{#if problem}
@@ -427,7 +462,11 @@
 				{/if}
 			</section>
 		{:else if screen === 'paused'}
-			<section class="card" aria-label="Paused">
+			<section
+				class="card"
+				aria-label="Paused"
+				transition:fly={{ y: 60, duration: calm ? 0 : 220 }}
+			>
 				<h2 class="paused">He’ll wait</h2>
 				<p class="quiet">
 					{left}
@@ -448,7 +487,7 @@
 	</div>
 
 	{#if screen === 'results' && last}
-		<div class="over" in:fade={{ duration: 260 }}>
+		<div class="over" class:lifted out:stay>
 			<Results
 				{...board}
 				{...last}
@@ -616,17 +655,69 @@
 	.box {
 		grid-area: 1 / 1 / 3 / 2;
 		position: relative;
+		z-index: 2;
 		min-height: 0;
 		overflow: hidden;
+		box-shadow: 0 14px 34px rgb(40 20 10 / 0.45);
+		transition: transform 480ms cubic-bezier(0.2, 0.8, 0.3, 1);
 	}
 
 	.bar {
 		grid-area: 1 / 1;
 	}
 
-	/* Still there, so its size is kept, but not to look at. */
+	/* Lifted off like scenery: still there, so its size is kept, but not to look at. */
 	.box.away {
+		transform: translateY(-103%);
 		visibility: hidden;
+		transition:
+			transform 680ms cubic-bezier(0.62, 0, 0.2, 1),
+			visibility 0s 680ms;
+	}
+
+	.times-up {
+		position: absolute;
+		left: 50%;
+		top: 36%;
+		z-index: 2;
+		margin: 0;
+		padding: 12px 24px 14px;
+		translate: -50% -50%;
+		rotate: -4deg;
+		background: #fff8e8;
+		box-shadow:
+			0 0 0 1px rgb(255 255 255 / 0.7),
+			0 3px 4px rgb(40 20 10 / 0.3),
+			0 18px 30px -8px rgb(40 20 10 / 0.55);
+		color: #2a2118;
+		font-family: var(--font-display);
+		font-size: 44px;
+		line-height: 1;
+		font-weight: var(--weight-display-l);
+		letter-spacing: var(--tracking-display-l);
+		white-space: nowrap;
+		animation: slap 340ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+	}
+
+	/* Stuck on by hand. */
+	@keyframes slap {
+		from {
+			opacity: 0;
+			scale: 1.7;
+			rotate: 7deg;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.box,
+		.box.away {
+			transform: none;
+			transition: none;
+		}
+
+		.times-up {
+			animation: none;
+		}
 	}
 
 	/* The edges of the screen, throwing their shadow on the picnic: still a paper box. */
@@ -754,6 +845,11 @@
 	.problem {
 		margin: 0;
 		color: var(--colour-text-muted);
+	}
+
+	/* Nothing to press until it's all in view: a thumb's still busy from the game. */
+	.over:not(.lifted) {
+		pointer-events: none;
 	}
 
 	.over {

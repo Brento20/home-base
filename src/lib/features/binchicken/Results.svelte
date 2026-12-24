@@ -1,6 +1,8 @@
 <script lang="ts">
 	/** How a go went, the day's three so far, and how everyone at home is going. */
 	import type { ComponentProps } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { bestOf, verdict, type Challenge, type Go } from './day.js';
 	import DayBoard from './DayBoard.svelte';
@@ -59,6 +61,11 @@
 				? `Best trip: ${haulWords(go.best.kinds)}, $${go.best.dollars}.`
 				: 'The bin is empty. So are you.'
 	);
+	/** Counts up as the picnic's lifted off it. */
+	const counted = new Tween(0, { delay: 260, duration: 900, easing: cubicOut });
+	$effect(() => {
+		void counted.set(go.dollars, prefersReducedMotion.current ? { delay: 0, duration: 0 } : {});
+	});
 	let next = $state<HTMLButtonElement>();
 	$effect(() => next?.focus({ preventScroll: true }));
 </script>
@@ -68,7 +75,10 @@
 		<p class="verdict">
 			{forFun ? 'Just for fun, you' : 'You'} got away with{go.dollars ? '' : ' nothing'}
 		</p>
-		<p class="total">${go.dollars}</p>
+		<p class="total">
+			<span aria-hidden="true">${Math.round(counted.current)}</span>
+			<span class="visually-hidden">${go.dollars}</span>
+		</p>
 		<p class="haul">{haul}</p>
 	</div>
 
@@ -213,7 +223,7 @@
 		width: 62px;
 		rotate: -5deg;
 		filter: drop-shadow(0 2px 3px rgb(42 24 14 / 0.35));
-		animation: stick 0.5s 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+		animation: stick 0.5s 1.1s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 	}
 
 	@keyframes stick {
