@@ -520,6 +520,13 @@
 		margin-top: 150px;
 	}
 
+	/* The card's top edge lies over the photo: frosted, like the plan's card on Today, so its
+	   words never sit on the picture's detail. */
+	:global(.top.has-photo ~ .summary) .hero > :global(.glass-slot) {
+		-webkit-backdrop-filter: blur(12px) saturate(1.4);
+		backdrop-filter: blur(12px) saturate(1.4);
+	}
+
 	:global(.top.has-photo ~ .surprise-banner ~ .summary) {
 		margin-top: 0;
 	}

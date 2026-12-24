@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
 	 * A plan card in Today's row. The next plan gets a live countdown and a larger title. A plan
-	 * with a vibe wears its colour; one with a photo shows it behind a shade that keeps the words
-	 * readable; a surprise that's hidden from you shows a gift and the hint, nothing more.
+	 * with a vibe wears its colour; one with a photo has it behind the card, blurred through frosted
+	 * glass; a surprise that's hidden from you shows a gift and the hint, nothing more.
 	 */
 	import { describePlanWhen } from '#lib/features/plans/describe.js';
 	import IconEtching from '#lib/icons/IconEtching.svelte';
@@ -51,10 +51,11 @@
 	aria-label={label}
 	data-vibe={look}
 >
-	<GlassSurface radius={28} squish lit />
+	<!-- Before the glass, so it's behind it. -->
 	{#if photo}<span class="photo" aria-hidden="true"
 			><img src={photo} alt="" decoding="async" /></span
 		>{/if}
+	<GlassSurface radius={28} squish lit />
 	<span class="body">
 		{#if motif && !photo}<span class="motif"><IconEtching icon={motif} /></span>{/if}
 		<span class="when caption-label"
@@ -78,41 +79,54 @@
 		-webkit-touch-callout: none;
 	}
 
-	/* The plan's photo, under a shade that keeps the words readable, inside the glass's edge. */
+	/*
+	 * The plan's photo, behind the card's glass: its colours and shapes come through the frost, the
+	 * detail doesn't. The blur is on the photo itself, which never changes, so it's drawn once and
+	 * carried along by a swipe (a live backdrop blur would be redrawn every frame).
+	 */
 	.photo {
+		--frost: rgb(12 8 7 / 0.08);
+		--photo-light: 0.86;
 		position: absolute;
 		inset: 0;
 		z-index: 0;
 		overflow: hidden;
 		border-radius: inherit;
+		transform: translateZ(0);
 	}
 
+	:global(:root[data-mode='light']) .photo {
+		--frost: rgb(255 252 248 / 0.46);
+		--photo-light: 1.05;
+	}
+
+	/* Wider than the card by the blur's reach, so its soft edge falls outside. */
 	.photo img {
+		position: absolute;
+		inset: -28px;
 		display: block;
-		width: 100%;
-		height: 100%;
+		width: calc(100% + 56px);
+		height: calc(100% + 56px);
 		object-fit: cover;
+		filter: blur(10px) saturate(1.4) brightness(var(--photo-light));
 	}
 
+	/* The frost: a little more of the card's own tint, and the app's grain. */
 	.photo::after {
 		content: '';
 		position: absolute;
 		inset: 0;
-		background: linear-gradient(180deg, rgb(10 6 6 / 0.15) 0%, rgb(10 6 6 / 0.8) 75%);
+		background: var(--grain), linear-gradient(var(--frost), var(--frost));
+		background-size:
+			var(--grain-size) var(--grain-size),
+			100% 100%;
 	}
 
-	.has-photo .body {
-		justify-content: flex-end;
-		color: #fff;
-	}
-
-	.has-photo .when,
-	.has-photo .detail {
-		color: rgb(255 255 255 / 0.82);
-	}
-
-	.has-photo .title {
-		font-weight: var(--weight-display-xl);
+	/* A photo can be any colour, so the small print is nearly full strength over it, and never
+	   the accent. */
+	.hero-card.has-photo .when,
+	.hero-card.has-photo .detail {
+		color: color-mix(in srgb, var(--colour-text) 86%, transparent);
 	}
 
 	/* A vibe's colour, still and soft, from the card's top corner. */
