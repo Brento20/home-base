@@ -385,8 +385,8 @@
 		const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const sizes = new ResizeObserver(measure);
 		(async () => {
-			const { loadTable } = await import('virtual:mahjong-table');
-			const { createTable } = await loadTable((fraction) => (loading.progress = fraction));
+			const { load } = await import('virtual:mahjong-table');
+			const { createTable } = await load((fraction) => (loading.progress = fraction));
 			loading = { stage: 'setting', progress: 1 };
 			if (closed || !host) return;
 			table = await createTable(host, events, { reduceMotion });

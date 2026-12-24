@@ -21,10 +21,9 @@
 
 	let { homeDot = 0 }: Props = $props();
 	const current = $derived(tabIndexFor(page.url.pathname));
-	// A game wants the whole screen for its keyboard: the bar steps aside while you play.
-	const away = $derived(
-		page.url.pathname === '/games/letterbox' || page.url.pathname === '/games/baoyu'
-	);
+	// A game wants the whole screen: the bar steps aside while you play.
+	const PLAYING = ['/games/letterbox', '/games/baoyu', '/games/bin-chicken'];
+	const away = $derived(PLAYING.includes(page.url.pathname));
 </script>
 
 <div class="tab-bar-dock" class:away inert={away}>

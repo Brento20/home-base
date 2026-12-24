@@ -4,11 +4,14 @@
 	import NewButton from '#lib/ui/NewButton.svelte';
 	import { pick } from '#lib/copy/pick.js';
 	import { EMPTY } from '#lib/copy/voice.js';
+	import { picnicFor } from '#lib/features/binchicken/picnic.js';
+	import { PLACES } from '#lib/features/binchicken/places.js';
 	import ChoreRoster from '#lib/features/home/ChoreRoster.svelte';
 	import ContactList from '#lib/features/home/ContactList.svelte';
 	import WifiCard from '#lib/features/home/WifiCard.svelte';
 	import { contactsFrom, otherNotes, wifiFrom } from '#lib/features/home/house-info.js';
 	import NoteCard from '#lib/features/notes/NoteCard.svelte';
+	import { puzzleDay } from '#lib/features/letterbox/game.js';
 	import type { BaoyuCardData } from '#lib/features/mahjong/card.js';
 	import { TILE_COUNT } from '#lib/features/mahjong/tiles.js';
 	import { describeNotification } from '#lib/features/notifications/describe.js';
@@ -255,6 +258,19 @@
 						>
 						<span class="grouped-label"
 							>Baoyu<span class="grouped-sub">{baoyuLine(home.baoyu)}</span></span
+						>
+						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+					</a>
+				</li>
+				<li>
+					<a class="grouped-row" href="/games/bin-chicken">
+						<span class="grouped-icon" style:--icon-colour="var(--colour-accent)"
+							><Icon name="ibis" size={18} /></span
+						>
+						<span class="grouped-label"
+							>Bin Chicken<span class="grouped-sub"
+								>Today’s picnic is {PLACES[picnicFor(puzzleDay()).place].at}</span
+							></span
 						>
 						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
 					</a>

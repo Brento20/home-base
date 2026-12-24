@@ -39,9 +39,9 @@
 		return () => query.removeEventListener('change', change);
 	});
 
-	// Baoyu's table covers the whole screen: water underneath would be a second 3D scene nobody
-	// can see, taking frames from the first. It comes back as you leave.
-	const covered = $derived(page.url.pathname === '/games/baoyu');
+	// Baoyu's table and Bin Chicken's picnic cover the screen: water underneath would be a second
+	// scene nobody can see, taking frames from the first. It comes back as you leave.
+	const covered = $derived(['/games/baoyu', '/games/bin-chicken'].includes(page.url.pathname));
 	const active = $derived(skinnyDipOn(prefs) && !prefs.reduceGlow && !covered);
 
 	/** The hour now in the home's time zone, as 0 to 24. */

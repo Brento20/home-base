@@ -1,12 +1,13 @@
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
-import { mahjongTable } from './tools/mahjong-table.js';
+import { lazyGame } from './tools/lazy-game.js';
 
 export default defineConfig({
 	plugins: [
-		// The mahjong table's 3D code, as its own file loaded only by the game.
-		mahjongTable(),
+		// The games' own code, each as a file loaded only when it's opened.
+		lazyGame('mahjong-table', 'src/lib/features/mahjong/board/table.ts'),
+		lazyGame('bin-chicken', 'src/lib/features/binchicken/game/engine.ts'),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.

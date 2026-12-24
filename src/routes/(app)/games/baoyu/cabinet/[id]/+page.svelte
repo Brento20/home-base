@@ -43,8 +43,8 @@
 		let closed = false;
 		const face = data.face;
 		(async () => {
-			const { loadTable } = await import('virtual:mahjong-table');
-			const { createTable } = await loadTable();
+			const { load } = await import('virtual:mahjong-table');
+			const { createTable } = await load();
 			if (closed || !host) return;
 			const quiet = () => {};
 			table = await createTable(

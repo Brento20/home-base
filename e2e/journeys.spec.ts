@@ -2069,7 +2069,7 @@ test('Letterbox: the card on Today, two guesses, a hint, solving it, sharing and
 	await expect(page.getByRole('switch', { name: /Show my score/ })).toBeChecked();
 	await page.getByRole('button', { name: 'Challenge a friend' }).click();
 	const sheet = page.locator('dialog.sheet');
-	await expect(sheet.locator('.paper')).toContainText('3/6');
+	await expect(sheet.locator('.paper-card')).toContainText('3/6');
 	await sheet.getByLabel('A line with it').fill(`Beat that ${run}`);
 	// Friends who haven't played come first; pick Sam.
 	await sheet.locator('.pick', { hasText: 'Sam' }).click();
@@ -2082,11 +2082,41 @@ test('Letterbox: the card on Today, two guesses, a hint, solving it, sharing and
 	// Sam's challenge in the feed: the head to head, now you've played.
 	const challenge = page
 		.locator('.postcard')
-		.filter({ has: page.locator('.paper', { hasText: 'Letterbox' }) })
+		.filter({ has: page.locator('.paper-card', { hasText: 'Letterbox' }) })
 		.first();
 	await expect(challenge.locator('.verdict')).toHaveText('You win this one.');
 
 	await open(page, '/games/letterbox/stats');
 	await expect(page.locator('.numbers')).toContainText('Days in a row');
+	expect(errors).toEqual([]);
+});
+
+test('bin chicken: a go from Home, walked out on, still counts', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await open(page, '/home');
+	await page.getByRole('link', { name: /Bin Chicken/ }).click();
+	await expect(page).toHaveURL(/\/games\/bin-chicken$/);
+	const card = page.locator('.box .card');
+	await expect(card).toContainText('Today’s picnic');
+	await card.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect(page.getByRole('timer')).toBeVisible();
+	await expect(card).toHaveCount(0);
+
+	// He goes where the thumb goes.
+	await page.mouse.move(200, 500);
+	await page.mouse.down();
+	await page.mouse.move(120, 460, { steps: 4 });
+	await expect(page.getByRole('timer')).toHaveText('28');
+	await page.mouse.up();
+
+	await page.locator('.back').click();
+	await expect(page).toHaveURL(/\/$/);
+	await open(page, '/games/bin-chicken');
+	await expect(card.getByRole('button', { name: 'Go 2 of 3' })).toBeVisible();
+	await card.getByRole('button', { name: 'Stamps' }).click();
+	const album = page.locator('dialog.sheet');
+	await expect(album).toContainText('of 12');
+	await expect(album.locator('.stamp')).toHaveCount(1);
 	expect(errors).toEqual([]);
 });

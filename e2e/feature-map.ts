@@ -76,6 +76,12 @@ export const PAGES: MapPage[] = [
 		reach: 'after',
 		note: 'Opens once a treasure has been collected and turned over; before that it stays closed'
 	},
+	{
+		route: '/games/bin-chicken',
+		area: 'Home',
+		name: 'Bin Chicken: today’s picnic, three goes a day, and the stamp album',
+		reach: 'link'
+	},
 	{ route: '/feed/new', area: 'Today', name: 'Post an update', reach: 'link' },
 	{ route: '/feed/[id]', area: 'Today', name: 'A post and its replies', reach: 'link' },
 	{ route: '/dinner', area: 'Today', name: 'Dinner: plan this week’s dinners', reach: 'link' },
