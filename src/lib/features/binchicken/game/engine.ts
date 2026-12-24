@@ -173,7 +173,8 @@ export function createPicnic(canvas: HTMLCanvasElement, on: PicnicEvents) {
 			// The words on tags are drawn in the app's own type, once it's here.
 			void document.fonts.load('740 20px "Bricolage Display"').then(() => paint(ctx));
 		},
-		/** From inside a tap, so the sound can start. */
+		/** From inside a tap: a phone only lets sound start there, and the go may be a moment off. */
+		wake,
 		start() {
 			wake();
 			letGo();

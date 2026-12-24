@@ -141,7 +141,14 @@ export const SCREENS = {
 		})
 	},
 	home: {
-		keys: (): DataKey[] => ['notes', 'tasks:week', 'scores', 'notifications', 'baoyu'],
+		keys: (): DataKey[] => [
+			'notes',
+			'tasks:week',
+			'scores',
+			'notifications',
+			'baoyu',
+			'binchicken'
+		],
 		streams: ['screen'] as const,
 		guess: () => ({}),
 		compose: (pieces: Pieces) => ({
@@ -150,7 +157,8 @@ export const SCREENS = {
 				notifications: piece(pieces, 'notifications'),
 				chores: piece(pieces, 'tasks:week').filter((task) => !task.recipeId),
 				scores: piece(pieces, 'scores'),
-				baoyu: piece(pieces, 'baoyu')
+				baoyu: piece(pieces, 'baoyu'),
+				binchicken: piece(pieces, 'binchicken')
 			}
 		})
 	}

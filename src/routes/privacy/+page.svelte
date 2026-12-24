@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '23 December 2026';
+	const UPDATED = '24 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -166,6 +166,10 @@
 				Baoyu: each day’s game (the table while you’re playing, the round and your flips), and the
 				tiles you’ve collected.
 			</li>
+			<li>
+				Bin Chicken: your three goes each day (when, where the picnic was, what you got to the bin)
+				and the places you’ve picked.
+			</li>
 		</ul>
 
 		<h3>Friends, postcards and plan invites</h3>
@@ -259,7 +263,9 @@
 		</p>
 		<p>
 			Your friends and the people you live with see that you’ve played Letterbox or Baoyu today, not
-			how you went. That stays yours until you share it or send a challenge postcard.
+			how you went. That stays yours until you share it or send a challenge postcard. Bin Chicken is
+			a contest, so the people you live with (not your friends) see your best score for the day and
+			how many goes you’ve had.
 		</p>
 		<p>
 			When your home is invited to a plan, everyone in both homes sees the plan, who’s on it and

@@ -1,28 +1,23 @@
 <script lang="ts">
 	/**
 	 * Bin Chicken: thirty seconds as an ibis at somebody else's picnic. Three goes a day, the best
-	 * one counts, then as many as you like for fun. The game is its own file (game/engine.ts,
-	 * canvas and sound), loaded only here; this page has the words, the clock and the scores.
+	 * one counts, and whoever's in front at home picks where tomorrow's picnic is. After that, as
+	 * many goes as you like for fun. The game is its own file (game/engine.ts, canvas and sound),
+	 * loaded only here; this page has the words, the clock and the scores.
 	 *
-	 * The picnic follows from the date (picnic.ts), so the start card is right before the game's
-	 * arrived. Goes and stamps are kept on this phone (phone.ts).
-	 *
-	 * A go starts counting when it starts: walking out halfway keeps whatever was in the bin.
-	 * Putting the phone down only pauses it.
+	 * A go is used up on the server as it starts (play/+server.ts), so walking out halfway keeps
+	 * whatever was in the bin. Until its score is through, this phone keeps it (phone.ts) and
+	 * sends it again next time. Putting the phone down only pauses it.
 	 */
 	import { onMount, tick } from 'svelte';
 	import { fade } from 'svelte/transition';
+	import { savedOnThisPhone, staleDomains } from '#lib/data/client.js';
+	import { dayAfter, withFinished, type Day, type Go } from '#lib/features/binchicken/day.js';
+	import DayBoard from '#lib/features/binchicken/DayBoard.svelte';
 	import type { PicnicGame } from '#lib/features/binchicken/game/engine.js';
-	import {
-		goesOn,
-		keep,
-		loadKept,
-		readKept,
-		withGo,
-		type Tally
-	} from '#lib/features/binchicken/phone.js';
-	import { GO_SECONDS, GOES, picnicFor } from '#lib/features/binchicken/picnic.js';
-	import { PLACES } from '#lib/features/binchicken/places.js';
+	import { keep, loadKept, readKept, type Unsent } from '#lib/features/binchicken/phone.js';
+	import { GO_SECONDS, GOES, picnicFor, type Tally } from '#lib/features/binchicken/picnic.js';
+	import { PLACES, type PlaceId } from '#lib/features/binchicken/places.js';
 	import Results from '#lib/features/binchicken/Results.svelte';
 	import StampAlbum from '#lib/features/binchicken/StampAlbum.svelte';
 	import StartCard from '#lib/features/binchicken/StartCard.svelte';
@@ -36,74 +31,213 @@
 	/** How long he stands there at the end before the results come up. */
 	const A_MOMENT = 650;
 
+	const me = $derived(data.me.id);
+	const people = $derived(data.household.members);
+	const nameOf = (id: string) =>
+		people.find((person) => person.id === id)?.displayName ?? 'Someone';
+
 	let canvas = $state<HTMLCanvasElement>();
 	let card = $state<HTMLElement>();
 	let game = $state.raw<PicnicGame | null>(null);
 	let problem = $state(false);
+	let closed = false;
+
+	// The day ---------------------------------------------------------------------------------------
+	/** As the page loaded it, or as the last move left it, whichever's newer. */
+	let day = $derived<Day>(data.day);
+	const picnic = $derived(picnicFor(day.date, day.place));
 
 	let screen = $state<'start' | 'playing' | 'paused' | 'results'>('start');
-	let today = $state(puzzleDay());
-	const picnic = $derived(picnicFor(today));
-	let kept = $state.raw(readKept(null));
-	const goes = $derived(goesOn(kept, today));
+	let sheet = $state<'scores' | 'stamps' | null>(null);
+	let trouble = $state<string | null>(null);
 
-	let left = $state(GO_SECONDS);
-	let dollars = $state(0);
-	/** The go just had, for the results. */
-	let last = $state.raw<{ go: Tally; forFun: boolean; newStamp: boolean } | null>(null);
-	let forFun = false;
-	let albumOpen = $state(false);
+	/** One move, as you (play/+server.ts). A refusal carries its status and its words. */
+	async function move<T>(body: Record<string, unknown>, keepalive = false): Promise<T> {
+		const response = await fetch('/games/bin-chicken/play', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(body),
+			keepalive
+		});
+		if (response.ok) return response.json() as Promise<T>;
+		const { message } = (await response.json().catch(() => ({}))) as { message?: string };
+		throw Object.assign(new Error(message ?? 'That didn’t go through.'), {
+			status: response.status
+		});
+	}
+	const statusOf = (failure: unknown) => (failure as { status?: number }).status ?? 0;
 
-	/** Writes a go down, unless it was just for fun. */
-	function count(go: Tally) {
-		const newStamp = !forFun && !(picnic.place in kept.stamps);
-		if (!forFun) {
-			kept = withGo(kept, picnic, go);
-			keep(data.me.id, kept);
+	/** The day as a move left it: here, and wherever else it's shown. */
+	function settle(next: Day) {
+		day = next;
+		savedOnThisPhone(['binchicken']);
+		void staleDomains(['binchicken']);
+	}
+	async function freshen() {
+		try {
+			settle((await move<{ day: Day }>({ op: 'day' })).day);
+		} catch {
+			// Still what it was.
 		}
-		last = { go, forFun, newStamp };
 	}
 
+	// Sets the picnic out: the first one, and again if the day or the place changes.
+	let laid = '';
+	$effect(() => {
+		const { date, place } = picnic;
+		if (!game || screen !== 'start' || laid === `${date} ${place}`) return;
+		laid = `${date} ${place}`;
+		game.show(picnic);
+	});
+
+	/** After 2am there's a new picnic. */
+	async function newDay() {
+		if (puzzleDay() === day.date || screen === 'playing' || screen === 'paused') return false;
+		await freshen();
+		screen = 'start';
+		return true;
+	}
+
+	// A go ------------------------------------------------------------------------------------------
+	let kept = $state.raw(readKept(null));
+	let left = $state(GO_SECONDS);
+	let dollars = $state(0);
+	let starting = $state(false);
+	let saved = $state<'yes' | 'saving' | 'no'>('yes');
+	/** The go being had, or null for one that's just for fun. */
+	let current: Go | null = null;
+	/** The go just had, for the results. */
+	let last = $state.raw<{
+		picnic: typeof picnic;
+		go: Tally;
+		forFun: boolean;
+		newStamp: boolean;
+	} | null>(null);
+
+	function remember(change: Partial<typeof kept>) {
+		kept = { ...kept, ...change };
+		keep(me, kept);
+	}
+
+	function begin(go: Go | null) {
+		if (closed) return;
+		current = go;
+		laid = '';
+		screen = 'playing';
+		game?.start();
+	}
+
+	async function play() {
+		if (!game || starting) return;
+		game.wake();
+		if (day.goes.length >= GOES) return begin(null);
+		starting = true;
+		trouble = null;
+		try {
+			// The last go's score first, or this one would take its place on the phone.
+			if (kept.unsent) await send(kept.unsent);
+			if (kept.unsent) throw new Error('Not heard');
+			if (await newDay()) return;
+			const { place, date } = day;
+			const { go } = await move<{ go: Go }>({ op: 'start', date, place });
+			remember({ unsent: { id: go.id, tally: { dollars: 0, best: null, left: 0 }, seconds: 0 } });
+			day = { ...day, goes: [...day.goes, go] };
+			begin(go);
+		} catch (failure) {
+			screen = 'start';
+			if (statusOf(failure) === 409) await freshen();
+			trouble = statusOf(failure)
+				? `${(failure as Error).message}.`
+				: 'Couldn’t reach home base, so this one can’t count.';
+		} finally {
+			starting = false;
+		}
+	}
+	function playForFun() {
+		game?.wake();
+		trouble = null;
+		begin(null);
+	}
+
+	/** Tells home base how a go went. It's kept on this phone until that's done. */
+	async function send(unsent: Unsent, keepalive = false) {
+		saved = 'saving';
+		try {
+			const { id: go, tally, seconds } = unsent;
+			settle((await move<{ day: Day }>({ op: 'finish', go, tally, seconds }, keepalive)).day);
+			remember({ unsent: null });
+			saved = 'yes';
+		} catch (failure) {
+			// Refused for good (it's days old, say) rather than not heard.
+			const refused = [400, 409].includes(statusOf(failure));
+			if (refused) remember({ unsent: null });
+			saved = refused ? 'yes' : 'no';
+		}
+	}
+
+	function finish(tally: Tally, seconds: number, keepalive = false) {
+		const go = current;
+		last = {
+			picnic,
+			go: tally,
+			forFun: !go,
+			newStamp: go !== null && !(picnic.place in day.stamps)
+		};
+		if (!go) return;
+		current = null;
+		const unsent = { id: go.id, tally, seconds };
+		remember({ unsent });
+		day = withFinished(day, me, go.id, tally);
+		void send(unsent, keepalive);
+	}
+
+	const played = () => Math.floor(GO_SECONDS - Math.max(0, game?.go.left ?? GO_SECONDS));
 	let ending: ReturnType<typeof setTimeout> | undefined;
 	const events = {
 		score(seconds: number, inTheBin: number) {
 			left = seconds;
+			// Each trip's kept as it's made, in case the phone dies.
+			if (current && game && inTheBin > dollars)
+				remember({ unsent: { id: current.id, tally: game.soFar(), seconds: played() } });
 			dollars = inTheBin;
 		},
-		finished(go: Tally) {
-			count(go);
+		finished(tally: Tally) {
+			finish(tally, GO_SECONDS);
 			ending = setTimeout(() => (screen = 'results'), A_MOMENT);
 		}
 	};
 
-	function play() {
-		if (!game) return;
-		if (newDay()) return;
-		forFun = goes.length >= GOES;
-		screen = 'playing';
-		game.start();
-	}
 	function carryOn() {
 		screen = 'playing';
 		game?.carryOn();
 	}
 
-	/** After 2am there's a new picnic: back to the start card for it. */
-	function newDay() {
-		const now = puzzleDay();
-		if (now === today || screen === 'playing' || screen === 'paused') return false;
-		today = now;
-		screen = 'start';
-		game?.show(picnic);
-		return true;
-	}
-
 	function toggleSound() {
-		kept = { ...kept, sound: !kept.sound };
-		keep(data.me.id, kept);
+		remember({ sound: !kept.sound });
 		game?.sound(kept.sound);
 	}
 
+	// Tomorrow's place ------------------------------------------------------------------------------
+	let picking = $state<PlaceId | null>(null);
+	let pickTrouble = $state<string | null>(null);
+
+	async function pick(place: PlaceId) {
+		picking = place;
+		pickTrouble = null;
+		try {
+			settle((await move<{ day: Day }>({ op: 'pick', date: dayAfter(day.date), place })).day);
+		} catch (failure) {
+			if (statusOf(failure) === 409) await freshen();
+			pickTrouble = statusOf(failure)
+				? `${(failure as Error).message}.`
+				: 'Couldn’t reach home base. Try that again in a moment.';
+		} finally {
+			picking = null;
+		}
+	}
+	const board = $derived({ day, me, people, picking, trouble: pickTrouble, onpick: pick });
+
+	// The page --------------------------------------------------------------------------------------
 	// He stands on top of the start card, however tall today's is.
 	const standOnCard = () => {
 		if (!game || !card || !canvas) return;
@@ -112,8 +246,10 @@
 
 	onMount(() => {
 		document.documentElement.dataset.game = 'bin-chicken';
-		kept = loadKept(data.me.id);
-		let closed = false;
+		kept = loadKept(me);
+		// A go that ended without home base hearing.
+		if (kept.unsent) void send(kept.unsent);
+		const again = () => kept.unsent && !current && void send(kept.unsent);
 		const sizes = new ResizeObserver(standOnCard);
 		(async () => {
 			const { load } = await import('virtual:bin-chicken');
@@ -121,7 +257,6 @@
 			if (closed || !canvas) return;
 			const made = createPicnic(canvas, events);
 			made.sound(kept.sound);
-			made.show(picnic);
 			game = made;
 			if (import.meta.env.DEV) Object.assign(window, { picnicGame: made });
 			await tick();
@@ -134,17 +269,18 @@
 			problem = true;
 		});
 		const visibility = () => {
-			if (document.visibilityState === 'visible') newDay();
+			if (document.visibilityState === 'visible') void newDay();
 			else if (game?.pause()) screen = 'paused';
 		};
 		document.addEventListener('visibilitychange', visibility);
+		addEventListener('online', again);
 		return () => {
 			closed = true;
 			clearTimeout(ending);
-			if (game && (screen === 'paused' || (screen === 'playing' && game.go.left > 0)))
-				count(game.soFar());
+			if (game && current) finish(game.soFar(), played(), true);
 			sizes.disconnect();
 			document.removeEventListener('visibilitychange', visibility);
+			removeEventListener('online', again);
 			game?.destroy();
 			delete document.documentElement.dataset.game;
 		};
@@ -199,10 +335,16 @@
 				{:else}
 					<StartCard
 						{picnic}
-						{goes}
+						{day}
+						{me}
+						{nameOf}
 						ready={game !== null}
+						{starting}
+						{trouble}
 						onplay={play}
-						onstamps={() => (albumOpen = true)}
+						onfun={playForFun}
+						onscores={() => (sheet = 'scores')}
+						onstamps={() => (sheet = 'stamps')}
 					/>
 				{/if}
 			</section>
@@ -218,7 +360,15 @@
 
 	{#if screen === 'results' && last}
 		<div class="over" in:fade={{ duration: 260 }}>
-			<Results {picnic} {...last} {goes} onplay={play} onstamps={() => (albumOpen = true)} />
+			<Results
+				{...board}
+				{...last}
+				{saved}
+				{starting}
+				onretry={() => kept.unsent && send(kept.unsent)}
+				onplay={play}
+				onstamps={() => (sheet = 'stamps')}
+			/>
 		</div>
 	{/if}
 	<p class="visually-hidden" role="status">
@@ -226,8 +376,11 @@
 	</p>
 </div>
 
-<Sheet open={albumOpen} title="Stamps" onclose={() => (albumOpen = false)}>
-	<StampAlbum stamps={kept.stamps} />
+<Sheet open={sheet === 'scores'} title="Today’s scores" onclose={() => (sheet = null)}>
+	<DayBoard {...board} />
+</Sheet>
+<Sheet open={sheet === 'stamps'} title="Stamps" onclose={() => (sheet = null)}>
+	<StampAlbum stamps={day.stamps} />
 </Sheet>
 
 <style>

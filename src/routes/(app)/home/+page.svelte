@@ -4,14 +4,14 @@
 	import NewButton from '#lib/ui/NewButton.svelte';
 	import { pick } from '#lib/copy/pick.js';
 	import { EMPTY } from '#lib/copy/voice.js';
-	import { picnicFor } from '#lib/features/binchicken/picnic.js';
+	import { bestOf, yourPick, type Day } from '#lib/features/binchicken/day.js';
+	import { GOES } from '#lib/features/binchicken/picnic.js';
 	import { PLACES } from '#lib/features/binchicken/places.js';
 	import ChoreRoster from '#lib/features/home/ChoreRoster.svelte';
 	import ContactList from '#lib/features/home/ContactList.svelte';
 	import WifiCard from '#lib/features/home/WifiCard.svelte';
 	import { contactsFrom, otherNotes, wifiFrom } from '#lib/features/home/house-info.js';
 	import NoteCard from '#lib/features/notes/NoteCard.svelte';
-	import { puzzleDay } from '#lib/features/letterbox/game.js';
 	import type { BaoyuCardData } from '#lib/features/mahjong/card.js';
 	import { TILE_COUNT } from '#lib/features/mahjong/tiles.js';
 	import { describeNotification } from '#lib/features/notifications/describe.js';
@@ -60,6 +60,15 @@
 		if (game.state === 'playing') return `Round ${game.game?.round ?? 1} of 3 · ${cabinet}`;
 		if (game.state === 'revealed') return `Played today · ${cabinet}`;
 		return `Today’s game is ready · ${cabinet}`;
+	}
+	/** Bin Chicken's row: where today's picnic is, and what's left to do about it. */
+	function picnicLine(day: Day | null | undefined) {
+		if (!day) return 'Today’s picnic';
+		if (yourPick(day, data.me.id) && !day.tomorrow) return 'You’re in front. Pick tomorrow’s place';
+		const { at } = PLACES[day.place];
+		if (!day.goes.length) return `Today’s picnic is ${at}`;
+		const left = GOES - day.goes.length;
+		return `$${bestOf(day.goes)} ${at} · ${left ? `${left} ${left === 1 ? 'go' : 'goes'} left` : 'done for today'}`;
 	}
 	const newest = $derived(
 		notifications[0] ? describeNotification(notifications[0], homeSettings().timeZone) : null
@@ -268,9 +277,7 @@
 							><Icon name="ibis" size={18} /></span
 						>
 						<span class="grouped-label"
-							>Bin Chicken<span class="grouped-sub"
-								>Today’s picnic is {PLACES[picnicFor(puzzleDay()).place].at}</span
-							></span
+							>Bin Chicken<span class="grouped-sub">{picnicLine(home.binchicken)}</span></span
 						>
 						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
 					</a>

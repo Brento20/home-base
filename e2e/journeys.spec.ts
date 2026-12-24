@@ -2099,6 +2099,7 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ page }
 	await expect(page).toHaveURL(/\/games\/bin-chicken$/);
 	const card = page.locator('.box .card');
 	await expect(card).toContainText('Today’s picnic');
+	await expect(card).toContainText('Chris got away with $118. Beat that.');
 	await card.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect(page.getByRole('timer')).toBeVisible();
 	await expect(card).toHaveCount(0);
@@ -2114,9 +2115,37 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ page }
 	await expect(page).toHaveURL(/\/$/);
 	await open(page, '/games/bin-chicken');
 	await expect(card.getByRole('button', { name: 'Go 2 of 3' })).toBeVisible();
+	await expect(card).toContainText('Chris’s in front on $118.');
 	await card.getByRole('button', { name: 'Stamps' }).click();
-	const album = page.locator('dialog.sheet');
+	const album = page.locator('dialog.sheet[open]');
 	await expect(album).toContainText('of 12');
 	await expect(album.locator('.stamp')).toHaveCount(1);
+	await album.getByRole('button', { name: 'Close' }).click();
+
+	// Offline, a go can't count, but he can still go for a wander.
+	await page.route('**/games/bin-chicken/play', (route) => route.abort());
+	await card.getByRole('button', { name: 'Go 2 of 3' }).click();
+	await expect(card).toContainText('Couldn’t reach home base');
+	await card.getByRole('button', { name: 'Play just for fun' }).click();
+	await expect(page.getByRole('timer')).toBeVisible();
+	await page.unroute('**/games/bin-chicken/play');
+	await page.locator('.back').click();
+	await expect(page).toHaveURL(/\/$/);
+
+	// It's still go 2, and home base won't have a score nobody could get.
+	await open(page, '/games/bin-chicken');
+	await expect(card.getByRole('button', { name: 'Go 2 of 3' })).toBeVisible();
+	await card.getByRole('button', { name: 'Today’s scores' }).click();
+	const scores = page.locator('dialog.sheet[open]');
+	await expect(scores.getByRole('listitem').first()).toContainText('Chris');
+	const cheat = await page.request.post('/games/bin-chicken/play', {
+		data: {
+			op: 'finish',
+			go: crypto.randomUUID(),
+			seconds: 30,
+			tally: { dollars: 900, best: { dollars: 900, kinds: ['chips'] }, left: 0 }
+		}
+	});
+	expect(cheat.status()).toBe(400);
 	expect(errors).toEqual([]);
 });

@@ -35,6 +35,8 @@ const TABLES = [
 	'place_lookups',
 	'mahjong_sessions',
 	'mahjong_awards',
+	'bin_chicken_goes',
+	'bin_chicken_picks',
 	'dinner_checkins',
 	'recipes',
 	'recipe_ratings',

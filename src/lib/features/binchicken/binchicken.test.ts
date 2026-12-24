@@ -1,14 +1,14 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FOOD, foodOf, haulWords, tripWorth, worth, type FoodId } from './food.js';
-import { bestOf, goesOn, readKept, withGo } from './phone.js';
-import { GOES, onTheRugs, picnicFor, picnicNumber, placeFor } from './picnic.js';
+import { leaderOf, standingLine, withFinished, yourPick, type Day, type Go } from './day.js';
+import { readKept, readTally } from './phone.js';
+import { mostIn, onTheRugs, picnicFor, picnicNumber, placeFor, possible } from './picnic.js';
 import { PLACE_IDS, PLACES, type PlaceId } from './places.js';
 
 const dayAfter = (date: string, days: number) =>
 	new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
 const FIRST = '2026-12-24';
-const go = (dollars: number) => ({ dollars, best: null, left: 0 });
 
 describe('the picnic', () => {
 	it('is the same for everyone, all day', () => {
@@ -66,45 +66,112 @@ describe('the money', () => {
 	});
 });
 
-describe('what the phone keeps', () => {
-	const picnic = picnicFor(FIRST, 'paris');
+describe('a score that can be', () => {
+	const trip = (dollars: number, best: number, kinds: FoodId[], left = 0) => ({
+		dollars,
+		best: best ? { dollars: best, kinds } : null,
+		left
+	});
+	const four: FoodId[] = ['pav', 'pie', 'chips', 'prawn'];
+	const worthOf = tripWorth(
+		four.reduce((sum, id) => sum + foodOf(id).dollars, 0),
+		4
+	);
 
-	it('counts three goes, then no more', () => {
-		let kept = readKept(null);
-		for (const dollars of [40, 90, 60, 500]) kept = withGo(kept, picnic, go(dollars));
-		expect(goesOn(kept, FIRST)).toHaveLength(GOES);
-		expect(bestOf(goesOn(kept, FIRST))).toBe(90);
-		expect(kept.stamps.paris).toBe(90);
+	it('lets a real one through', () => {
+		expect(possible(trip(worthOf * 3, worthOf, four, 2), 30)).toBe(true);
+		expect(possible(trip(0, 0, [], 4), 12)).toBe(true);
 	});
 
-	it('starts again the next day, and never lowers a stamp', () => {
-		const next = dayAfter(FIRST, 1);
-		let kept = withGo(readKept(null), picnic, go(90));
-		expect(goesOn(kept, next)).toEqual([]);
-		kept = withGo(kept, picnicFor(next, 'paris'), go(20));
-		expect(goesOn(kept, next)).toEqual([go(20)]);
-		expect(kept.stamps.paris).toBe(90);
-	});
-
-	it('reads back what it wrote, and leaves out anything odd', () => {
-		const kept = withGo(readKept(null), picnic, {
-			dollars: 12,
-			best: { dollars: 12, kinds: ['pie', 'chips'] },
-			left: 2
-		});
-		expect(readKept(JSON.stringify(kept))).toEqual(kept);
-		expect(readKept('not json').goes).toEqual([]);
-		expect(readKept('null').sound).toBe(true);
-		const odd = readKept(
-			'{"date":4,"goes":[{"dollars":-1,"left":0},{"dollars":3,"left":0,"best":{"dollars":3,"kinds":["gold"]}}],"stamps":{"moon":9,"paris":"lots","tokyo":7}}'
-		);
-		expect(odd).toEqual({ date: '', goes: [go(3)], stamps: { tokyo: 7 }, sound: true });
+	it('turns away the rest', () => {
+		expect(possible(trip(worthOf + 1, worthOf + 1, four), 30), 'worth too much').toBe(false);
+		expect(possible(trip(50, 0, []), 30), 'from nowhere').toBe(false);
+		expect(possible(trip(mostIn(30) + 1, worthOf, four), 30), 'too much').toBe(false);
+		expect(possible(trip(worthOf * 5, worthOf, four), 3), 'too quick').toBe(false);
+		expect(possible(trip(2.5, 2.5, ['pie']), 30), 'cents').toBe(false);
 	});
 });
 
-it('has a picture for every food and a stamp for every place', () => {
+describe('who’s in front', () => {
+	const go = (dollars: number, number: number): Go => ({
+		id: `${number}`,
+		number,
+		finished: true,
+		dollars,
+		best: null,
+		left: 0
+	});
+	const day = (mine: number[], theirs: number | null, date = '2027-01-05'): Day => ({
+		date,
+		place: 'paris',
+		pickedBy: null,
+		tomorrow: null,
+		home: true,
+		goes: mine.map((dollars, i) => go(dollars, i + 1)),
+		standings: [
+			...(theirs === null ? [] : [{ id: 'chris', best: theirs, goes: 1 }]),
+			...(mine.length ? [{ id: 'me', best: Math.max(...mine), goes: mine.length }] : [])
+		].sort((a, b) => b.best - a.best),
+		stamps: {}
+	});
+	const line = (d: Day) => standingLine(d, 'me', () => 'Chris');
+
+	it('says how you stand', () => {
+		expect(line(day([], null))).toBeNull();
+		expect(line(day([], 90))).toBe('Chris got away with $90. Beat that.');
+		expect(line(day([40], 90))).toBe('You’re on $40. Chris’s in front on $90.');
+		expect(line(day([120], 90))).toBe('You’re in front on $120.');
+		expect(line(day([90], 90))).toContain('got there first');
+		expect(line(day([120], null))).toBe('Your best today is $120.');
+		expect(line(day([0], null))).toBe('Nothing in the bin yet today.');
+	});
+
+	it('counts a go before home base has', () => {
+		const before = day([40, 0], 90);
+		const tally = (dollars: number) => ({ dollars, best: null, left: 0 });
+		expect(leaderOf(withFinished(before, 'me', '2', tally(90)))).toBe('chris');
+		const after = withFinished(before, 'me', '2', tally(91));
+		expect(leaderOf(after)).toBe('me');
+		expect(after.standings).toHaveLength(2);
+		expect(after.goes.map((go) => go.dollars)).toEqual([40, 91]);
+	});
+
+	it('gives the pick to whoever’s in front once they’ve had their three', () => {
+		expect(yourPick(day([10, 95, 20], 90), 'me')).toBe(true);
+		expect(yourPick(day([10, 95], 90), 'me')).toBe(false);
+		expect(yourPick(day([10, 20, 30], 90), 'me')).toBe(false);
+		expect(yourPick(day([0, 0, 0], null), 'me')).toBe(false);
+		expect(yourPick(day([10, 95, 20], 90, '2026-12-30'), 'me')).toBe(false);
+	});
+});
+
+describe('what the phone keeps', () => {
+	const unsent = {
+		id: 'a',
+		seconds: 12,
+		tally: { dollars: 12, best: { dollars: 12, kinds: ['pie', 'chips'] as FoodId[] }, left: 2 }
+	};
+
+	it('reads back what it wrote', () => {
+		expect(readKept(JSON.stringify({ sound: false, unsent }))).toEqual({ sound: false, unsent });
+	});
+
+	it('leaves out anything odd', () => {
+		const nothing = { sound: true, unsent: null };
+		expect(readKept(null)).toEqual(nothing);
+		expect(readKept('not json')).toEqual(nothing);
+		expect(readKept('null')).toEqual(nothing);
+		expect(readKept('{"unsent":{"id":"a","seconds":3,"tally":{"dollars":-1,"left":0}}}')).toEqual(
+			nothing
+		);
+		expect(readTally({ dollars: 3, left: 0, best: { dollars: 3, kinds: ['gold'] } })).toBeNull();
+	});
+});
+
+it('has a picture for every food and a stamp and views for every place', () => {
 	for (const id of Object.keys(FOOD) as FoodId[])
 		expect(existsSync(`static/binchicken/food/${id}.webp`), id).toBe(true);
 	for (const id of Object.keys(PLACES) as PlaceId[])
-		expect(existsSync(`static/binchicken/stamps/${id}.webp`), id).toBe(true);
+		for (const file of [`stamps/${id}`, `places/${id}`, `places/${id}-night`])
+			expect(existsSync(`static/binchicken/${file}.webp`), file).toBe(true);
 });

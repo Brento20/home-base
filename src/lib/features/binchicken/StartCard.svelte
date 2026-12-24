@@ -1,29 +1,56 @@
 <script lang="ts">
 	/** Where today's picnic is, what goes wrong there and what's been packed. He stands on top of it. */
+	import { standingLine, yourPick, type Day } from './day.js';
 	import { FOOD } from './food.js';
-	import { bestOf, type Tally } from './phone.js';
 	import { GOES, onTheRugs, type Picnic } from './picnic.js';
 	import { NUISANCES, PLACES } from './places.js';
 
 	interface Props {
 		picnic: Picnic;
-		goes: Tally[];
+		day: Day;
+		me: string;
+		nameOf: (id: string) => string;
+		/** The game's here to be played. */
 		ready: boolean;
+		/** A go's being started. */
+		starting: boolean;
+		/** Why it couldn't be. */
+		trouble: string | null;
 		onplay: () => void;
+		onfun: () => void;
+		onscores: () => void;
 		onstamps: () => void;
 	}
-	let { picnic, goes, ready, onplay, onstamps }: Props = $props();
+	let {
+		picnic,
+		day,
+		me,
+		nameOf,
+		ready,
+		starting,
+		trouble,
+		onplay,
+		onfun,
+		onscores,
+		onstamps
+	}: Props = $props();
 
 	const place = $derived(PLACES[picnic.place]);
-	const done = $derived(goes.length >= GOES);
-	const button = $derived(
-		done ? 'Play again, just for fun' : goes.length ? `Go ${goes.length + 1} of ${GOES}` : 'Play'
-	);
+	const had = $derived(day.goes.length);
+	const done = $derived(had >= GOES);
+	const standing = $derived(standingLine(day, me, nameOf));
+	const toPick = $derived(yourPick(day, me) && !day.tomorrow);
+	/** How it works, until you've been once. */
+	const first = $derived(!Object.keys(day.stamps).length && !had);
 </script>
 
 <div class="top">
 	<div>
-		<p class="when">Today’s picnic</p>
+		<p class="when">
+			Today’s picnic{day.pickedBy
+				? `, picked by ${day.pickedBy === me ? 'you' : nameOf(day.pickedBy)}`
+				: ''}
+		</p>
 		<h2>{place.name}</h2>
 	</div>
 	<button type="button" class="stamps" onclick={onstamps}>Stamps</button>
@@ -31,16 +58,11 @@
 <ul class="rules">
 	<li class="trouble">{place.trouble}</li>
 	{#if picnic.nuisance}<li>{NUISANCES[picnic.nuisance]}</li>{/if}
-	{#if goes.length}
-		<li>
-			{bestOf(goes) ? `Your best today is $${bestOf(goes)}.` : 'Nothing in the bin yet today.'}{done
-				? ' Next picnic tomorrow.'
-				: ''}
-		</li>
-	{:else}
+	{#if first}
 		<li>Turn too fast and the pile on your back topples.</li>
 		<li>Only the bin counts. Bigger trips pay extra.</li>
 	{/if}
+	{#if standing}<li>{standing}{done && !toPick ? ' Next picnic tomorrow.' : ''}</li>{/if}
 </ul>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls sideways, so the keyboard needs to reach it) -->
 <ul class="shelf" aria-label="What’s been packed" tabindex="0">
@@ -51,9 +73,27 @@
 		</li>
 	{/each}
 </ul>
-<button type="button" class="button-primary" disabled={!ready} onclick={onplay}>
-	{ready ? button : 'Laying out the rugs…'}
-</button>
+{#if trouble}<p class="problem" role="alert">{trouble}</p>{/if}
+<div class="buttons">
+	{#if !ready}
+		<button type="button" class="button-primary" disabled>Laying out the rugs…</button>
+	{:else if toPick}
+		<button type="button" class="button-primary" onclick={onscores}>Pick tomorrow’s place</button>
+		<button type="button" class="button-quiet" onclick={onfun}>Play again, just for fun</button>
+	{:else if done}
+		<button type="button" class="button-primary" onclick={onfun}>Play again, just for fun</button>
+		<button type="button" class="button-quiet" onclick={onscores}>Today’s scores</button>
+	{:else}
+		<button type="button" class="button-primary" disabled={starting} onclick={onplay}
+			>{had ? `Go ${had + 1} of ${GOES}` : 'Play'}</button
+		>
+		{#if trouble}
+			<button type="button" class="button-quiet" onclick={onfun}>Play just for fun</button>
+		{:else if had}
+			<button type="button" class="button-quiet" onclick={onscores}>Today’s scores</button>
+		{/if}
+	{/if}
+</div>
 
 <style>
 	.top {
@@ -105,6 +145,23 @@
 	.trouble {
 		color: var(--colour-text);
 		font-weight: var(--weight-medium);
+	}
+
+	.problem {
+		margin: 0;
+		font-size: var(--text-small);
+		font-weight: var(--weight-medium);
+	}
+
+	.buttons {
+		display: grid;
+		justify-items: center;
+		gap: 2px;
+		margin-bottom: -4px;
+	}
+
+	.buttons .button-primary {
+		width: 100%;
 	}
 
 	.shelf {

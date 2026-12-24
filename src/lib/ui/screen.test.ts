@@ -130,13 +130,14 @@ describe('screen', () => {
 			'money:groups': [],
 			start: null,
 			notes: [],
-			notifications: []
+			notifications: [],
+			binchicken: null
 		};
 		const { fetcher, calls } = server(() => all);
 		await screen(event('/', fetcher), 'today');
 		await screen(event('/home', fetcher), 'home');
 		expect(calls).toHaveLength(2);
-		expect(calls[1]).toEqual(['notes', 'notifications']);
+		expect(calls[1]).toEqual(['binchicken', 'notes', 'notifications']);
 	});
 
 	it('a slow first visit draws its outline, with the data on its way', async () => {

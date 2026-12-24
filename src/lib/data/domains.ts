@@ -38,7 +38,9 @@ export const PIECES = {
 	/** Today's Letterbox card: your game's state, streak and who's played (null when it's off). */
 	letterbox: 'letterbox',
 	/** Today's Baoyu card: your game's state, today's treasure once turned, and who's played. */
-	baoyu: 'mahjong'
+	baoyu: 'mahjong',
+	/** Today's picnic in Bin Chicken: your goes and how everyone at home is going. */
+	binchicken: 'binchicken'
 } as const;
 
 export type FixedKey = keyof typeof PIECES;
@@ -85,6 +87,7 @@ export const PAGES = {
 	points: { route: '/points', domains: ['scores'] },
 	letterbox: { route: '/games/letterbox', domains: ['letterbox', 'people'] },
 	letterboxStats: { route: '/games/letterbox/stats', domains: ['letterbox'] },
+	binChicken: { route: '/games/bin-chicken', domains: ['binchicken'] },
 	mahjong: { route: '/games/baoyu', domains: ['mahjong', 'people'] },
 	mahjongCabinet: { route: '/games/baoyu/cabinet', domains: ['mahjong'] },
 	mahjongTreasure: { route: '/games/baoyu/cabinet/[id]', domains: ['mahjong'] },
@@ -230,6 +233,7 @@ const FRESH_MS: Record<string, number> = {
 	notes: 10 * 60_000,
 	letterbox: 60_000,
 	mahjong: 30_000,
+	binchicken: 30_000,
 	start: 10 * 60_000,
 	recipes: 10 * 60_000,
 	people: 5 * 60_000,
@@ -253,6 +257,7 @@ const TOUCHES: [RegExp, Domain[]][] = [
 	[/^\/notifications/, ['notifications']],
 	[/^\/points/, ['scores']],
 	[/^\/games\/baoyu/, ['mahjong']],
+	[/^\/games\/bin-chicken/, ['binchicken']],
 	[/^\/games/, ['letterbox', 'feed']]
 ];
 

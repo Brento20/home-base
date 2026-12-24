@@ -93,6 +93,7 @@ function nuisanceFor(number: number, place: PlaceId): Nuisance | null {
 	return quiet || random() < 0.4 ? one : null;
 }
 
+/** `place` is where the winner picked; without it, the next in the rotation. */
 export function picnicFor(date: string, place: PlaceId = placeFor(date)): Picnic {
 	const number = picnicNumber(date);
 	return {
@@ -110,15 +111,37 @@ export const onTheRugs = (picnic: Picnic): FoodId[] =>
 		.filter((id) => FOOD[id].dollars > 0)
 		.sort((a, b) => FOOD[b].dollars - FOOD[a].dollars);
 
-/**
- * More than anyone could carry off in thirty seconds: twice the best the game's own player
- * manages, so a real score is never turned away.
- */
-export const MOST_DOLLARS = 900;
+/** How one go turned out. */
+export interface Tally {
+	dollars: number;
+	/** The best trip to the bin: what was in it, and what it came to. */
+	best: { dollars: number; kinds: FoodId[] } | null;
+	/** Things still on his back when time ran out. */
+	left: number;
+}
 
-/** What a trip's worth, from what was on his back (ages in seconds, for the icy pole). */
-export const tripTotal = (kinds: FoodId[]) =>
-	tripWorth(
+/**
+ * More than anyone could carry off in that long: three times what the game's own player manages
+ * in a whole go, so a real score is never turned away. The database draws the same line
+ * (bin_chicken_finish).
+ */
+export const mostIn = (seconds: number) => 150 + 25 * seconds;
+
+/**
+ * Could a go have gone like that? The score comes from the phone, so what can be checked is:
+ * the best trip is made of food, worth what it says, and there was time to make enough of them.
+ */
+export function possible({ dollars, best, left }: Tally, seconds: number): boolean {
+	const whole = [dollars, left, best?.dollars ?? 0].every((n) => Number.isInteger(n) && n >= 0);
+	if (!whole || left > 60 || dollars > mostIn(seconds)) return false;
+	if (!best || !dollars) return !best && !dollars;
+	const { kinds } = best;
+	if (!kinds.length || kinds.length > 60 || !kinds.every((kind) => Object.hasOwn(FOOD, kind)))
+		return false;
+	const most = tripWorth(
 		kinds.reduce((sum, kind) => sum + foodOf(kind).dollars, 0),
 		kinds.length
 	);
+	// A trip there and back takes a second at the very least.
+	return best.dollars <= most && best.dollars <= dollars && dollars <= best.dollars * (seconds + 1);
+}

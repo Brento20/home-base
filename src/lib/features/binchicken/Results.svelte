@@ -1,28 +1,45 @@
 <script lang="ts">
-	/** How a go went, and the day's three so far. */
+	/** How a go went, the day's three so far, and how everyone at home is going. */
+	import type { ComponentProps } from 'svelte';
+	import { bestOf } from './day.js';
+	import DayBoard from './DayBoard.svelte';
 	import { haulWords } from './food.js';
-	import { bestOf, type Tally } from './phone.js';
-	import { GOES, type Picnic } from './picnic.js';
+	import { GOES, type Picnic, type Tally } from './picnic.js';
 	import { PLACES } from './places.js';
 	import Stamp from './Stamp.svelte';
 
-	interface Props {
+	interface Props extends ComponentProps<typeof DayBoard> {
 		picnic: Picnic;
 		go: Tally;
-		goes: Tally[];
 		/** One after the day's three: it counts for nothing. */
 		forFun: boolean;
 		/** The first time here: its stamp's been earned. */
 		newStamp: boolean;
+		/** Home base has this go's score, is being told, or couldn't be. */
+		saved: 'yes' | 'saving' | 'no';
+		starting: boolean;
+		onretry: () => void;
 		onplay: () => void;
 		onstamps: () => void;
 	}
-	let { picnic, go, goes, forFun, newStamp, onplay, onstamps }: Props = $props();
+	let {
+		picnic,
+		go,
+		forFun,
+		newStamp,
+		saved,
+		starting,
+		onretry,
+		onplay,
+		onstamps,
+		...board
+	}: Props = $props();
 
 	const place = $derived(PLACES[picnic.place]);
+	const goes = $derived(board.day.goes);
 	const best = $derived(bestOf(goes));
 	const done = $derived(goes.length >= GOES);
-	const bestAt = $derived(goes.findIndex((one) => one.dollars === best));
+	const bestAt = $derived(best ? goes.findIndex((one) => one.dollars === best) : -1);
 	const haul = $derived(
 		go.left
 			? `${go.left === 1 ? 'One thing was' : `${go.left} things were`} still on your back when time ran out.`
@@ -43,6 +60,13 @@
 		<p class="haul">{haul}</p>
 	</div>
 
+	{#if saved === 'no'}
+		<div class="unsaved" role="alert">
+			<p>Home base hasn’t got this score yet. It’s safe on your phone.</p>
+			<button type="button" class="button-secondary" onclick={onretry}>Try again</button>
+		</div>
+	{/if}
+
 	{#if newStamp}
 		<button type="button" class="new-stamp" onclick={onstamps}>
 			<span class="stuck"><Stamp place={picnic.place} best={go.dollars} /></span>
@@ -51,44 +75,47 @@
 	{/if}
 
 	<section aria-labelledby="goes-heading">
-		<h2 id="goes-heading">
-			{done ? `Your best today, $${best}` : 'Your three goes'}
-		</h2>
+		<h2 id="goes-heading">{done ? `Your best today, $${best}` : 'Your three goes'}</h2>
 		<ol class="goes">
 			{#each { length: GOES }, i (i)}
-				<li class:best={goes.length > 0 && i === bestAt}>
+				<li class:best={i === bestAt}>
 					<span>Go {i + 1}</span>
 					<span class="dollars"
-						>{goes[i] ? `$${goes[i].dollars}` : 'To come'}{#if goes.length > 1 && i === bestAt}<span
+						>{goes[i] ? `$${goes[i].dollars}` : '–'}{#if goes.length > 1 && i === bestAt}<span
 								class="visually-hidden">, your best</span
 							>{/if}</span
 					>
 				</li>
 			{/each}
 		</ol>
-		<p class="note">
-			{done ? 'That’s your three. Next picnic tomorrow.' : 'Only the best one counts.'}
-		</p>
 	</section>
 
-	<div class="actions">
+	{#if !done}
 		<button
 			type="button"
-			class={done ? 'button-secondary' : 'button-primary'}
+			class="button-primary"
+			disabled={starting || saved === 'saving'}
 			bind:this={next}
-			onclick={onplay}
+			onclick={onplay}>Go {goes.length + 1} of {GOES}</button
 		>
-			{done ? 'Play again, just for fun' : `Go ${goes.length + 1} of ${GOES}`}
-		</button>
-		{#if done}
+	{/if}
+
+	<div><DayBoard {...board} /></div>
+
+	{#if done}
+		<div class="actions">
+			<button type="button" class="button-secondary" onclick={onplay}
+				>Play again, just for fun</button
+			>
 			<button type="button" class="button-quiet" onclick={onstamps}>Your stamps</button>
-		{/if}
-	</div>
+		</div>
+	{/if}
 </div>
 
 <style>
 	.results {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 24px;
 		padding: 18px 22px calc(env(safe-area-inset-bottom) + 26px);
 	}
@@ -113,8 +140,8 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	.haul,
-	.note {
+	.haul {
+		text-wrap: pretty;
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
 	}
@@ -164,32 +191,47 @@
 	}
 
 	.goes {
-		margin: 0 0 10px;
-		padding: 0 16px;
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		margin: 0;
+		padding: 0;
 		border-radius: 18px;
 		background: var(--colour-fill);
 		list-style: none;
 	}
 
 	.goes li {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		min-height: 50px;
+		display: grid;
+		justify-items: center;
+		gap: 3px;
+		padding: 12px 0;
+		font-size: var(--text-caption);
 		color: var(--colour-text-muted);
 	}
 
 	.goes li + li {
-		border-top: var(--hairline) solid var(--colour-separator);
+		border-left: var(--hairline) solid var(--colour-separator);
 	}
 
 	.goes .best {
 		color: var(--colour-text);
-		font-weight: var(--weight-strong);
 	}
 
 	.dollars {
+		font-family: var(--font-display);
+		font-size: 22px;
+		line-height: 1.1;
+		font-weight: var(--weight-display-l);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.unsaved {
+		display: grid;
+		gap: 12px;
+		padding: 14px 16px;
+		border-radius: 18px;
+		background: var(--colour-fill);
+		font-size: var(--text-small);
 	}
 
 	.best .dollars {

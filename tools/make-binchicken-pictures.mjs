@@ -1,7 +1,8 @@
 /**
- * Draws Bin Chicken's still pictures with the game's own scissors: every food, and a stamp for
- * every place, so the start card, the album and postcards never need the game itself. Writes
- * static/binchicken/food/<id>.webp and static/binchicken/stamps/<id>.webp.
+ * Draws Bin Chicken's still pictures with the game's own scissors: every food, and for every
+ * place its stamp and its view by day and by night, so the start card, the album, picking
+ * tomorrow's place and postcards never need the game itself. Writes static/binchicken/food/,
+ * stamps/ and places/ (<id>.webp and <id>-night.webp).
  *
  * Run it after changing how a food or a place looks, with the dev server running:
  *   npm run dev            (in one terminal)
@@ -33,7 +34,11 @@ const pictures = await page.evaluate(async (src) => {
 			id,
 			file(foodPicture(id, width, height))
 		]),
-		stamps: Object.keys(PLACES).map((id) => [id, file(placePicture(id, false, true))])
+		stamps: Object.keys(PLACES).map((id) => [id, file(placePicture(id, false, true))]),
+		places: Object.keys(PLACES).flatMap((id) => [
+			[id, file(placePicture(id, false))],
+			[`${id}-night`, file(placePicture(id, true))]
+		])
 	};
 }, `/@fs${root}src/lib/features/binchicken`);
 

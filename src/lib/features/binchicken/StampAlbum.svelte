@@ -1,10 +1,10 @@
 <script lang="ts">
 	/** Everywhere there is to have a picnic, and a stamp for each one you've been to. */
-	import type { Kept } from './phone.js';
+	import type { Day } from './day.js';
 	import { PLACE_IDS, PLACES, type PlaceId } from './places.js';
 	import Stamp from './Stamp.svelte';
 
-	let { stamps }: { stamps: Kept['stamps'] } = $props();
+	let { stamps }: { stamps: Day['stamps'] } = $props();
 
 	const got = $derived(PLACE_IDS.filter((place) => place in stamps).length);
 	const places: PlaceId[] = [...PLACE_IDS, 'eve'];
