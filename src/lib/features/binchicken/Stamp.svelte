@@ -14,7 +14,7 @@
 	<span class="gap" aria-hidden="true"></span>
 {:else}
 	<span class="stamp paper-perforated" aria-hidden="true">
-		<img src="/binchicken/stamps/{place}.webp" alt="" width="246" height="306" decoding="async" />
+		<img src="/binchicken/stamps/{place}.webp" alt="" width="369" height="459" decoding="async" />
 		<b>${best}</b>
 	</span>
 {/if}

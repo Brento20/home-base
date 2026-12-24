@@ -11,8 +11,8 @@
 		class={hour ? 'night' : 'day'}
 		src="/binchicken/places/{place}{hour}.webp"
 		alt=""
-		width="468"
-		height="318"
+		width="936"
+		height="636"
 		loading="lazy"
 		decoding="async"
 	/>
@@ -23,7 +23,7 @@
 		display: block;
 		width: 100%;
 		height: auto;
-		aspect-ratio: 468 / 318;
+		aspect-ratio: 936 / 636;
 		object-fit: cover;
 		border-radius: 16px;
 	}

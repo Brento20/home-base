@@ -432,17 +432,43 @@ const SPRITE: Record<FoodId, Draw> = {
 		);
 	}
 };
-/** Each one's cut out once and kept as a picture, so a rug full of lunch costs nothing to draw. */
-/** Each one's cut out once and kept as a picture, until the light or the screen changes. */
-let plates: Partial<Record<FoodId, HTMLCanvasElement>> = {};
+/**
+ * Each one's cut out once and kept as a picture, until the light or the screen changes, so a rug
+ * full of lunch costs nothing to draw. By size too: the pile on the start card is far bigger.
+ */
+let plates: Record<string, HTMLCanvasElement> = {};
 export const clearPlates = () => void (plates = {});
 const PLATE_W = 64;
 const PLATE_H = 48;
 
 function plate(kind: FoodId): HTMLCanvasElement {
-	const kept = plates[kind];
+	let k = Math.max(2, game.scale * density() * 1.2);
+	if (game.mode === 'menu') {
+		// As big as it's being drawn, in steps, so a sway doesn't cut another.
+		const m = g.getTransform();
+		k = Math.max(k, Math.ceil(Math.hypot(m.a, m.b) * 1.1 * 2) / 2);
+	}
+	const kept = plates[`${kind} ${k}`];
 	if (kept) return kept;
-	const k = Math.max(2, game.scale * density() * 1.2);
+	// The border's edges come out hard, so it's cut at twice the size and shrunk to smooth them.
+	return (plates[`${kind} ${k}`] = shrunk(
+		cut(kind, Math.min(k * 2, Math.max(k, 12))),
+		PLATE_W * k,
+		PLATE_H * k
+	));
+}
+
+function shrunk(big: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {
+	const c = document.createElement('canvas');
+	c.width = Math.round(w);
+	c.height = Math.round(h);
+	const x = c.getContext('2d') as CanvasRenderingContext2D;
+	x.imageSmoothingQuality = 'high';
+	x.drawImage(big, 0, 0, c.width, c.height);
+	return c;
+}
+
+function cut(kind: FoodId, k: number): HTMLCanvasElement {
 	const c = document.createElement('canvas');
 	c.width = PLATE_W * k;
 	c.height = PLATE_H * k;
@@ -454,7 +480,7 @@ function plate(kind: FoodId): HTMLCanvasElement {
 		inked(kind.length * 31 + kind.charCodeAt(0), SPRITE[kind]);
 		texture(c, k * 0.7, 0.45);
 	});
-	return (plates[kind] = sticker(c, k));
+	return sticker(c, k);
 }
 
 /** Anything worth stealing keeps a white border where it was cut out, so it stands out on any rug. */

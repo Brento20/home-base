@@ -33,7 +33,7 @@
 	<div class="body">
 		<span class="stamp" aria-hidden="true">
 			<span class="paper-perforated">
-				<img src="/binchicken/stamps/{day.place}.webp" alt="" width="246" height="306" />
+				<img src="/binchicken/stamps/{day.place}.webp" alt="" width="369" height="459" />
 			</span>
 		</span>
 		<span class="when caption-label">Bin Chicken · {PLACES[day.place].name}</span>

@@ -17,8 +17,9 @@ export const sheets = {
 	fore: null as HTMLCanvasElement | null
 };
 
-/** Pixels to a point: sharp enough for a phone, no more than two. */
-export const density = () => Math.min(devicePixelRatio || 1, 2);
+/** Pixels to a point: every one the screen has, up to a phone's three, unless it can't keep up. */
+export const sharpness = { most: 3 };
+export const density = () => Math.min(devicePixelRatio || 1, sharpness.most);
 
 /** Where the ground's cut edge runs. */
 const sill = (x: number) => 137 + 2 * Math.sin(x * 0.05) + 0.5 * Math.sin(x * 1.3);
@@ -61,6 +62,9 @@ export function setStage(canvas: HTMLCanvasElement) {
 	const scale = Math.min(r.width / W, r.height / H);
 	canvas.width = Math.round(r.width * d);
 	canvas.height = Math.round(r.height * d);
+	// Sizing a canvas forgets this. Cut-outs are turned and shrunk as they're drawn.
+	const ctx = canvas.getContext('2d');
+	if (ctx) ctx.imageSmoothingQuality = 'high';
 	Object.assign(game, {
 		vw: r.width,
 		vh: r.height,

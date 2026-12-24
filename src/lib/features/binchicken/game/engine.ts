@@ -21,7 +21,7 @@ import { ART } from './places/index.js';
 import { P, DAY, drawOn, DUSK, g, onCanvas, pen, setPalette } from './scissors.js';
 import { mixed } from './scenery.js';
 import { chatter, closeSound, hush, listen, setSoundOn, wake } from './sounds.js';
-import { paintGround, setStage } from './stage.js';
+import { density, paintGround, setStage, sharpness } from './stage.js';
 import { game, layRugs } from './state.js';
 import { letGo, steer, watchThumb } from './thumb.js';
 import type { Palette, Trip } from './types.js';
@@ -69,6 +69,11 @@ export function createPicnic(canvas: HTMLCanvasElement, on: PicnicEvents) {
 	let told = '';
 	/** How long frames are taking, until there's enough to judge the phone by. */
 	let paces: number[] = [];
+	/** What the usual frame took at each step down, and whether there's any point in more. */
+	const steps: number[] = [];
+	let settled = false;
+	sharpness.most = 3;
+	pen.slow = false;
 	/** Paused (the phone was put down), or a test's stopped the clock to move it itself. */
 	let held = false;
 
@@ -117,13 +122,28 @@ export function createPicnic(canvas: HTMLCanvasElement, on: PicnicEvents) {
 		on.score(left, game.go.cash);
 	}
 
-	/** A phone that can't keep up gets flat card: no shadows on anything that moves. */
+	/**
+	 * A phone that can't keep up gets fewer pixels, then flat card too: no shadows on anything
+	 * that moves. If neither made any odds the phone's holding every page back to save its
+	 * battery, so it all goes back to how it was.
+	 */
 	function judge(gap: number) {
-		if (pen.slow || gap > 200) return;
+		if (settled || gap > 200) return;
 		paces.push(gap);
 		if (paces.length < 90) return;
-		pen.slow = paces.sort((a, b) => a - b)[45] > 24;
+		const usual = paces.sort((a, b) => a - b)[45];
 		paces = [];
+		if (usual <= 24) return;
+		steps.push(usual);
+		if (steps.length === 1) sharpness.most = 2;
+		else if (steps.length === 2) pen.slow = true;
+		else {
+			settled = true;
+			if (usual < steps[0] * 0.85) return;
+			sharpness.most = 3;
+			pen.slow = false;
+		}
+		repaint();
 	}
 
 	function tick(now: number) {
@@ -132,7 +152,7 @@ export function createPicnic(canvas: HTMLCanvasElement, on: PicnicEvents) {
 		then = now;
 		if (held || game.mode === 'over') return;
 		owed += Math.min(0.05, gap / 1000);
-		if (game.mode === 'play') judge(gap);
+		judge(gap);
 		while (owed >= 1 / 60) {
 			owed -= 1 / 60;
 			step(1 / 60, steer());
@@ -257,24 +277,25 @@ const picture = (width: number, height: number, draw: () => void) => {
 
 /** A place's view: wide for picking one, tall for its stamp. */
 export function placePicture(where: PlaceId, dark: boolean, tall = false) {
-	const was = game.where;
+	const { where: was, scale } = game;
 	game.where = where;
+	// Its moving parts are cut for the size they're drawn.
+	game.scale = 4 / density();
 	game.pieces = {};
 	setLight(where, dark);
 	const middle = ART[where].focus ?? 172;
 	const canvas = tall
-		? picture(246, 306, () => {
-				g.scale(1.9, 1.9);
+		? picture(369, 459, () => {
+				g.scale(2.85, 2.85);
 				g.translate(-(middle - 65), 8);
 				paintGround(middle - 66, -8, 132, 172, true);
 			})
-		: picture(468, 318, () => {
-				g.scale(1.95, 1.95);
+		: picture(936, 636, () => {
+				g.scale(3.9, 3.9);
 				g.translate(-78, 8);
 				paintGround(78, -8, 240, 163, true);
 			});
-	game.where = was;
-	game.pieces = {};
+	Object.assign(game, { where: was, scale, pieces: {} });
 	return canvas;
 }
 
