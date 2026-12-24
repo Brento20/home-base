@@ -522,7 +522,10 @@ html:root[data-glow='low'] {
 }
 
 :root[data-pool] .glass-slot:not(.glow),
-:root[data-pool] .grouped {
+:root[data-pool] .grouped,
+:root[data-pool] .roster,
+:root[data-pool] .pitch,
+:root[data-pool] .news {
 	background: var(--pool-frost);
 	background-size:
 		var(--grain-size) var(--grain-size),

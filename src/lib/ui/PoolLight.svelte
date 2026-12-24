@@ -7,6 +7,7 @@
 	 * zone, with each person's speed, light focus and aberration, changed live (moving a slider
 	 * doesn't restart the water). The engine is pool-light.ts.
 	 */
+	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { skinnyDipOn, type DisplayPrefs, type PoolTime } from '#lib/display.js';
 	import { zonedParts } from '#lib/time.js';
@@ -38,7 +39,10 @@
 		return () => query.removeEventListener('change', change);
 	});
 
-	const active = $derived(skinnyDipOn(prefs) && !prefs.reduceGlow);
+	// Baoyu's table covers the whole screen: water underneath would be a second 3D scene nobody
+	// can see, taking frames from the first. It comes back as you leave.
+	const covered = $derived(page.url.pathname === '/games/baoyu');
+	const active = $derived(skinnyDipOn(prefs) && !prefs.reduceGlow && !covered);
 
 	/** The hour now in the home's time zone, as 0 to 24. */
 	function homeHours() {
@@ -75,7 +79,7 @@
 		grain = true;
 		// Once the water has faded in it covers the usual backdrop completely, so that stops
 		// drawing (it drifts and repaints a few times a second); it's back before the water goes.
-		const covered = setTimeout(() => (root.dataset.poolCovered = ''), still ? 0 : FADE_IN_MS);
+		const settled = setTimeout(() => (root.dataset.poolCovered = ''), still ? 0 : FADE_IN_MS);
 
 		// Softened to suit the page's text, following a change of light or dark mode straight away.
 		const mode = new MutationObserver(() => light.setDarkText(darkText()));
@@ -103,7 +107,7 @@
 			readout = '';
 			stopAsking();
 			mode.disconnect();
-			clearTimeout(covered);
+			clearTimeout(settled);
 			delete root.dataset.poolCovered;
 			delete root.dataset.pool;
 			grain = false;
@@ -130,7 +134,11 @@
 </script>
 
 {#if active || fading}
-	<canvas class="pool" class:unavailable aria-hidden="true" bind:this={canvas}></canvas>
+	<!-- A fresh canvas when Reduce Motion changes: stopping the water gives up the canvas's drawing
+	     context for good, so the same one can't be started again. -->
+	{#key still}
+		<canvas class="pool" class:unavailable aria-hidden="true" bind:this={canvas}></canvas>
+	{/key}
 	{#if !unavailable}
 		<!-- A soft film grain over the water, at the screen's own resolution (the water is drawn
 		     at half and stretched, so grain in the shader would come out coarse). Still, so

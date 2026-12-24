@@ -11,6 +11,7 @@
 	--lb-near-ink: #10163a;
 	--lb-miss: rgb(255 255 255 / 0.1);
 	--lb-miss-ink: rgb(245 237 230 / 0.72);
+	--lb-empty: transparent;
 	--lb-edge: rgb(245 237 230 / 0.24);
 	--lb-edge-strong: rgb(245 237 230 / 0.55);
 	--lb-key: rgb(255 255 255 / 0.16);
@@ -29,4 +30,19 @@
 	--lb-edge: rgb(31 24 19 / 0.22);
 	--lb-edge-strong: rgb(31 24 19 / 0.55);
 	--lb-key: rgb(31 24 19 / 0.08);
+}
+
+/* Over the pool light (tokens.css, data-pool) the tiles and keys are solid enough to read. */
+:root[data-pool] {
+	--lb-empty: rgb(14 11 10 / 0.42);
+	--lb-miss: rgb(14 11 10 / 0.8);
+	--lb-key: rgb(14 11 10 / 0.62);
+	--lb-edge: rgb(245 237 230 / 0.4);
+}
+
+:root[data-pool][data-mode='light'] {
+	--lb-empty: rgb(255 253 250 / 0.5);
+	--lb-miss: rgb(214 204 192 / 0.94);
+	--lb-key: rgb(255 253 250 / 0.84);
+	--lb-edge: rgb(31 24 19 / 0.4);
 }

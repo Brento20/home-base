@@ -78,8 +78,8 @@
 			(isSnowSeason() || isPreviewing())
 	);
 
-	// Skinny dip (the pool light): on any time of year once it's out (until then, Coming soon and
-	// the switch off, SKINNY_DIP_READY). It never asks for motion itself (tilting uses what the
+	// Skinny dip (the pool light): on any time of year (SKINNY_DIP_READY false brings back Coming
+	// soon, with the switch off). It never asks for motion itself (tilting uses what the
 	// snow globe was allowed). Its light and sliders show once it's on, and move the water live.
 	const poolNote = $derived(
 		!SKINNY_DIP_READY

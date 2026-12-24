@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { puzzleDay, wordAt } from '../src/lib/features/letterbox/game.ts';
 import { ANSWERS } from '../src/lib/features/letterbox/words.server.ts';
 
-/** Skinny dip (the pool light) is coming soon. Keep in step with SKINNY_DIP_READY in src/lib/display.ts. */
-const SKINNY_DIP_READY = false;
+/** Skinny dip (the pool light) is out. Keep in step with SKINNY_DIP_READY in src/lib/display.ts. */
+const SKINNY_DIP_READY = true;
 
 /** Opens a page and waits for the app to be running (not just the HTML), as a person would. */
 async function open(page: Page, path: string) {
@@ -678,6 +678,7 @@ test('Live refresh: Today reloads its own data each minute, other screens nothin
 		'money:groups',
 		'start',
 		'letterbox',
+		'baoyu',
 		'feed'
 	];
 	expect(loads.every((key) => today.includes(key))).toBe(true);
@@ -1047,7 +1048,7 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await expect(page.locator('html')).toHaveAttribute('data-glow', 'full');
 	await expect(page.locator('.week')).toHaveCount(1);
 	const allCards = await page
-		.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card))')
+		.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card))')
 		.count();
 	expect(allCards).toBeGreaterThan(3);
 
@@ -1066,7 +1067,7 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await page.locator('.tab-bar a', { hasText: 'Today' }).first().click();
 	await expect(page.locator('.week')).toHaveCount(0);
 	await expect(
-		page.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card))')
+		page.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card))')
 	).toHaveCount(3);
 	const more = page.getByRole('button', { name: `Show ${allCards - 3} more` });
 	await expect(more).toBeVisible();
@@ -1074,7 +1075,7 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	// Nothing is lost: Show N more brings back every card, in the same order.
 	await more.click();
 	await expect(
-		page.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card))')
+		page.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card))')
 	).toHaveCount(allCards);
 
 	// The compact list: the same items and their ticks; it stays after a full reload.
@@ -1176,9 +1177,7 @@ test('Recurring bills: repeat an expense, see it under Repeats, pause and stop i
 	expect(errors).toEqual([]);
 });
 
-test('Settle-up nudge, the snow globe and Skinny dip (coming soon), from Preferences', async ({
-	page
-}) => {
+test('Settle-up nudge and the snow globe, from Preferences', async ({ page }) => {
 	const errors = watchErrors(page);
 	expect((await page.request.post('/account/display', { data: { prefs: {} } })).ok()).toBe(true);
 
@@ -1265,6 +1264,18 @@ test('Skinny dip: the pool light, its settings, and the snow pausing under it', 
 	);
 	// The development hook (not in a production build) shows the ripple went in.
 	if (ripples !== undefined) expect(ripples).toBeGreaterThan(0);
+	// Reduce Motion changing while it's on: a still frame, then moving water again, never a dead one.
+	for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+		await page.emulateMedia({ reducedMotion });
+		await expect(pool).toHaveCSS('opacity', '1');
+		await expect
+			.poll(() =>
+				pool.evaluate((canvas: HTMLCanvasElement) => canvas.getContext('webgl')?.isContextLost())
+			)
+			.toBe(false);
+		await expect(pool).not.toHaveClass(/unavailable/);
+	}
+
 	await page.locator('.segmented label', { hasText: 'Night' }).click();
 	await page.getByLabel(/^Speed/).fill('1.5');
 	await expect(page.locator('output[for="poolSpeed"]')).toHaveText('1.5×');
@@ -1272,6 +1283,11 @@ test('Skinny dip: the pool light, its settings, and the snow pausing under it', 
 	await page.waitForTimeout(800);
 	await open(page, '/profile/preferences');
 	await expect(page.getByRole('radio', { name: 'Night' })).toBeChecked();
+	// Baoyu's table covers the screen, so the water stops there and is back afterwards.
+	await open(page, '/games/baoyu');
+	await expect(pool).toHaveCount(0);
+	await open(page, '/profile/preferences');
+	await expect(pool).toHaveCount(1);
 	await expect(page.getByLabel(/^Speed/)).toHaveValue('1.5');
 	await page.getByRole('button', { name: 'Back to as designed' }).click();
 	await expect(page.getByLabel(/^Speed/)).toHaveValue('1');
@@ -2066,7 +2082,7 @@ test('Letterbox: the card on Today, two guesses, a hint, solving it, sharing and
 	// Sam's challenge in the feed: the head to head, now you've played.
 	const challenge = page
 		.locator('.postcard')
-		.filter({ has: page.locator('.paper') })
+		.filter({ has: page.locator('.paper', { hasText: 'Letterbox' }) })
 		.first();
 	await expect(challenge.locator('.verdict')).toHaveText('You win this one.');
 

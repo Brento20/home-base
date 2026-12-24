@@ -389,6 +389,11 @@
 		background: color-mix(in srgb, var(--colour-text) 4%, transparent);
 	}
 
+	/* Over the pool light, wells solid enough to see the tiles in. */
+	:global(:root[data-pool]) .picture {
+		background: var(--glass-body);
+	}
+
 	.found .picture,
 	.waiting .picture {
 		background: color-mix(in srgb, var(--colour-accent) 9%, transparent);

@@ -308,13 +308,13 @@
 
 	<section id="version-1-1">
 		<h2>Version 1.1 · 4 December 2026</h2>
-		<h3>Coming soon</h3>
+		<h3>New</h3>
 		<ul>
 			<li>
 				<strong>Skinny dip,</strong> in You &amp; friends › Preferences under the snow globe: the bottom
 				of a pool behind every page, with light moving through the water. Tap anywhere for a ripple, drag
-				for a trail, tilt your phone to move the light, shake it to splash. You’ll be able to choose day,
-				night, or the time of day, with golden hours from 7 to 9 and 5 to 7.
+				for a trail, tilt your phone to move the light, shake it to splash. Choose day, night, or the
+				time of day, with golden hours from 7 to 9 and 5 to 7.
 			</li>
 		</ul>
 		<h3>Fixed</h3>

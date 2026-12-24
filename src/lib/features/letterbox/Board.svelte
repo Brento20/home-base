@@ -124,6 +124,7 @@
 	}
 
 	.empty {
+		background: var(--lb-empty);
 		border: 1.5px solid var(--lb-edge);
 	}
 
@@ -132,6 +133,7 @@
 	}
 
 	.typed {
+		background: var(--lb-empty);
 		border: 1.5px solid var(--lb-edge-strong);
 		animation: pop 120ms var(--ease-out);
 	}

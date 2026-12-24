@@ -11,11 +11,11 @@ import { NUDGE_AMOUNTS, type NudgeAmount } from '#lib/features/expenses/nudge.js
 export const CARD_LIMITS = [1, 3, 5] as const;
 
 /**
- * Skinny dip (the pool light, `poolLight`): built, but not out yet. Preferences shows its switch,
- * turned off with "Coming soon", and the water never shows, whatever anyone saved. Set this to
- * true to launch it, and bring back its end-to-end journey (e2e/journeys.spec.ts).
+ * Skinny dip (the pool light, `poolLight`): out, and off until someone switches it on. Set this to
+ * false (here and in e2e/journeys.spec.ts) to pull it back: Preferences then shows its switch
+ * turned off with "Coming soon", and the water never shows, whatever anyone saved.
  */
-export const SKINNY_DIP_READY = false;
+export const SKINNY_DIP_READY = true;
 
 /** Whether Skinny dip shows for these preferences. */
 export const skinnyDipOn = (prefs: { poolLight: boolean }) => SKINNY_DIP_READY && prefs.poolLight;

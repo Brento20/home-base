@@ -137,94 +137,96 @@
 				</p>
 			</header>
 
-			<p class="tip">{entry.pronunciation.tip}</p>
+			<div class="body">
+				<p class="tip">{entry.pronunciation.tip}</p>
 
-			<section aria-labelledby="story-title">
-				<p class="genre">{entry.story.genre}</p>
-				<h2 id="story-title">{entry.story.title}</h2>
-				{#each entry.story.introduction as paragraph, i (i)}<p>{paragraph}</p>{/each}
-				<figure class="passage" class:columns>
-					{#if columns}
-						<!-- Verse in columns, read top to bottom and right to left. -->
-						<p class="passage-chinese" lang="zh-Hant">
-							{#each columns as line, i (i)}<span class="column">{line}</span>{/each}
-						</p>
-					{:else}
-						<p class="passage-chinese" lang="zh-Hant">{entry.story.passage.chinese}</p>
-					{/if}
-					<blockquote>
-						{#each entry.story.passage.english as line, i (i)}<span class="line">{line}</span
-							>{/each}
-					</blockquote>
-				</figure>
-				{#each entry.story.closing as paragraph, i (i)}<p>{paragraph}</p>{/each}
-			</section>
+				<section aria-labelledby="story-title">
+					<p class="genre">{entry.story.genre}</p>
+					<h2 id="story-title">{entry.story.title}</h2>
+					{#each entry.story.introduction as paragraph, i (i)}<p>{paragraph}</p>{/each}
+					<figure class="passage" class:columns>
+						{#if columns}
+							<!-- Verse in columns, read top to bottom and right to left. -->
+							<p class="passage-chinese" lang="zh-Hant">
+								{#each columns as line, i (i)}<span class="column">{line}</span>{/each}
+							</p>
+						{:else}
+							<p class="passage-chinese" lang="zh-Hant">{entry.story.passage.chinese}</p>
+						{/if}
+						<blockquote>
+							{#each entry.story.passage.english as line, i (i)}<span class="line">{line}</span
+								>{/each}
+						</blockquote>
+					</figure>
+					{#each entry.story.closing as paragraph, i (i)}<p>{paragraph}</p>{/each}
+				</section>
 
-			<section aria-labelledby="meaning-title">
-				<h2 id="meaning-title">The meaning</h2>
-				{#each entry.meaning as paragraph, i (i)}<p>{paragraph}</p>{/each}
-			</section>
+				<section aria-labelledby="meaning-title">
+					<h2 id="meaning-title">The meaning</h2>
+					{#each entry.meaning as paragraph, i (i)}<p>{paragraph}</p>{/each}
+				</section>
 
-			<section aria-labelledby="mandarin-title">
-				<h2 id="mandarin-title">A little Mandarin</h2>
-				<ul class="terms">
-					{#each entry.characters.terms as term, i (i)}
-						<li>
-							<span class="term-chinese" lang="zh-Hant">{term.chinese}</span>
-							<span class="term-pinyin" lang="zh-Latn-pinyin">{term.pinyin}</span>
-							<span class="term-english">{term.english}</span>
-						</li>
-					{/each}
-				</ul>
-				<p>{entry.characters.tip}</p>
-			</section>
+				<section aria-labelledby="mandarin-title">
+					<h2 id="mandarin-title">A little Mandarin</h2>
+					<ul class="terms">
+						{#each entry.characters.terms as term, i (i)}
+							<li>
+								<span class="term-chinese" lang="zh-Hant">{term.chinese}</span>
+								<span class="term-pinyin" lang="zh-Latn-pinyin">{term.pinyin}</span>
+								<span class="term-english">{term.english}</span>
+							</li>
+						{/each}
+					</ul>
+					<p>{entry.characters.tip}</p>
+				</section>
 
-			<section aria-labelledby="reflection-title">
-				<h2 id="reflection-title">A moment of reflection</h2>
-				<p>{entry.reflection}</p>
-			</section>
+				<section aria-labelledby="reflection-title">
+					<h2 id="reflection-title">A moment of reflection</h2>
+					<p>{entry.reflection}</p>
+				</section>
 
-			<section aria-labelledby="know-title">
-				<h2 id="know-title">Did you know?</h2>
-				<p>{entry.didYouKnow}</p>
-			</section>
+				<section aria-labelledby="know-title">
+					<h2 id="know-title">Did you know?</h2>
+					<p>{entry.didYouKnow}</p>
+				</section>
 
-			<details class="archives">
-				<summary>
-					<span class="summary-title">{entry.fromTheArchives.heading}</span>
-					<span class="summary-count">{entry.fromTheArchives.sources.length} sources</span>
-				</summary>
-				<p class="work">
-					<strong>{entry.fromTheArchives.work}</strong>
-					<span lang="zh-Hant">{entry.fromTheArchives.chineseTitle}</span>
-				</p>
-				<p class="attribution">{entry.fromTheArchives.attribution}</p>
-				<p class="note">{entry.fromTheArchives.editorialNote}</p>
-				<ul class="sources">
-					{#each entry.fromTheArchives.sources as source (source.url)}
-						<li>
-							<a href={source.url} target="_blank" rel="noopener noreferrer external"
-								>{source.title}</a
+				<details class="archives">
+					<summary>
+						<span class="summary-title">{entry.fromTheArchives.heading}</span>
+						<span class="summary-count">{entry.fromTheArchives.sources.length} sources</span>
+					</summary>
+					<p class="work">
+						<strong>{entry.fromTheArchives.work}</strong>
+						<span lang="zh-Hant">{entry.fromTheArchives.chineseTitle}</span>
+					</p>
+					<p class="attribution">{entry.fromTheArchives.attribution}</p>
+					<p class="note">{entry.fromTheArchives.editorialNote}</p>
+					<ul class="sources">
+						{#each entry.fromTheArchives.sources as source (source.url)}
+							<li>
+								<a href={source.url} target="_blank" rel="noopener noreferrer external"
+									>{source.title}</a
+								>
+								<span class="domain">{source.publisherDomain}</span>
+							</li>
+						{/each}
+					</ul>
+				</details>
+
+				<footer class="after">
+					<div class="after-row">
+						{#if data.next}
+							<a
+								class="button-primary"
+								href="/games/baoyu/cabinet/{data.next.id}{fromCabinet ? '?from=cabinet' : ''}"
+								data-sveltekit-replacestate>Next: {data.next.name}</a
 							>
-							<span class="domain">{source.publisherDomain}</span>
-						</li>
-					{/each}
-				</ul>
-			</details>
-
-			<footer class="after">
-				<div class="after-row">
-					{#if data.next}
-						<a
-							class="button-primary"
-							href="/games/baoyu/cabinet/{data.next.id}{fromCabinet ? '?from=cabinet' : ''}"
-							data-sveltekit-replacestate>Next: {data.next.name}</a
-						>
-					{/if}
-					<a class="button-secondary" href="/">Back to Today</a>
-				</div>
-				<a class="button-quiet" href="/games/baoyu/cabinet">View in Cabinet</a>
-			</footer>
+						{/if}
+						<a class="button-secondary" href="/">Back to Today</a>
+					</div>
+					<a class="button-quiet" href="/games/baoyu/cabinet">View in Cabinet</a>
+				</footer>
+			</div>
 		</article>
 	{/if}
 </div>
@@ -379,6 +381,17 @@
 	}
 
 	/* The body: one readable column, each part under a fine rule. */
+	/* Over the pool light, the story reads on a frosted sheet; the tile stays in the water. */
+	:global(:root[data-pool]) .body {
+		margin-inline: calc(-1 * var(--page-gutter) + 6px);
+		padding: 16px calc(var(--page-gutter) - 6px) 24px;
+		border-radius: 28px;
+		background: var(--pool-frost);
+		background-size:
+			var(--grain-size) var(--grain-size),
+			100% 100%;
+	}
+
 	/* How to say it, in a soft card. */
 	.tip {
 		margin: 0;
