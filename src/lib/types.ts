@@ -2,6 +2,8 @@
  * Shapes shared by the server and the pages. Each feature's *.server.ts turns database rows
  * (snake_case) into these (camelCase).
  */
+import type { Tally } from '#lib/features/binchicken/picnic.js';
+import type { PlaceId } from '#lib/features/binchicken/places.js';
 import type { Place } from '#lib/features/plans/place.js';
 import type { Vibe } from '#lib/features/plans/vibes.js';
 
@@ -358,6 +360,23 @@ export interface PostcardFrom {
 	letterbox?: PostcardGame | null;
 	/** A Baoyu challenge: the sender's tile and flips, and your flips that day once you've played. */
 	baoyu?: PostcardBaoyu | null;
+	/** A Bin Chicken challenge: the sender's picnic and what they got away with. */
+	binchicken?: PostcardPicnic | null;
+}
+
+/** A picnic on a challenge postcard, for anyone in the home it went to to have three goes at. */
+export interface PostcardPicnic {
+	/** The sender's day, YYYY-MM-DD: with the place, it's the exact same picnic. */
+	date: string;
+	place: PlaceId;
+	dollars: number;
+	/** The best trip of that go. */
+	best: Tally['best'];
+	/**
+	 * How the answer's going, once there is one: the viewer's own goes, or on a postcard they
+	 * sent, their friend's.
+	 */
+	answer: { best: number; goes: number } | null;
 }
 
 /** A Baoyu day on a challenge postcard: the tile the sender turned over, and the flips it took. */

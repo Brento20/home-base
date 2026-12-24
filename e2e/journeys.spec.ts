@@ -679,6 +679,7 @@ test('Live refresh: Today reloads its own data each minute, other screens nothin
 		'start',
 		'letterbox',
 		'baoyu',
+		'binchicken',
 		'feed'
 	];
 	expect(loads.every((key) => today.includes(key))).toBe(true);
@@ -1048,7 +1049,9 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await expect(page.locator('html')).toHaveAttribute('data-glow', 'full');
 	await expect(page.locator('.week')).toHaveCount(1);
 	const allCards = await page
-		.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card))')
+		.locator(
+			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card))'
+		)
 		.count();
 	expect(allCards).toBeGreaterThan(3);
 
@@ -1067,7 +1070,9 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await page.locator('.tab-bar a', { hasText: 'Today' }).first().click();
 	await expect(page.locator('.week')).toHaveCount(0);
 	await expect(
-		page.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card))')
+		page.locator(
+			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card))'
+		)
 	).toHaveCount(3);
 	const more = page.getByRole('button', { name: `Show ${allCards - 3} more` });
 	await expect(more).toBeVisible();
@@ -1075,7 +1080,9 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	// Nothing is lost: Show N more brings back every card, in the same order.
 	await more.click();
 	await expect(
-		page.locator('.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card))')
+		page.locator(
+			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card))'
+		)
 	).toHaveCount(allCards);
 
 	// The compact list: the same items and their ticks; it stays after a full reload.
@@ -2080,6 +2087,7 @@ test('Letterbox: the card on Today, two guesses, a hint, solving it, sharing and
 	await open(page, '/');
 	await expect(page.locator('.letterbox-card')).toContainText('In three.');
 	// Sam's challenge in the feed: the head to head, now you've played.
+	await page.getByRole('button', { name: 'Show older posts' }).click();
 	const challenge = page
 		.locator('.postcard')
 		.filter({ has: page.locator('.paper-card', { hasText: 'Letterbox' }) })
@@ -2147,5 +2155,68 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ page }
 		}
 	});
 	expect(cheat.status()).toBe(400);
+	expect(errors).toEqual([]);
+});
+
+test('bin chicken: a friend’s picnic from their postcard, then a challenge of your own', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	const move = async (data: object) =>
+		(await page.request.post('/games/bin-chicken/play', { data })).json();
+	/** A whole go, without the thirty seconds. */
+	const go = async (start: object, dollars: number) => {
+		const { go } = await move(start);
+		const tally = {
+			dollars,
+			best: { dollars: 30, kinds: ['pav', 'prawn', 'pie', 'roll', 'chips'] },
+			left: 0
+		};
+		return move({ op: 'finish', go: go.id, seconds: 30, tally });
+	};
+
+	// Sam's postcard opens Sam's picnic, not today's.
+	await open(page, '/feed');
+	const postcard = page.locator('.postcard').filter({ hasText: 'Raid Sam’s picnic' });
+	await postcard.getByRole('link', { name: 'Raid Sam’s picnic' }).click();
+	await expect(page).toHaveURL(/\/games\/bin-chicken\/sample-postcard-binchicken$/);
+	const card = page.locator('.box .card');
+	await expect(card).toContainText('Sam’s picnic');
+	await expect(card).toContainText('Sam got away with $96. Beat that.');
+	await expect(card.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+	const answer = { op: 'answer', card: 'sample-postcard-binchicken' };
+	await go(answer, 60);
+	await go(answer, 120);
+	await go(answer, 90);
+	const fourth = await page.request.post('/games/bin-chicken/play', { data: answer });
+	expect(fourth.status()).toBe(409);
+	await open(page, '/postcards/sample-postcard-binchicken');
+	await expect(page.locator('.postcard .verdict')).toHaveText('You got away with more than Sam.');
+	await expect(page.locator('.postcard .play')).toHaveCount(0);
+
+	// None of that touched the day's own three. Have them, get in front, and Today says so.
+	const { day } = await move({ op: 'day' });
+	const had = day.goes.length;
+	expect(had).toBeLessThan(3);
+	const start = { op: 'start', date: day.date, place: day.place };
+	for (let n = had; n < 3; n++) await go(start, 150);
+	await open(page, '/');
+	const today = page.locator('.picnic-card');
+	await expect(today).toContainText('Tomorrow’s yours to pick');
+	await today.locator('.cover').click();
+	await card.getByRole('button', { name: 'Pick tomorrow’s place' }).click();
+	const sheet = page.locator('dialog.sheet[open]');
+	await sheet.getByRole('button', { name: 'Tokyo' }).click();
+	await expect(sheet).toContainText('Tokyo it is.');
+	await sheet.getByRole('button', { name: 'Close' }).click();
+
+	// Then a postcard to Sam.
+	await card.getByRole('button', { name: 'Challenge a friend' }).click();
+	await expect(sheet.locator('.paper-card')).toContainText('$150');
+	await sheet.getByLabel('A line with it').fill('Your turn, Sam.');
+	await expect(sheet.locator('.paper-card')).toContainText('Your turn, Sam.');
+	await sheet.getByRole('button', { name: 'Send to Sam' }).click();
+	await expect(sheet).toHaveCount(0);
 	expect(errors).toEqual([]);
 });

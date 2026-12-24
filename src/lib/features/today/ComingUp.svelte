@@ -14,6 +14,8 @@
 	import type { ComingUpItem } from './coming-up.js';
 	import ComingUpList from './ComingUpList.svelte';
 	import PlanHeroCard from './PlanHeroCard.svelte';
+	import BinChickenCard from '#lib/features/binchicken/BinChickenCard.svelte';
+	import { cardWords, type Day } from '#lib/features/binchicken/day.js';
 	import LetterboxCard from '#lib/features/letterbox/LetterboxCard.svelte';
 	import type { LetterboxCardData } from '#lib/features/letterbox/types.js';
 	import BaoyuCard from '#lib/features/mahjong/BaoyuCard.svelte';
@@ -37,6 +39,10 @@
 		letterbox?: LetterboxCardData | null;
 		/** Today's Baoyu, placed the same way: up front until today's tile is turned over. */
 		baoyu?: BaoyuCardData | null;
+		/** Today's picnic in Bin Chicken, the same: up front until your goes and your pick are done. */
+		binchicken?: Day | null;
+		/** Who you are, for how you stand in it. */
+		me: string;
 	}
 
 	let {
@@ -46,7 +52,9 @@
 		limit = null,
 		layout = 'cards',
 		letterbox = null,
-		baoyu = null
+		baoyu = null,
+		binchicken = null,
+		me
 	}: Props = $props();
 	/** "Show N more" tapped: everything, until you leave Today. */
 	let expanded = $state(false);
@@ -72,7 +80,11 @@
 	type Slide =
 		| { kind: 'item'; item: ComingUpItem }
 		| { kind: 'game'; game: LetterboxCardData }
-		| { kind: 'baoyu'; game: BaoyuCardData };
+		| { kind: 'baoyu'; game: BaoyuCardData }
+		| { kind: 'binchicken'; day: Day };
+	const nameOf = (id: string) =>
+		people.find((person) => person.id === id)?.displayName ?? 'Someone';
+	const picnic = $derived(binchicken && cardWords(binchicken, me, nameOf));
 	/**
 	 * The day's games: second in the row while there's something to do (first when nothing's
 	 * on), and after everything else once they're done, so they never push what's due out of
@@ -87,6 +99,8 @@
 			});
 		if (baoyu)
 			list.push({ slide: { kind: 'baoyu', game: baoyu }, done: baoyu.state === 'revealed' });
+		if (binchicken && picnic)
+			list.push({ slide: { kind: 'binchicken', day: binchicken }, done: picnic.done });
 		return list;
 	});
 	const slides = $derived.by(() => {
@@ -97,7 +111,14 @@
 		return [...list, ...back];
 	});
 	const slideKey = (slide: Slide) =>
-		slide.kind === 'game' ? 'letterbox' : slide.kind === 'baoyu' ? 'baoyu' : slide.item.id;
+		slide.kind === 'item' ? slide.item.id : slide.kind === 'game' ? 'letterbox' : slide.kind;
+	/** What a card's saying, so it can show that it changed. */
+	const saying = (slide: Slide) =>
+		slide.kind === 'item'
+			? signature(slide.item)
+			: slide.kind === 'binchicken'
+				? `${picnic?.title}|${picnic?.line}`
+				: slide.game.state;
 	// One dot per card, plus the closing "All plans / All tasks" card.
 	const pageCount = $derived(slides.length + 1);
 
@@ -201,7 +222,7 @@
 	}
 </script>
 
-{#if visible.length === 0 && !letterbox && !baoyu}
+{#if visible.length === 0 && !letterbox && !baoyu && !binchicken}
 	<a class="empty" href="/plans/new">
 		<span class="empty-motif"><IconEtching icon="calendar" /></span>
 		<span class="empty-title">{emptyTitle}</span>
@@ -248,6 +269,15 @@
 				<Icon name="chevron" size={16} />
 			</a>
 		{/if}
+		{#if binchicken && picnic}
+			<a class="letterbox-line" href="/games/bin-chicken">
+				<Icon name="ibis" size={20} />
+				<span class="letterbox-line-text"
+					>Bin Chicken<span class="letterbox-line-state">{picnic.title}</span></span
+				>
+				<Icon name="chevron" size={16} />
+			</a>
+		{/if}
 		<ComingUpList items={shown} {people} {today} ondone={onTaskDone} />
 		<div class="list-more">
 			{#if more}
@@ -267,7 +297,7 @@
 					in:arrive={{ x: 28, y: 0 }}
 					out:leave
 					animate:glide
-					use:changed={slide.kind === 'item' ? signature(slide.item) : slide.game.state}
+					use:changed={saying(slide)}
 				>
 					<span class="slide-glow" aria-hidden="true"></span>
 					{#if slide.kind === 'game'}
@@ -281,6 +311,14 @@
 							game={slide.game}
 							highlighted={index === active}
 							label="{index + 1} of {slides.length}, Baoyu"
+						/>
+					{:else if slide.kind === 'binchicken'}
+						<BinChickenCard
+							day={slide.day}
+							{me}
+							{nameOf}
+							highlighted={index === active}
+							label="{index + 1} of {slides.length}, Bin Chicken"
 						/>
 					{:else if slide.item.kind === 'plan'}
 						{@const item = slide.item}

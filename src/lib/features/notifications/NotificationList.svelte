@@ -28,6 +28,7 @@
 		postcard: 'post',
 		postcard_reply: 'chat-bubbles',
 		postcard_reaction: 'heart',
+		postcard_answer: 'post',
 		feed_post: 'create-post',
 		feed_reply: 'chat-bubbles',
 		feed_reaction: 'heart',

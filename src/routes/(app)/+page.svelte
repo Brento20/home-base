@@ -133,6 +133,8 @@
 				items={today.comingUp}
 				letterbox={today.letterbox}
 				baoyu={today.baoyu}
+				binchicken={today.binchicken}
+				me={data.me.id}
 				people={data.household.members}
 				today={data.today}
 				limit={display.todayCardLimit === 'all' ? null : display.todayCardLimit}

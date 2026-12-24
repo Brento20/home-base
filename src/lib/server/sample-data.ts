@@ -876,6 +876,32 @@ export const sampleLetterbox = {
 
 export const samplePostcards: FeedPost[] = [
 	{
+		id: 'sample-postcard-binchicken',
+		authorId: null,
+		body: 'Pigeons got the baguette. Still beat you.',
+		photoUrl: null,
+		createdAt: new Date(Date.now() - 40 * 60_000).toISOString(),
+		reactions: [],
+		replies: [],
+		plans: [],
+		postcard: {
+			profileId: 'sample-sam',
+			toProfileId: 'sample-brenton',
+			name: 'Sam',
+			initials: 'S',
+			colour: '#8fb7a5',
+			home: 'The Terrace',
+			// How your goes went is filled in as it's read (postcards.server.ts).
+			binchicken: {
+				date: letterboxToday,
+				place: 'paris',
+				dollars: 96,
+				best: { dollars: 41, kinds: ['prawn', 'pie', 'chips', 'roll'] },
+				answer: null
+			}
+		}
+	},
+	{
 		id: 'sample-postcard-baoyu',
 		authorId: null,
 		body: 'Forty-two flips and a plum blossom. Your move.',

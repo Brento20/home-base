@@ -1,7 +1,17 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FOOD, foodOf, haulWords, tripWorth, worth, type FoodId } from './food.js';
-import { leaderOf, standingLine, withFinished, yourPick, type Day, type Go } from './day.js';
+import {
+	cardWords,
+	challengeLine,
+	leaderOf,
+	standingLine,
+	verdict,
+	withFinished,
+	yourPick,
+	type Day,
+	type Go
+} from './day.js';
 import { readKept, readTally } from './phone.js';
 import { mostIn, onTheRugs, picnicFor, picnicNumber, placeFor, possible } from './picnic.js';
 import { PLACE_IDS, PLACES, type PlaceId } from './places.js';
@@ -134,6 +144,35 @@ describe('who’s in front', () => {
 		expect(leaderOf(after)).toBe('me');
 		expect(after.standings).toHaveLength(2);
 		expect(after.goes.map((go) => go.dollars)).toEqual([40, 91]);
+	});
+
+	it('knows what Today’s card is for', () => {
+		const words = (d: Day) => cardWords(d, 'me', () => 'Chris');
+		expect(words(day([], null))).toMatchObject({ action: 'Play', done: false });
+		expect(words(day([], 90)).line).toBe('Chris’s in front on $90');
+		expect(words(day([40, 95], 90))).toMatchObject({ line: '1 go left', action: 'Go 3' });
+		const won = day([40, 95, 10], 90);
+		expect(words(won)).toMatchObject({ action: 'Pick a place', done: false });
+		expect(words({ ...won, tomorrow: { place: 'tokyo', by: 'me' } }).done).toBe(true);
+		expect(words(day([40, 5, 10], 90))).toMatchObject({
+			line: 'Chris’s in front on $90',
+			done: true
+		});
+	});
+
+	it('compares a challenge', () => {
+		const from = {
+			id: 'card',
+			from: 'Sam',
+			date: '2027-01-05',
+			place: 'paris',
+			dollars: 90
+		} as const;
+		expect(challengeLine({ ...from, goes: [] })).toBe('Sam got away with $90. Beat that.');
+		expect(challengeLine({ ...from, goes: [go(40, 1)] })).toBe('You’re on $40. Sam got $90.');
+		expect(challengeLine({ ...from, goes: [go(95, 1)] })).toContain('You’re in front');
+		expect(verdict(90, 90, 'Sam')).toContain('level');
+		expect(verdict(95, 90, 'Sam')).toBe('You got away with more than Sam.');
 	});
 
 	it('gives the pick to whoever’s in front once they’ve had their three', () => {

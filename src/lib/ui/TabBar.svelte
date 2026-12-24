@@ -23,7 +23,9 @@
 	const current = $derived(tabIndexFor(page.url.pathname));
 	// A game wants the whole screen: the bar steps aside while you play.
 	const PLAYING = ['/games/letterbox', '/games/baoyu', '/games/bin-chicken'];
-	const away = $derived(PLAYING.includes(page.url.pathname));
+	const away = $derived(
+		PLAYING.includes(page.url.pathname) || page.url.pathname.startsWith('/games/bin-chicken/')
+	);
 </script>
 
 <div class="tab-bar-dock" class:away inert={away}>

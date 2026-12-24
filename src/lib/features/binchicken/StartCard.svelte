@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Where today's picnic is, what goes wrong there and what's been packed. He stands on top of it. */
-	import { standingLine, yourPick, type Day } from './day.js';
+	import { challengeLine, standingLine, yourPick, type Challenge, type Day } from './day.js';
 	import { FOOD } from './food.js';
 	import { GOES, onTheRugs, type Picnic } from './picnic.js';
 	import { NUISANCES, PLACES } from './places.js';
@@ -8,6 +8,8 @@
 	interface Props {
 		picnic: Picnic;
 		day: Day;
+		/** A friend's picnic instead of today's. */
+		visit: Challenge | null;
 		me: string;
 		nameOf: (id: string) => string;
 		/** The game's here to be played. */
@@ -20,10 +22,13 @@
 		onfun: () => void;
 		onscores: () => void;
 		onstamps: () => void;
+		/** Null when there's nothing to send, or nobody to send it to. */
+		onchallenge: (() => void) | null;
 	}
 	let {
 		picnic,
 		day,
+		visit,
 		me,
 		nameOf,
 		ready,
@@ -32,14 +37,15 @@
 		onplay,
 		onfun,
 		onscores,
-		onstamps
+		onstamps,
+		onchallenge
 	}: Props = $props();
 
 	const place = $derived(PLACES[picnic.place]);
-	const had = $derived(day.goes.length);
+	const had = $derived((visit ?? day).goes.length);
 	const done = $derived(had >= GOES);
-	const standing = $derived(standingLine(day, me, nameOf));
-	const toPick = $derived(yourPick(day, me) && !day.tomorrow);
+	const standing = $derived(visit ? challengeLine(visit) : standingLine(day, me, nameOf));
+	const toPick = $derived(!visit && yourPick(day, me) && !day.tomorrow);
 	/** How it works, until you've been once. */
 	const first = $derived(!Object.keys(day.stamps).length && !had);
 </script>
@@ -47,9 +53,13 @@
 <div class="top">
 	<div>
 		<p class="when">
-			Today’s picnic{day.pickedBy
-				? `, picked by ${day.pickedBy === me ? 'you' : nameOf(day.pickedBy)}`
-				: ''}
+			{#if visit}
+				{visit.from}’s picnic
+			{:else}
+				Today’s picnic{day.pickedBy
+					? `, picked by ${day.pickedBy === me ? 'you' : nameOf(day.pickedBy)}`
+					: ''}
+			{/if}
 		</p>
 		<h2>{place.name}</h2>
 	</div>
@@ -62,7 +72,7 @@
 		<li>Turn too fast and the pile on your back topples.</li>
 		<li>Only the bin counts. Bigger trips pay extra.</li>
 	{/if}
-	{#if standing}<li>{standing}{done && !toPick ? ' Next picnic tomorrow.' : ''}</li>{/if}
+	{#if standing}<li>{standing}{done && !toPick && !visit ? ' Next picnic tomorrow.' : ''}</li>{/if}
 </ul>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls sideways, so the keyboard needs to reach it) -->
 <ul class="shelf" aria-label="What’s been packed" tabindex="0">
@@ -77,19 +87,32 @@
 <div class="buttons">
 	{#if !ready}
 		<button type="button" class="button-primary" disabled>Laying out the rugs…</button>
-	{:else if toPick}
-		<button type="button" class="button-primary" onclick={onscores}>Pick tomorrow’s place</button>
+	{:else if visit && done}
+		<a class="button-primary" href="/games/bin-chicken">Play today’s picnic</a>
 		<button type="button" class="button-quiet" onclick={onfun}>Play again, just for fun</button>
 	{:else if done}
-		<button type="button" class="button-primary" onclick={onfun}>Play again, just for fun</button>
-		<button type="button" class="button-quiet" onclick={onscores}>Today’s scores</button>
+		{#if toPick}
+			<button type="button" class="button-primary" onclick={onscores}>Pick tomorrow’s place</button>
+		{:else if onchallenge}
+			<button type="button" class="button-primary" onclick={onchallenge}>Challenge a friend</button>
+		{:else}
+			<button type="button" class="button-primary" onclick={onfun}>Play again, just for fun</button>
+		{/if}
+		<div class="more">
+			{#if !toPick}
+				<button type="button" class="button-quiet" onclick={onscores}>Today’s scores</button>
+			{/if}
+			{#if toPick || onchallenge}
+				<button type="button" class="button-quiet" onclick={onfun}>Play just for fun</button>
+			{/if}
+		</div>
 	{:else}
 		<button type="button" class="button-primary" disabled={starting} onclick={onplay}
 			>{had ? `Go ${had + 1} of ${GOES}` : 'Play'}</button
 		>
 		{#if trouble}
 			<button type="button" class="button-quiet" onclick={onfun}>Play just for fun</button>
-		{:else if had}
+		{:else if had && !visit}
 			<button type="button" class="button-quiet" onclick={onscores}>Today’s scores</button>
 		{/if}
 	{/if}
@@ -160,7 +183,14 @@
 		margin-bottom: -4px;
 	}
 
+	.more {
+		display: flex;
+		justify-content: center;
+		gap: 20px;
+	}
+
 	.buttons .button-primary {
+		box-sizing: border-box;
 		width: 100%;
 	}
 

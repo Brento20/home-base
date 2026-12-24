@@ -5,6 +5,9 @@
 	 * a postcard. It opens its own page (the replies, Send one back, taking it down). The person
 	 * who sent it sees it the same way, as "Your postcard to …".
 	 */
+	import { verdict as picnicVerdict } from '#lib/features/binchicken/day.js';
+	import PicnicPostcard from '#lib/features/binchicken/PicnicPostcard.svelte';
+	import { GOES } from '#lib/features/binchicken/picnic.js';
 	import ReactionBar from '#lib/features/feed/ReactionBar.svelte';
 	import GamePostcard from '#lib/features/letterbox/GamePostcard.svelte';
 	import { puzzleDay, scoreText } from '#lib/features/letterbox/game.js';
@@ -60,6 +63,18 @@
 				? `${from.name} takes it.`
 				: 'A draw. Tomorrow decides it.';
 	});
+	// A Bin Chicken challenge: the sender's picnic, open to anyone at home for three goes, then the
+	// head to head. The sender sees how their friend's going.
+	const picnic = $derived(from.binchicken ?? null);
+	const picnicOther = $derived(mine ? (toName ?? 'They') : from.name);
+	const picnicMine = $derived((mine ? picnic?.dollars : picnic?.answer?.best) ?? 0);
+	const picnicTheirs = $derived((mine ? picnic?.answer?.best : picnic?.dollars) ?? 0);
+	const picnicGoes = $derived(picnic?.answer?.goes ?? 0);
+	const picnicLine = $derived(
+		picnicGoes < GOES && mine
+			? `${GOES - picnicGoes} ${GOES - picnicGoes === 1 ? 'go' : 'goes'} left.`
+			: picnicVerdict(picnicMine, picnicTheirs, picnicOther)
+	);
 	const replyName = (reply: NonNullable<typeof latestReply>) =>
 		reply.authorId === me
 			? 'You'
@@ -157,6 +172,38 @@
 			<a class="play" href="/games/baoyu">
 				<Icon name="tiles" size={18} />
 				{baoyu.gameDate === puzzleDay() ? 'Play today’s Baoyu' : 'That game’s gone: play today’s'}
+			</a>
+		{/if}
+	{:else if picnic}
+		<div class="game">
+			<PicnicPostcard
+				date={picnic.date}
+				place={picnic.place}
+				dollars={picnic.dollars}
+				best={picnic.best}
+				line={post.body}
+				from={mine ? 'You' : from.name}
+			/>
+		</div>
+		{#if picnic.answer}
+			<div
+				class="versus"
+				aria-label="{picnicOther} ${picnicTheirs}, you ${picnicMine}. {picnicLine}"
+			>
+				<p class="side">
+					<span class="side-name">{picnicOther}</span><span class="side-score">${picnicTheirs}</span
+					>
+				</p>
+				<p class="side you">
+					<span class="side-name">You</span><span class="side-score">${picnicMine}</span>
+				</p>
+			</div>
+			<p class="verdict">{picnicLine}</p>
+		{/if}
+		{#if !mine && picnicGoes < GOES}
+			<a class="play" href="/games/bin-chicken/{post.id}">
+				<Icon name="ibis" size={18} />
+				{picnicGoes ? `Go ${picnicGoes + 1} of ${GOES}` : `Raid ${from.name}’s picnic`}
 			</a>
 		{/if}
 	{:else if post.body}

@@ -51,6 +51,16 @@ describe('describeNotification', () => {
 		expect(say('feed_post').body).toBe('A photo.');
 	});
 
+	it('words an answered challenge', () => {
+		expect(say('postcard_answer', { detail: '180:210' })).toEqual({
+			title: 'Chris raided your picnic',
+			body: 'They got away with $180. You got $210.'
+		});
+		expect(say('postcard_answer', { detail: '240:210' }).title).toBe(
+			'Chris beat you at your own picnic'
+		);
+	});
+
 	it('words plans in the reader’s time zone', () => {
 		const startsAt = '2026-12-06T02:00:00.000Z'; // 1 pm Sunday in Sydney
 		expect(say('plan_invite', { subject: 'Long lunch', place: 'The Terrace', startsAt })).toEqual({

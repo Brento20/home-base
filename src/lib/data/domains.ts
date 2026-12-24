@@ -87,7 +87,9 @@ export const PAGES = {
 	points: { route: '/points', domains: ['scores'] },
 	letterbox: { route: '/games/letterbox', domains: ['letterbox', 'people'] },
 	letterboxStats: { route: '/games/letterbox/stats', domains: ['letterbox'] },
-	binChicken: { route: '/games/bin-chicken', domains: ['binchicken'] },
+	binChicken: { route: '/games/bin-chicken', domains: ['binchicken', 'people'] },
+	/** A friend's picnic, from their challenge postcard. */
+	binChickenChallenge: { route: '/games/bin-chicken/[postcard]', domains: ['binchicken', 'feed'] },
 	mahjong: { route: '/games/baoyu', domains: ['mahjong', 'people'] },
 	mahjongCabinet: { route: '/games/baoyu/cabinet', domains: ['mahjong'] },
 	mahjongTreasure: { route: '/games/baoyu/cabinet/[id]', domains: ['mahjong'] },
@@ -257,7 +259,7 @@ const TOUCHES: [RegExp, Domain[]][] = [
 	[/^\/notifications/, ['notifications']],
 	[/^\/points/, ['scores']],
 	[/^\/games\/baoyu/, ['mahjong']],
-	[/^\/games\/bin-chicken/, ['binchicken']],
+	[/^\/games\/bin-chicken/, ['binchicken', 'feed']],
 	[/^\/games/, ['letterbox', 'feed']]
 ];
 

@@ -31,7 +31,7 @@
 	import { haptic } from '#lib/ui/haptics.js';
 	import BaoyuPostcard from '#lib/features/mahjong/BaoyuPostcard.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import Sheet from '#lib/ui/Sheet.svelte';
+	import ChallengeSheet from '#lib/features/friends/ChallengeSheet.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -492,40 +492,18 @@
 	// A challenge postcard: today's tile and flips, to a friend in a home -------------------------
 	const friends = $derived(data.friends);
 	let challengeOpen = $state(false);
-	let challengeTo = $state<string | null>(null);
-	let challengeLine = $state('Your turn.');
-	let challengeProblem = $state<string | null>(null);
-	let challenging = $state(false);
 	let sentTo = $state<string | null>(null);
 	let sentTimer: ReturnType<typeof setTimeout> | undefined;
 
-	function openChallenge() {
-		challengeTo = friends.find((friend) => friend.id === challengeTo)?.id ?? friends[0]?.id ?? null;
-		challengeProblem = null;
-		challengeOpen = true;
-	}
-
-	async function sendChallenge(event: SubmitEvent) {
-		event.preventDefault();
-		if (!challengeTo || challenging) return;
-		challenging = true;
-		challengeProblem = null;
-		try {
-			if (reward?.stage === 'shown' && !reward.award.revealedAt)
-				await saveReveal(reward.award.sessionId);
-			await move({ op: 'challenge', friend: challengeTo, line: challengeLine });
-			staleDomains(['feed']);
-			const name = friends.find((friend) => friend.id === challengeTo)?.name ?? 'them';
-			challengeOpen = false;
-			sentTo = `Sent to ${name}.`;
-			live = sentTo;
-			clearTimeout(sentTimer);
-			sentTimer = setTimeout(() => (sentTo = null), 2400);
-		} catch (failure) {
-			challengeProblem = (failure as Error).message || 'That didn’t send.';
-		} finally {
-			challenging = false;
-		}
+	async function sendChallenge(friend: { id: string; name: string }, line: string) {
+		if (reward?.stage === 'shown' && !reward.award.revealedAt)
+			await saveReveal(reward.award.sessionId);
+		await move({ op: 'challenge', friend: friend.id, line });
+		staleDomains(['feed']);
+		sentTo = `Sent to ${friend.name}.`;
+		live = sentTo;
+		clearTimeout(sentTimer);
+		sentTimer = setTimeout(() => (sentTo = null), 2400);
 	}
 	// After an older game's treasure, today's game is still to play.
 	const todayWaiting = $derived(Boolean(reward?.older) && status.session?.status !== 'complete');
@@ -641,7 +619,7 @@
 							type="button"
 							class="round-link"
 							aria-label="Challenge a friend"
-							onclick={openChallenge}><Icon name="send" size={20} /></button
+							onclick={() => (challengeOpen = true)}><Icon name="send" size={20} /></button
 						>
 					{/if}
 					<a
@@ -709,55 +687,26 @@
 </div>
 
 {#if reward?.stage === 'shown'}
-	{@const card = reward.card}
-	<Sheet open={challengeOpen} title="Challenge a friend" onclose={() => (challengeOpen = false)}>
-		<form class="challenge-form" onsubmit={sendChallenge}>
-			<div class="preview">
-				<BaoyuPostcard
-					gameDate={reward.award.gameDate}
-					tileId={card.id}
-					english={card.english}
-					chinese={card.chinese}
-					flips={reward.flips ?? status.session?.flips ?? 0}
-					line={challengeLine}
-					from="You"
-				/>
-			</div>
-			<fieldset class="to">
-				<legend class="group-title">Send to</legend>
-				<div class="people">
-					{#each friends as friend (friend.id)}
-						<label class="pick">
-							<input
-								class="hidden-input"
-								type="radio"
-								name="friend"
-								value={friend.id}
-								checked={challengeTo === friend.id}
-								onchange={() => (challengeTo = friend.id)}
-							/>
-							<span class="pick-face" style:--face={friend.colour} aria-hidden="true"
-								>{friend.initials}</span
-							>
-							<span class="pick-name">{friend.name}</span>
-							<span class="pick-sub">{friend.played ? 'Played' : 'Not yet'}</span>
-						</label>
-					{/each}
-				</div>
-			</fieldset>
-			<label class="field">
-				<span class="field-label">A line with it</span>
-				<input class="field-input" name="line" maxlength="200" bind:value={challengeLine} />
-			</label>
-			{#if challengeProblem}<p class="field-error" role="alert">{challengeProblem}</p>{/if}
-			<button class="button-primary send" disabled={!challengeTo || challenging}>
-				<Icon name="send" size={18} />
-				{challenging
-					? 'Sending…'
-					: `Send to ${friends.find((friend) => friend.id === challengeTo)?.name ?? 'a friend'}`}
-			</button>
-		</form>
-	</Sheet>
+	{@const { card, award, flips } = reward}
+	<ChallengeSheet
+		open={challengeOpen}
+		{friends}
+		opener="Your turn."
+		onsend={sendChallenge}
+		onclose={() => (challengeOpen = false)}
+	>
+		{#snippet postcard(line)}
+			<BaoyuPostcard
+				gameDate={award.gameDate}
+				tileId={card.id}
+				english={card.english}
+				chinese={card.chinese}
+				flips={flips ?? status.session?.flips ?? 0}
+				{line}
+				from="You"
+			/>
+		{/snippet}
+	</ChallengeSheet>
 {/if}
 
 <style>
@@ -1192,89 +1141,6 @@
 
 	.sent {
 		color: var(--colour-accent);
-	}
-
-	/* The challenge sheet, a match for Letterbox's. */
-	.challenge-form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-m);
-		margin: 0;
-	}
-
-	.preview {
-		display: flex;
-		justify-content: center;
-		padding: 6px 0 4px;
-	}
-
-	.to {
-		margin: 0;
-		padding: 0;
-		border: 0;
-		min-width: 0;
-	}
-
-	.to .group-title {
-		margin-left: 0;
-		padding: 0;
-	}
-
-	.people {
-		display: flex;
-		gap: 8px;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.pick {
-		display: flex;
-		flex: none;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		width: 72px;
-		cursor: pointer;
-	}
-
-	.pick-face {
-		display: grid;
-		place-items: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 50%;
-		background: var(--face);
-		color: #1d1606;
-		font-weight: var(--weight-strong);
-		transition: box-shadow var(--duration-quick) var(--ease-out);
-	}
-
-	.pick:has(input:checked) .pick-face {
-		box-shadow:
-			0 0 0 2.5px var(--colour-ground),
-			0 0 0 4.5px var(--colour-accent);
-	}
-
-	.pick:has(input:focus-visible) .pick-face {
-		outline: 2px solid var(--colour-accent);
-		outline-offset: 4px;
-	}
-
-	.pick-name {
-		font-size: var(--text-small);
-		font-weight: var(--weight-medium);
-	}
-
-	.pick-sub {
-		font-size: var(--text-caption);
-		color: var(--colour-text-muted);
-	}
-
-	.send {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
 	}
 
 	@keyframes arrive {

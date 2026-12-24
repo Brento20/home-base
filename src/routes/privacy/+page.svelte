@@ -264,8 +264,9 @@
 		<p>
 			Your friends and the people you live with see that you’ve played Letterbox or Baoyu today, not
 			how you went. That stays yours until you share it or send a challenge postcard. Bin Chicken is
-			a contest, so the people you live with (not your friends) see your best score for the day and
-			how many goes you’ve had.
+			a contest, so the people you live with see your best score for the day and how many goes
+			you’ve had. Friends don’t, unless one of you sends the other a challenge postcard: then you
+			each see how the other went at that picnic.
 		</p>
 		<p>
 			When your home is invited to a plan, everyone in both homes sees the plan, who’s on it and

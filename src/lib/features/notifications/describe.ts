@@ -13,6 +13,7 @@ export type NotificationKind =
 	| 'postcard'
 	| 'postcard_reply'
 	| 'postcard_reaction'
+	| 'postcard_answer'
 	| 'feed_post'
 	| 'feed_reply'
 	| 'feed_reaction'
@@ -28,7 +29,7 @@ export type NotificationGroup = 'friends' | 'postcards' | 'posts' | 'plans' | 'm
 
 export const NOTIFICATION_GROUPS: { value: NotificationGroup; label: string; detail: string }[] = [
 	{ value: 'friends', label: 'Friends', detail: 'Requests, and when someone says yes' },
-	{ value: 'postcards', label: 'Postcards', detail: 'New ones, replies and reacts' },
+	{ value: 'postcards', label: 'Postcards', detail: 'New ones, replies, reacts and challenges' },
 	{ value: 'posts', label: 'Posts', detail: 'From your home, with replies and reacts' },
 	{ value: 'plans', label: 'Plans', detail: 'Invites, and who’s coming' },
 	{ value: 'money', label: 'Money', detail: 'Expenses added and repayments' },
@@ -120,6 +121,14 @@ export function describeNotification(facts: NotificationFacts, timeZone: string)
 			};
 		case 'postcard_reaction':
 			return { title: `${who} ${reacted(facts.detail)} your postcard`, body: said };
+		case 'postcard_answer': {
+			// A Bin Chicken challenge, played: "180:210", theirs then yours.
+			const [theirs, yours] = facts.detail.split(':').map(Number);
+			return {
+				title: theirs > yours ? `${who} beat you at your own picnic` : `${who} raided your picnic`,
+				body: `They got away with $${theirs}. You got $${yours}.`
+			};
+		}
 		case 'feed_post':
 			return { title: `${who} posted`, body: said || 'A photo.' };
 		case 'feed_reply':

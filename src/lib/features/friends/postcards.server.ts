@@ -9,6 +9,7 @@ import {
 	sampleSentPostcards
 } from '#lib/server/sample-data.js';
 import { photoExtension, photoProblem, toBase64 } from '#lib/features/feed/photo-rules.js';
+import { answersTo, picnicOn } from '#lib/features/binchicken/answers.server.js';
 import { myPlaysOn } from '#lib/features/letterbox/letterbox.server.js';
 import { treasureCards } from '#lib/features/mahjong/cabinet.server.js';
 import { myGamesOn } from '#lib/features/mahjong/mahjong.server.js';
@@ -45,6 +46,7 @@ interface PostcardRow {
 	created_at: string;
 	letterbox: unknown;
 	baoyu: unknown;
+	binchicken: unknown;
 	postcard_reactions: { profile_id: string; reaction: FeedReaction; name: string }[];
 	postcard_replies: {
 		id: string;
@@ -58,7 +60,7 @@ interface PostcardRow {
 }
 
 const COLUMNS = `id, from_profile, to_profile, from_name, from_initials, from_colour, from_home, body,
-	photo_path, created_at, letterbox, baoyu,
+	photo_path, created_at, letterbox, baoyu, binchicken,
 	postcard_reactions ( profile_id, reaction, name ),
 	postcard_replies ( id, author_id, author_name, author_initials, author_colour, body, created_at )`;
 const BUCKET = 'postcard-photos';
@@ -98,7 +100,8 @@ const toFeedPost = (row: PostcardRow): FeedPost => ({
 		colour: row.from_colour,
 		home: row.from_home,
 		letterbox: gameOf(row.letterbox),
-		baoyu: baoyuOf(row.baoyu)
+		baoyu: baoyuOf(row.baoyu),
+		binchicken: picnicOn(row.binchicken)
 	}
 });
 
@@ -144,7 +147,7 @@ function baoyuOf(value: unknown): PostcardBaoyu | null {
 
 /** Your own result for each challenge postcard's day, for the head to head. */
 async function withMine(locals: App.Locals, posts: FeedPost[]): Promise<FeedPost[]> {
-	await withBaoyu(locals, posts);
+	await Promise.all([withBaoyu(locals, posts), withPicnics(locals, posts)]);
 	const days = posts.flatMap((post) =>
 		post.postcard?.letterbox ? [post.postcard.letterbox.day] : []
 	);
@@ -157,6 +160,16 @@ async function withMine(locals: App.Locals, posts: FeedPost[]): Promise<FeedPost
 			game.mine = { marks: play.marks, solved: play.solved, hint: play.hint };
 	}
 	return posts;
+}
+
+/** Bin Chicken challenges: how the answer's going (yours, or your friend's to one you sent). */
+async function withPicnics(locals: App.Locals, posts: FeedPost[]) {
+	const cards = posts.filter((post) => post.postcard?.binchicken);
+	const answers = await answersTo(
+		locals,
+		cards.map((post) => post.id)
+	);
+	for (const post of cards) post.postcard!.binchicken!.answer = answers.get(post.id) ?? null;
 }
 
 /** Baoyu challenges: the tile's names, and your own flips that day once you've finished. */

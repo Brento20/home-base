@@ -1,7 +1,8 @@
 <script lang="ts">
 	/** How a go went, the day's three so far, and how everyone at home is going. */
 	import type { ComponentProps } from 'svelte';
-	import { bestOf } from './day.js';
+	import Icon from '#lib/ui/Icon.svelte';
+	import { bestOf, verdict, type Challenge, type Go } from './day.js';
 	import DayBoard from './DayBoard.svelte';
 	import { haulWords } from './food.js';
 	import { GOES, type Picnic, type Tally } from './picnic.js';
@@ -10,6 +11,10 @@
 
 	interface Props extends ComponentProps<typeof DayBoard> {
 		picnic: Picnic;
+		/** The goes had at it. */
+		goes: Go[];
+		/** It's a friend's picnic: their score to beat, not the day at home. */
+		visit: Challenge | null;
 		go: Tally;
 		/** One after the day's three: it counts for nothing. */
 		forFun: boolean;
@@ -21,9 +26,15 @@
 		onretry: () => void;
 		onplay: () => void;
 		onstamps: () => void;
+		/** Null when there's nothing to send, or nobody to send it to. */
+		onchallenge: (() => void) | null;
+		/** Who the last challenge went to. */
+		sentTo: string | null;
 	}
 	let {
 		picnic,
+		goes,
+		visit,
 		go,
 		forFun,
 		newStamp,
@@ -32,11 +43,12 @@
 		onretry,
 		onplay,
 		onstamps,
+		onchallenge,
+		sentTo,
 		...board
 	}: Props = $props();
 
 	const place = $derived(PLACES[picnic.place]);
-	const goes = $derived(board.day.goes);
 	const best = $derived(bestOf(goes));
 	const done = $derived(goes.length >= GOES);
 	const bestAt = $derived(best ? goes.findIndex((one) => one.dollars === best) : -1);
@@ -75,7 +87,9 @@
 	{/if}
 
 	<section aria-labelledby="goes-heading">
-		<h2 id="goes-heading">{done ? `Your best today, $${best}` : 'Your three goes'}</h2>
+		<h2 id="goes-heading">
+			{done ? `Your best${visit ? '' : ' today'}, $${best}` : 'Your three goes'}
+		</h2>
 		<ol class="goes">
 			{#each { length: GOES }, i (i)}
 				<li class:best={i === bestAt}>
@@ -100,14 +114,42 @@
 		>
 	{/if}
 
-	<div><DayBoard {...board} /></div>
+	{#if visit}
+		<section aria-labelledby="versus-heading">
+			<h2 id="versus-heading">
+				{done || best > visit.dollars
+					? verdict(best, visit.dollars, visit.from)
+					: 'The one to beat'}
+			</h2>
+			<ul class="versus">
+				<li class:best={visit.dollars > best}>
+					<span>{visit.from}</span><span class="dollars">${visit.dollars}</span>
+				</li>
+				<li class:best={best > visit.dollars}>
+					<span>You</span><span class="dollars">${best}</span>
+				</li>
+			</ul>
+		</section>
+	{:else}
+		<div><DayBoard {...board} /></div>
+	{/if}
 
 	{#if done}
 		<div class="actions">
-			<button type="button" class="button-secondary" onclick={onplay}
-				>Play again, just for fun</button
-			>
-			<button type="button" class="button-quiet" onclick={onstamps}>Your stamps</button>
+			{#if visit}
+				<a class="button-primary" href="/games/bin-chicken">Play today’s picnic</a>
+			{:else if onchallenge}
+				<button type="button" class="button-primary send" onclick={onchallenge}>
+					<Icon name="send" size={18} /> Challenge a friend
+				</button>
+				<p class="sent" role="status">
+					{sentTo ? `Sent to ${sentTo}.` : 'They get three goes at the very same picnic.'}
+				</p>
+			{/if}
+			<div class="more">
+				<button type="button" class="button-quiet" onclick={onplay}>Play just for fun</button>
+				<button type="button" class="button-quiet" onclick={onstamps}>Your stamps</button>
+			</div>
 		</div>
 	{/if}
 </div>
@@ -190,9 +232,11 @@
 		font-weight: var(--weight-display-l);
 	}
 
-	.goes {
+	.goes,
+	.versus {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-auto-columns: 1fr;
+		grid-auto-flow: column;
 		margin: 0;
 		padding: 0;
 		border-radius: 18px;
@@ -200,7 +244,7 @@
 		list-style: none;
 	}
 
-	.goes li {
+	li {
 		display: grid;
 		justify-items: center;
 		gap: 3px;
@@ -209,11 +253,11 @@
 		color: var(--colour-text-muted);
 	}
 
-	.goes li + li {
+	li + li {
 		border-left: var(--hairline) solid var(--colour-separator);
 	}
 
-	.goes .best {
+	.best {
 		color: var(--colour-text);
 	}
 
@@ -244,7 +288,27 @@
 		gap: 6px;
 	}
 
-	.actions > :first-child {
+	.send {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+	}
+
+	.sent {
+		padding-top: 4px;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	.more {
+		display: flex;
+		justify-content: center;
+		gap: 20px;
+	}
+
+	.actions .button-primary {
+		box-sizing: border-box;
 		width: 100%;
 	}
 

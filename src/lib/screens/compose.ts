@@ -52,7 +52,8 @@ export const SCREENS = {
 			'money:groups',
 			'start',
 			'letterbox',
-			'baoyu'
+			'baoyu',
+			'binchicken'
 		],
 		streams: ['screen'] as const,
 		guess: () => ({ today: todayISO() }),
@@ -68,6 +69,7 @@ export const SCREENS = {
 					comingUp: mergeComingUp(pickComingUp(plans, 6), tasks),
 					letterbox: piece(pieces, 'letterbox'),
 					baoyu: piece(pieces, 'baoyu'),
+					binchicken: piece(pieces, 'binchicken'),
 					lists: piece(pieces, 'lists:active').slice(0, 4),
 					scores: piece(pieces, 'scores'),
 					// Settle-up nudge: only for someone who's chosen an amount (display preferences).

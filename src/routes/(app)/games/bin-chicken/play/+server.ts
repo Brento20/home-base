@@ -3,6 +3,8 @@ import {
 	finishGo,
 	picnicDay,
 	pickPlace,
+	sendChallenge,
+	startAnswer,
 	startGo
 } from '#lib/features/binchicken/binchicken.server.js';
 import { readTally } from '#lib/features/binchicken/phone.js';
@@ -15,7 +17,7 @@ const NONSENSE = 'That move didn’t make sense';
 
 /**
  * The game's moves, as the player: start a go, say what got to the bin, pick tomorrow's place, or
- * ask how the day stands. The rules are in binchicken.server.ts and the database; this only
+ * ask how the day stands; or answer a friend's challenge, or send one. The rules are in binchicken.server.ts and the database; this only
  * checks the shape of what the phone sent.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -28,6 +30,17 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		case 'start':
 			if (!date || !place) error(400, NONSENSE);
 			return json({ go: await startGo(locals, date, place) });
+		case 'answer':
+			if (typeof body.card !== 'string') error(400, NONSENSE);
+			return json({ go: await startAnswer(locals, body.card) });
+		case 'challenge': {
+			if (typeof body.friend !== 'string' || (locals.supabase && !isUuid(body.friend)))
+				error(400, 'Who to?');
+			const line = typeof body.line === 'string' ? body.line : '';
+			const { message } = await sendChallenge(locals, body.friend, line);
+			if (message) error(400, message);
+			return json({ sent: true });
+		}
 		case 'pick':
 			if (!date || !place) error(400, NONSENSE);
 			return json({ day: await pickPlace(locals, date, place) });

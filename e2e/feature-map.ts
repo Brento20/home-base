@@ -82,6 +82,12 @@ export const PAGES: MapPage[] = [
 		name: 'Bin Chicken: today’s picnic, three goes a day, and the stamp album',
 		reach: 'link'
 	},
+	{
+		route: '/games/bin-chicken/[postcard]',
+		area: 'Feed',
+		name: 'Bin Chicken: three goes at a friend’s picnic, from their challenge postcard',
+		reach: 'after'
+	},
 	{ route: '/feed/new', area: 'Today', name: 'Post an update', reach: 'link' },
 	{ route: '/feed/[id]', area: 'Today', name: 'A post and its replies', reach: 'link' },
 	{ route: '/dinner', area: 'Today', name: 'Dinner: plan this week’s dinners', reach: 'link' },

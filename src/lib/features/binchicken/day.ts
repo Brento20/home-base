@@ -41,9 +41,13 @@ export const bestOf = (goes: Tally[]) => Math.max(0, ...goes.map((go) => go.doll
 /** Whoever's in front, if anyone's got anything in the bin. */
 export const leaderOf = (day: Day) => day.standings.find((one) => one.best > 0)?.id ?? null;
 
+/** Your goes with one of them over. */
+export const finished = (goes: Go[], id: string, tally: Tally) =>
+	goes.map((go) => (go.id === id ? { ...go, ...tally, finished: true } : go));
+
 /** The day with one of your goes over, before home base has said the same. */
 export function withFinished(day: Day, me: string, id: string, tally: Tally): Day {
-	const goes = day.goes.map((go) => (go.id === id ? { ...go, ...tally, finished: true } : go));
+	const goes = finished(day.goes, id, tally);
 	const best = bestOf(goes);
 	const others = day.standings.filter((one) => one.id !== me);
 	// Level isn't in front: whoever got there first is.
@@ -55,6 +59,33 @@ export function withFinished(day: Day, me: string, id: string, tally: Tally): Da
 export const dayAfter = (date: string) =>
 	new Date(Date.parse(date) + 86_400_000).toISOString().slice(0, 10);
 export const eveTomorrow = (day: Day) => isEve(dayAfter(day.date));
+
+/** Somebody else's picnic, from the challenge postcard they sent, and how your goes at it went. */
+export interface Challenge {
+	/** The postcard's id. */
+	id: string;
+	from: string;
+	date: string;
+	place: PlaceId;
+	dollars: number;
+	goes: Go[];
+}
+
+/** Who's ahead in a challenge, in a line. `theirs` is what was on the postcard. */
+export function verdict(mine: number, theirs: number, name: string) {
+	if (mine === theirs) return 'Dead level. The bin wins.';
+	return mine > theirs ? `You got away with more than ${name}.` : `${name} got away with more.`;
+}
+
+export function challengeLine({ from, dollars, goes }: Challenge) {
+	const mine = bestOf(goes);
+	if (!goes.length) return `${from} got away with $${dollars}. Beat that.`;
+	if (mine > dollars) return `You’re on $${mine}, and ${from} got $${dollars}. You’re in front.`;
+	return `You’re on $${mine}. ${from} got $${dollars}.`;
+}
+
+/** Your three are up and there's something to show for it: a postcard can take it to a friend. */
+export const canChallenge = (day: Day) => day.goes.length >= GOES && bestOf(day.goes) > 0;
 
 /** You've had your three, you're in front, and tomorrow's yours to choose. */
 export const yourPick = (day: Day, me: string) =>
@@ -76,4 +107,41 @@ export function standingLine(day: Day, me: string, nameOf: (id: string) => strin
 	if (!played) return null;
 	if (!mine) return 'Nothing in the bin yet today.';
 	return alone ? `Your best today is $${mine}.` : `You’re in front on $${mine}.`;
+}
+
+/** Today's card, and its line in the compact list. `done` once there's nothing left to do. */
+export function cardWords(day: Day, me: string, nameOf: (id: string) => string) {
+	const leader = leaderOf(day);
+	const mine = bestOf(day.goes);
+	const left = GOES - day.goes.length;
+	const toPick = yourPick(day, me) && !day.tomorrow;
+	const theirs = `${leader && leader !== me ? nameOf(leader) : ''}’s in front on $${day.standings[0]?.best}`;
+	const behind = leader !== null && leader !== me;
+	if (!day.goes.length)
+		return {
+			title: behind ? 'There’s a score to beat' : 'Somebody’s having a picnic',
+			line: behind ? theirs : 'Three goes',
+			action: 'Play',
+			done: false
+		};
+	if (left)
+		return {
+			title: `$${mine} so far`,
+			line: behind ? theirs : `${left} ${left === 1 ? 'go' : 'goes'} left`,
+			action: `Go ${day.goes.length + 1}`,
+			done: false
+		};
+	if (toPick)
+		return {
+			title: 'Tomorrow’s yours to pick',
+			line: `In front on $${mine}`,
+			action: 'Pick a place',
+			done: false
+		};
+	return {
+		title: mine ? `You got away with $${mine}` : 'You got away with nothing',
+		line: behind ? theirs : 'Next picnic tomorrow',
+		action: 'Scores',
+		done: true
+	};
 }

@@ -41,7 +41,7 @@
 
 	// Baoyu's table and Bin Chicken's picnic cover the screen: water underneath would be a second
 	// scene nobody can see, taking frames from the first. It comes back as you leave.
-	const covered = $derived(['/games/baoyu', '/games/bin-chicken'].includes(page.url.pathname));
+	const covered = $derived(/^\/games\/(baoyu$|bin-chicken)/.test(page.url.pathname));
 	const active = $derived(skinnyDipOn(prefs) && !prefs.reduceGlow && !covered);
 
 	/** The hour now in the home's time zone, as 0 to 24. */
