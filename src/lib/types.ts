@@ -187,6 +187,8 @@ export interface Plan {
 		onlyYou: boolean;
 		repeats: boolean;
 		homeBase: boolean;
+		/** A change here (or a delete) that a newer one in Calendar replaced, this past week. */
+		replaced?: 'edit' | 'delete' | null;
 	} | null;
 	/** Its look (features/plans/vibes.ts): null for an everyday plan. */
 	vibe?: Vibe | null;

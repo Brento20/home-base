@@ -359,3 +359,9 @@ export const TRAINING = {
 	/** When the plan came from the standard split because Claude couldn't be reached. */
 	standard: 'Claude couldn’t plan this one, so here’s a solid standard split. Try again any time.'
 } as const;
+
+/** On a plan's page, when a newer change made in Calendar replaced one made here. */
+export const CALENDAR_KEPT = {
+	edit: 'This was changed here and in Calendar. Calendar’s change was newer, so that’s the one we kept.',
+	delete: 'This was deleted here, then changed in Calendar, so it’s back.'
+} as const;
