@@ -2131,7 +2131,9 @@ test('Letterbox: the card on Today, two guesses, a hint, solving it, sharing and
 	expect(errors).toEqual([]);
 });
 
-test('bin chicken: a go from Home, walked out on, still counts', async ({ page }) => {
+test('bin chicken: a go from Home, walked out on, still counts', async ({ browser }) => {
+	// Without the service worker, so opening the page can be held up below.
+	const page = await browser.newPage({ serviceWorkers: 'block' });
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	await open(page, '/home');
@@ -2153,10 +2155,31 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ page }
 
 	await page.getByRole('button', { name: 'Pause' }).click();
 	await expect(card).toContainText('He’ll wait');
+	// Straight back in, with the page read just before home base hears how the go ended: it
+	// catches up by itself (the stamp, below).
+	let pageRead = () => {};
+	const read = new Promise<void>((resolve) => (pageRead = resolve));
+	await page.route('**/games/bin-chicken/play', async (route) => {
+		if (route.request().postDataJSON().op === 'finish') await read;
+		await route.continue();
+	});
+	await page.route(/\/games\/bin-chicken$/, async (route) => {
+		const response = await route.fetch();
+		const heard = page.waitForResponse('**/games/bin-chicken/play');
+		pageRead();
+		await heard;
+		await page.waitForTimeout(300);
+		await route.fulfill({ response });
+	});
+	const sent = page.waitForRequest('**/games/bin-chicken/play');
 	await card.getByRole('link', { name: 'Leave' }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await open(page, '/games/bin-chicken');
-	await expect(card.getByRole('button', { name: 'Go 2 of 3' })).toBeVisible();
+	await sent;
+	await page.goto('/games/bin-chicken');
+	await page.unroute(/\/games\/bin-chicken$/);
+	await page.unroute('**/games/bin-chicken/play');
+	// Once the game's in, so the page is listening.
+	await expect(card.getByRole('button', { name: 'Go 2 of 3' })).toBeEnabled();
 	await expect(card).toContainText('Chris’s in front on $118.');
 	await card.getByRole('button', { name: 'Stamps' }).click();
 	const album = page.locator('dialog.sheet[open]');
