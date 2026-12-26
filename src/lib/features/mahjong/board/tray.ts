@@ -282,7 +282,11 @@ export function createTray(
 	const well = new THREE.MeshStandardMaterial({
 		color: '#1a0f09',
 		roughness: 1,
-		transparent: true
+		transparent: true,
+		// A hair above the wood: without this the two flicker through each other as the camera moves.
+		polygonOffset: true,
+		polygonOffsetFactor: -4,
+		polygonOffsetUnits: -40
 	});
 	const wellShape = new THREE.PlaneGeometry(0.45, 0.56);
 	for (let i = 0; i < 6; i++) {
