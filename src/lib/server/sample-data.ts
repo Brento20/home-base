@@ -194,7 +194,7 @@ const task = (
 });
 
 export const sampleTasks: Task[] = [
-	task('Put the bins out', brenton.id, today, 'weekly'),
+	{ ...task('Put the bins out', brenton.id, today, 'weekly'), remindAt: '18:00' },
 	task('Pick up groceries', chris.id, today),
 	task('Vacuum the lounge', null, addDays(today, 2), 'weekly'),
 	task('Book the car service', null, addDays(today, 3)),

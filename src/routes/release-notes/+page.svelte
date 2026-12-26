@@ -108,6 +108,10 @@
 				or send a friend a challenge postcard.
 			</li>
 			<li>
+				<strong>Reminders at a set time.</strong> Give a task a time and your phone buzzes on the day
+				it’s due: bins tonight, 6 pm. It goes to whoever’s on it, or everyone at home if it’s anyone’s.
+			</li>
+			<li>
 				<strong>Screenshot to plan.</strong> On New plan, add a screenshot of a ticket, an invite or a
 				booking (or paste one you’ve copied) and the day, time, place and booking details fill themselves
 				in, ready to check.
@@ -459,7 +463,6 @@
 
 		<h3>Not yet</h3>
 		<ul>
-			<li>Reminders at a set time (like “bins tonight”) aren’t sent yet.</li>
 			<li>Repeating bills are added when someone opens the app on or after their day.</li>
 			<li>House sitters don’t see note photos.</li>
 			<li>Deleting your account is by email for now.</li>

@@ -21,6 +21,11 @@ describe('stages', () => {
 		}
 	});
 
+	it('lets the scheduled jobs through to their own doors, with nobody signed in', () => {
+		expect(redirectFor('signed-out', '/calendar-sync')).toBeNull();
+		expect(redirectFor('signed-out', '/task-reminders')).toBeNull();
+	});
+
 	it('keeps each group of pages for its stage', () => {
 		expect(redirectFor('signed-out', '/(app)/today')).toBe('/welcome');
 		expect(redirectFor('profile', '/(setup)/setup')).toBe('/setup/profile');

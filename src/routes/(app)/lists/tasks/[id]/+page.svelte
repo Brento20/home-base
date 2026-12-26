@@ -11,7 +11,7 @@
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { daysBetween, formatLongDate, zonedParts } from '#lib/time.js';
+	import { daysBetween, formatLongDate, formatTimeOfDay, zonedParts } from '#lib/time.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -78,6 +78,12 @@
 			<dt class="grouped-label">Repeats</dt>
 			<dd class="grouped-value">{repeats || 'Never'}</dd>
 		</div>
+		{#if task.remindAt}
+			<div class="grouped-row">
+				<dt class="grouped-label">Reminder</dt>
+				<dd class="grouped-value">{formatTimeOfDay(task.remindAt)} on the day</dd>
+			</div>
+		{/if}
 		{#if task.completedAt && doneOn}
 			<div class="grouped-row">
 				<dt class="grouped-label">Ticked off</dt>

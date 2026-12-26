@@ -20,6 +20,7 @@
 			due: data.date ? 'date' : 'none',
 			dueDate: data.date,
 			repeat: 'none',
+			remindAt: '',
 			notes: ''
 		}
 	);

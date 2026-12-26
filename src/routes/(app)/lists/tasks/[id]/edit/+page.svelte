@@ -16,6 +16,7 @@
 			due: data.task.dueOn ? 'date' : 'none',
 			dueDate: data.task.dueOn ?? '',
 			repeat: data.task.repeat,
+			remindAt: data.task.remindAt ?? '',
 			notes: data.task.notes
 		}
 	);

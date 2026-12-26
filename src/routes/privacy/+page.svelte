@@ -112,8 +112,8 @@
 				kilometre, never a street or address.
 			</li>
 			<li>
-				Tasks and jobs: what needs doing, who’s on it, when it’s due, how it repeats, notes, and who
-				ticked it off when.
+				Tasks and jobs: what needs doing, who’s on it, when it’s due, how it repeats, when to remind
+				you and when it did, notes, and who ticked it off when.
 			</li>
 			<li>Lists and what’s on them, who ticked what, and the pantry staples you keep.</li>
 			<li>

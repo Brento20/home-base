@@ -37,7 +37,8 @@
 		plan_calendar_stopped: 'calendar',
 		expense: 'wallet',
 		settlement: 'wallet',
-		task_assigned: 'checklist'
+		task_assigned: 'checklist',
+		task_reminder: 'alarm'
 	};
 
 	let answering = $state<string | null>(null);

@@ -1,7 +1,7 @@
 import { SUPABASE_SECRET_KEY } from '$app/env/private';
 
 /**
- * The scheduled jobs' door (calendar sync, Letterbox's word): the Worker's schedule
+ * The scheduled jobs' door (task reminders, calendar sync, Letterbox's word): the Worker's schedule
  * (tools/add-schedule.mjs) posts with the project's secret key, which nobody else knows.
  */
 

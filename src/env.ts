@@ -43,7 +43,7 @@ export const variables = defineEnvVars({
 	},
 	SUPABASE_SECRET_KEY: {
 		description:
-			'Calendar sync: a secret key from Supabase › Project Settings › API keys (sb_secret_…), so the scheduled job can bring in calendars with nobody signed in. Keep it secret: a Cloudflare secret, never in the code. Optional: without it, calendars can’t be connected.',
+			'Calendar sync and task reminders: a secret key from Supabase › Project Settings › API keys (sb_secret_…), so the scheduled job can bring in calendars with nobody signed in. Keep it secret: a Cloudflare secret, never in the code. Optional: without it, calendars can’t be connected and reminders aren’t sent.',
 		schema: optional
 	},
 	GOOGLE_ROUTES_KEY: {

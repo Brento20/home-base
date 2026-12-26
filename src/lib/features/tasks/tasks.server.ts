@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { dbError } from '#lib/server/db.js';
 import { getHouseholdId } from '#lib/features/household/household.server.js';
 import { sampleProfiles, sampleTasks } from '#lib/server/sample-data.js';
-import { addDays, isValidDateISO, todayISO } from '#lib/time.js';
+import { addDays, isValidDateISO, isValidTime, todayISO, zonedToInstant } from '#lib/time.js';
 import { nextDueDate, repeatFromForm } from './repeat.js';
 import type { DinnerSnapshot } from '#lib/features/recipes/recipe.js';
 import type { Workout } from '#lib/features/hevy/workout.js';
@@ -21,10 +21,12 @@ export interface TaskInput {
 	assigneeId: string | null;
 	dueOn: string | null;
 	repeat: Task['repeat'];
+	/** 'HH:MM' on the due day, home time; null for no reminder. */
+	remindAt: string | null;
 	notes: string;
 }
 
-type TaskField = 'title' | 'assigneeId' | 'dueOn' | 'notes';
+type TaskField = 'title' | 'assigneeId' | 'dueOn' | 'remindAt' | 'notes';
 
 export const TASK_NOTES_MAX = 2000;
 
@@ -39,6 +41,7 @@ interface TaskRow {
 	completed_by: string | null;
 	created_by: string | null;
 	due_time: string | null;
+	remind_at: string | null;
 	recipe_id: string | null;
 	servings: number | null;
 	/** Only the dish's name, from TASK_COLUMNS... */
@@ -58,7 +61,7 @@ interface TaskRow {
  * recipe snapshot (ingredients, method, nutrition), which only the cook view needs.
  */
 export const TASK_COLUMNS =
-	'id, title, notes, assignee_id, due_on, repeat, completed_at, completed_by, created_by, due_time, recipe_id, servings, recipe_title:recipe->>title, workout_title:workout->>title, training_session';
+	'id, title, notes, assignee_id, due_on, repeat, completed_at, completed_by, created_by, due_time, remind_at, recipe_id, servings, recipe_title:recipe->>title, workout_title:workout->>title, training_session';
 /** A workout with the whole workout and its Hevy routine, for the workout page (getWorkout). */
 export const WORKOUT_COLUMNS = `${TASK_COLUMNS}, workout, hevy_routine_id`;
 /** A dinner with its whole recipe snapshot, for the cook view (getDinner). */
@@ -76,6 +79,7 @@ export const toTask = (row: TaskRow): Task => ({
 	completedBy: row.completed_by,
 	createdBy: row.created_by,
 	dueTime: row.due_time ? row.due_time.slice(0, 5) : null,
+	remindAt: row.remind_at ? row.remind_at.slice(0, 5) : null,
 	recipeId: row.recipe_id,
 	servings: row.servings,
 	recipe: row.recipe
@@ -100,15 +104,25 @@ const byDue = (a: Task, b: Task) => (a.dueOn ?? '9999').localeCompare(b.dueOn ??
 /**
  * Reads a task form. Due is either a quick choice (`due` = none | today | tomorrow | date)
  * with `dueDate` for a picked date, or just `dueDate` on the edit page. A repeating chore
- * needs a day to repeat from, so it defaults to today.
+ * needs a day to repeat from, so it defaults to today; so does a reminder.
+ *
+ * A reminder whose time has already gone would never be sent, so it's turned back, unless it's
+ * the one the task already had (`saved`): that one has done its job, and the task can still be
+ * edited.
  */
-export function parseTaskForm(form: FormData, members: Profile[], today = todayISO()) {
+export function parseTaskForm(
+	form: FormData,
+	members: Profile[],
+	{ now = new Date(), saved }: { now?: Date; saved?: Pick<Task, 'dueOn' | 'remindAt'> } = {}
+) {
+	const today = todayISO(now);
 	const values = {
 		title: String(form.get('title') ?? '').trim(),
 		assigneeId: String(form.get('assigneeId') ?? ''),
 		due: String(form.get('due') ?? (form.get('dueDate') ? 'date' : 'none')),
 		dueDate: String(form.get('dueDate') ?? ''),
 		repeat: repeatFromForm(form),
+		remindAt: String(form.get('remindAt') ?? ''),
 		notes: String(form.get('notes') ?? '').trim()
 	};
 	const errors: FieldErrors<TaskField> = {};
@@ -133,9 +147,24 @@ export function parseTaskForm(form: FormData, members: Profile[], today = todayI
 		else errors.dueOn = 'That date doesn’t look right.';
 	}
 	const { repeat } = values;
-	if (repeat !== 'none' && !dueOn && !errors.dueOn) dueOn = today;
+	const remindAt = values.remindAt || null;
+	if ((repeat !== 'none' || remindAt) && !dueOn && !errors.dueOn) dueOn = today;
 
-	const input: TaskInput = { title: values.title, assigneeId, dueOn, repeat, notes: values.notes };
+	if (remindAt && !isValidTime(remindAt)) errors.remindAt = 'That time doesn’t look right.';
+	else if (remindAt && dueOn) {
+		const alreadyHad = saved?.dueOn === dueOn && saved.remindAt === remindAt;
+		if (!alreadyHad && zonedToInstant(dueOn, remindAt) <= now)
+			errors.remindAt = 'That time’s already gone. Pick a later one, or another day.';
+	}
+
+	const input: TaskInput = {
+		title: values.title,
+		assigneeId,
+		dueOn,
+		repeat,
+		remindAt,
+		notes: values.notes
+	};
 	return { input, errors, values, valid: Object.keys(errors).length === 0 };
 }
 
@@ -275,6 +304,7 @@ export async function createTask(
 			assignee_id: input.assigneeId,
 			due_on: input.dueOn,
 			repeat: input.repeat,
+			remind_at: input.remindAt,
 			...(planId ? { plan_id: planId } : {})
 		})
 		.select('id')
@@ -300,6 +330,7 @@ export async function updateTask(locals: App.Locals, id: string, input: TaskInpu
 			assignee_id: input.assigneeId,
 			due_on: input.dueOn,
 			repeat: input.repeat,
+			remind_at: input.remindAt,
 			// A monthly chore takes its day from the (possibly changed) due date again.
 			repeat_day: null
 		})

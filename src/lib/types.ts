@@ -126,6 +126,8 @@ export interface Task {
 	createdBy: string | null;
 	/** 'HH:MM' household time, for dinners scheduled at a time. */
 	dueTime: string | null;
+	/** 'HH:MM' household time on the due day, for a chore with a reminder. */
+	remindAt?: string | null;
 	/** The plan it's for, when it came from one (a reply reminder). */
 	planId?: string | null;
 	/**

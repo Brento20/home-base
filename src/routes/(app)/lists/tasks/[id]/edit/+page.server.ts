@@ -12,10 +12,14 @@ export const _read = (async ({ locals, params }) => {
 
 export const actions: Actions = {
 	save: async ({ request, locals, params }) => {
-		const { household } = await getHousehold(locals);
+		const [{ household }, saved] = await Promise.all([
+			getHousehold(locals),
+			getTask(locals, params.id)
+		]);
 		const { input, errors, values, valid } = parseTaskForm(
 			await request.formData(),
-			household.members
+			household.members,
+			{ saved }
 		);
 		if (!valid) return fail(400, { values, errors });
 

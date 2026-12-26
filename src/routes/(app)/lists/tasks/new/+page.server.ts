@@ -39,6 +39,6 @@ export const actions: Actions = {
 		const { household, me } = await getHousehold(locals);
 		const values = await readTask(text, household.members, me, todayISO());
 		if (!values) return { assist: 'failed' as const };
-		return { assist: 'filled' as const, values: { ...values, notes: '' } };
+		return { assist: 'filled' as const, values: { ...values, remindAt: '', notes: '' } };
 	}
 };

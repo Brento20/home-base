@@ -49,6 +49,7 @@ export async function saveFromInvite(
 					assigneeId: myId(locals),
 					dueOn: replyBy,
 					repeat: 'none',
+					remindAt: null,
 					notes: ''
 				},
 				planId

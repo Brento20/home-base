@@ -107,6 +107,12 @@ describe('describeNotification', () => {
 		expect(say('task_assigned', { subject: 'Bins' }).body).toBe('Bins');
 	});
 
+	it('words a reminder with its day', () => {
+		expect(
+			say('task_reminder', { subject: 'Put the bins out', startsAt: '2026-12-03T00:00:00.000Z' })
+		).toEqual({ title: 'Reminder: Put the bins out', body: 'Due Thursday 3 Dec' });
+	});
+
 	it('names someone it can’t name', () => {
 		expect(say('postcard', { actorName: '' }).title).toBe('Postcard from Someone');
 	});
@@ -120,6 +126,7 @@ describe('groupOf', () => {
 		expect(groupOf('plan_invite')).toBe('plans');
 		expect(groupOf('settlement')).toBe('money');
 		expect(groupOf('task_assigned')).toBe('jobs');
+		expect(groupOf('task_reminder')).toBe('jobs');
 	});
 });
 

@@ -22,7 +22,8 @@ export type NotificationKind =
 	| 'plan_calendar_stopped'
 	| 'expense'
 	| 'settlement'
-	| 'task_assigned';
+	| 'task_assigned'
+	| 'task_reminder';
 
 /** The settings a phone chooses between (push_subscriptions.groups). */
 export type NotificationGroup = 'friends' | 'postcards' | 'posts' | 'plans' | 'money' | 'jobs';
@@ -33,7 +34,7 @@ export const NOTIFICATION_GROUPS: { value: NotificationGroup; label: string; det
 	{ value: 'posts', label: 'Posts', detail: 'From your home, with replies and reacts' },
 	{ value: 'plans', label: 'Plans', detail: 'Invites, and who’s coming' },
 	{ value: 'money', label: 'Money', detail: 'Expenses added and repayments' },
-	{ value: 'jobs', label: 'Jobs', detail: 'When someone hands you one' }
+	{ value: 'jobs', label: 'Jobs', detail: 'When someone hands you one, and reminders' }
 ];
 
 export function groupOf(kind: NotificationKind): NotificationGroup {
@@ -175,6 +176,8 @@ export function describeNotification(facts: NotificationFacts, timeZone: string)
 			const due = dueDay(facts.startsAt);
 			return { title: `${who} gave you a job`, body: due ? `${said}, due ${due}` : said };
 		}
+		case 'task_reminder':
+			return { title: `Reminder: ${said}`, body: `Due ${dueDay(facts.startsAt)}` };
 	}
 }
 
