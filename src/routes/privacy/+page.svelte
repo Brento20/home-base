@@ -363,14 +363,15 @@
 			</li>
 			<li>
 				<strong>The list of your calendars</strong>: each one’s name, colour, whether it comes into
-				Plans, whether it’s Only me, whether home base can write to it, and the default alert you
-				picked for new plans.
+				Plans, whether it’s Only me, whether home base can write to it, the default alert you picked
+				for new plans, and whether it’s where dinners go.
 			</li>
 			<li>
 				<strong>A copy of each event</strong> from the calendars you chose, for the last week and the
 				next 90 days: its title, time, place, notes and link as a plan, plus the event exactly as Apple
 				sent it (alerts and map pins included), so nothing is lost when a change is written back. Older
-				events that came in stay as history.
+				events that came in stay as history. For a dinners calendar, a copy of each dinner event home
+				base wrote.
 			</li>
 			<li>
 				<strong>Changes waiting to go to iCloud</strong>, if iCloud didn’t answer straight away.
@@ -385,8 +386,8 @@
 			</li>
 			<li>
 				<strong>Events from calendars you bring in:</strong> everyone in your home, like any plan. Others
-				in your home also see those calendars’ names and colours. They can change or delete those events,
-				and home base makes the change in iCloud using your connection.
+				in your home also see those calendars’ names and colours, and the name of the dinners calendar.
+				They can change or delete those events, and home base makes the change in iCloud using your connection.
 			</li>
 			<li>
 				<strong>Events from calendars you mark Only me:</strong> you, and nobody else, in your home or
@@ -409,7 +410,9 @@
 				your app-specific password, over an encrypted connection, and reads <strong
 					>only the calendars you chose</strong
 				>. It writes to them only to make a change someone in your home made in home base, or to add
-				the home’s plans to the default calendar if you pick one of yours.
+				the home’s plans to the default calendar if you pick one of yours. Pick a dinners calendar
+				and it adds each planned dinner there: the dish, who’s cooking and when. It writes to that
+				calendar, but doesn’t read it into Plans unless you turn it on there too.
 			</li>
 			<li>
 				It never adds invitees to an event, so iCloud never emails anyone. It never reads your other
@@ -418,7 +421,7 @@
 			<li>
 				This runs with nobody signed in, so the server uses a master key for the database. That key
 				is kept as a secret on Cloudflare, never in the app or on any phone, and the code that uses
-				it touches only calendars, their events and plans, one home at a time.
+				it touches only calendars, their events, plans and planned dinners, one home at a time.
 			</li>
 			<li>
 				Its records note only counts (how many events were read or sent), never what an event says.
@@ -440,7 +443,11 @@
 			<li>
 				Turn a calendar off and its events leave home base. Disconnect, or leave the home, and your
 				password, calendar list and every event that came from them are deleted from home base. The
-				home’s own plans stay, and nothing is ever deleted from your calendars themselves.
+				home’s own plans stay, and none of your own events are deleted from your calendars.
+			</li>
+			<li>
+				Stop using a dinners calendar and home base takes the coming dinners it added back out of
+				it. Past ones stay, and if you disconnect instead, they all do.
 			</li>
 			<li>
 				Revoke the app-specific password at account.apple.com any time and home base can’t reach

@@ -131,6 +131,10 @@
 				pick when Calendar reminds you about plans added in home base. All-day plans alert at 9 am.
 			</li>
 			<li>
+				<strong>Dinners in Apple Calendar.</strong> Pick a dinners calendar in You &amp; friends › Preferences
+				› Calendars, and every dinner you plan shows there with who’s cooking.
+			</li>
+			<li>
 				Look a place up for a plan and its event in Apple Calendar gets a map pin, when the address
 				is found on the map.
 			</li>

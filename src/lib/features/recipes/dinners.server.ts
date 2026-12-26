@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { sendPlanChanges } from '#lib/features/calendar/calendar.server.js';
 import { getHouseholdId, myId } from '#lib/features/household/household.server.js';
 import {
 	completeTask,
@@ -8,6 +9,7 @@ import {
 	toCookDinner,
 	toTask
 } from '#lib/features/tasks/tasks.server.js';
+import { background } from '#lib/server/background.js';
 import { dbError } from '#lib/server/db.js';
 import { sampleCheckins, sampleTasks } from '#lib/server/sample-data.js';
 import { addDays, isValidDateISO, isValidTime, todayISO, zonedToInstant } from '#lib/time.js';
@@ -28,6 +30,12 @@ import {
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Sends a dinner's change to the dinners calendar, behind the response (the database queued it). */
+function sendToCalendar(locals: App.Locals) {
+	const sending = sendPlanChanges(locals);
+	if (sending) background('calendar push', sending);
+}
 
 export interface ScheduleInput {
 	dueOn: string;
@@ -113,6 +121,7 @@ export async function scheduleDinner(
 		.select('id')
 		.single();
 	if (insertError) dbError(insertError);
+	sendToCalendar(locals);
 	return data.id;
 }
 
@@ -193,6 +202,7 @@ export async function rescheduleDinner(locals: App.Locals, taskId: string, input
 		})
 		.eq('id', taskId);
 	if (updateError) dbError(updateError);
+	sendToCalendar(locals);
 }
 
 /** Dinner's done: ticks the task off (it earns a point, like any chore). */
@@ -205,6 +215,7 @@ export async function markCooked(locals: App.Locals, taskId: string) {
 export async function skipDinner(locals: App.Locals, taskId: string) {
 	await getDinner(locals, taskId);
 	await deleteTask(locals, taskId);
+	sendToCalendar(locals);
 }
 
 /** How long after the dinner's time before we ask whether it happened. */
