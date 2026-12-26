@@ -173,6 +173,9 @@ test('New task: the full form, like a new plan, then the same form to edit it', 
 	await expect(page.getByRole('group', { name: 'How often?' })).toBeHidden();
 	await page.locator('label[for="task-add-repeat"]').click();
 	await page.getByRole('group', { name: 'How often?' }).getByText('Weekly').click();
+	await expect(page.getByLabel('Remind at what time?')).toBeHidden();
+	await page.locator('label[for="task-add-reminder"]').click();
+	await page.getByLabel('Remind at what time?').fill('18:00');
 	await page.locator('label[for="task-add-notes"]').click();
 	await page.getByLabel('Anything to add?').fill('Ladder is in the shed');
 	await page.getByRole('button', { name: 'Add task' }).click();
@@ -183,12 +186,26 @@ test('New task: the full form, like a new plan, then the same form to edit it', 
 	await row.locator('a').first().click();
 	await expect(page.getByText('Ladder is in the shed')).toBeVisible();
 	await expect(page.locator('.details')).toContainText('Weekly');
+	await expect(page.locator('.details')).toContainText('6:00 pm on the day');
 
 	// Editing opens the same form, with its extras already open.
 	await page.getByRole('link', { name: 'Edit' }).click();
 	await expect(page.locator('#task-form-title')).toHaveValue(`Clean the gutters ${run}`);
 	await expect(page.getByLabel('Anything to add?')).toHaveValue('Ladder is in the shed');
 	await expect(page.getByRole('group', { name: 'How often?' })).toBeVisible();
+	await expect(page.getByLabel('Remind at what time?')).toHaveValue('18:00');
+
+	// A time that's already gone is turned back; clearing it takes the reminder off.
+	const due = await page.getByLabel('Due date').inputValue();
+	await page.getByLabel('Due date').fill('2026-01-05');
+	await page.getByLabel('Remind at what time?').fill('09:00');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('That time’s already gone.')).toBeVisible();
+	await page.getByLabel('Due date').fill(due);
+	await page.getByLabel('Remind at what time?').fill('');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.locator('.details')).toContainText('Weekly');
+	await expect(page.locator('.details')).not.toContainText('Reminder');
 
 	// The header + on Tasks opens it too, and an empty form says what's missing.
 	await open(page, '/lists/tasks');

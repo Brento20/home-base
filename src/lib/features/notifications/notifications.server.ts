@@ -1,4 +1,5 @@
 import { VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY, VAPID_SUBJECT } from '$app/env/private';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { dbError } from '#lib/server/db.js';
 import { sendPush, type VapidKeys } from '#lib/server/web-push.js';
 import {
@@ -251,7 +252,7 @@ export async function removePhone(locals: App.Locals, endpoint: string) {
 
 // Sending ----------------------------------------------------------------------------------
 
-interface PushRow {
+export interface PushRow {
 	notification_id: string;
 	kind: NotificationKind;
 	actor_name: string;
@@ -293,16 +294,27 @@ export function pushPayload(row: PushRow) {
 }
 
 /**
- * Sends whatever the signed-in person's last action set off: claims them (so each goes out
- * once), seals one for each phone that wants it, and forgets phones the push service says are
- * gone. Runs after the response (hooks.server.ts); nothing waits on it.
+ * Sends whatever the signed-in person's last action set off, claiming them first so each goes
+ * out once. Runs after the response (hooks.server.ts); nothing waits on it.
  */
 export async function deliverPushes(locals: App.Locals, send: typeof fetch = fetch) {
-	const keys = vapidKeys();
-	if (!keys || !locals.supabase || !locals.user) return;
+	if (!vapidKeys() || !locals.supabase || !locals.user) return;
 	const { data, error } = await locals.supabase.rpc('claim_my_pushes');
 	if (error) throw new Error(error.message);
-	const rows = (data ?? []) as PushRow[];
+	await sendPushes(locals.supabase, (data ?? []) as PushRow[], send);
+}
+
+/**
+ * Sends claimed pushes: seals one for each phone, and forgets phones the push service says are
+ * gone. Used here and by the schedule's reminders (features/tasks/reminders.server.ts).
+ */
+export async function sendPushes(
+	db: Pick<SupabaseClient, 'rpc'>,
+	rows: PushRow[],
+	send: typeof fetch = fetch
+) {
+	const keys = vapidKeys();
+	if (!keys) return;
 	// Each phone on its own: one that can't be reached (or answers slowly) doesn't stop the
 	// others, or the tidy-up of ones the push service says are gone.
 	const results = await Promise.allSettled(
@@ -317,7 +329,7 @@ export async function deliverPushes(locals: App.Locals, send: typeof fetch = fet
 					send
 				);
 				if (status === 404 || status === 410) {
-					await locals.supabase?.rpc('drop_push_subscription', { endpoint: row.endpoint });
+					await db.rpc('drop_push_subscription', { endpoint: row.endpoint });
 				}
 			})
 	);
@@ -402,6 +414,13 @@ const makeSamples = (): AppNotification[] => [
 		minutes: 60 * 30,
 		subject: 'Book the car service',
 		startsAt: inDays(3, 0).slice(0, 10) + 'T00:00:00.000Z',
+		url: '/lists/tasks',
+		read: true
+	}),
+	sample('sample-n-reminder', 'task_reminder', ['sample-home', 'home base', 'hb', '#d6dce2'], {
+		minutes: 60 * 24 * 7,
+		subject: 'Put the bins out',
+		startsAt: inDays(-7, 0).slice(0, 10) + 'T00:00:00.000Z',
 		url: '/lists/tasks',
 		read: true
 	})

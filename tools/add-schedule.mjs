@@ -1,10 +1,10 @@
 /**
  * Gives the built Worker its schedule. SvelteKit's Cloudflare adapter writes a Worker that only
- * answers requests; calendar sync (src/routes/calendar-sync) and Letterbox's daily word
- * (src/routes/letterbox-roll) also need one every 5 minutes
+ * answers requests; task reminders (src/routes/task-reminders), calendar sync
+ * (src/routes/calendar-sync) and Letterbox's daily word (src/routes/letterbox-roll) also need one every 5 minutes
  * (wrangler.jsonc › triggers). This runs after `vite build`: it moves the adapter's Worker aside
  * and puts a small one in its place that answers requests the same way and, on the schedule,
- * posts to /calendar-sync with the project's secret key.
+ * posts to each of them with the project's secret key.
  *
  * The adapter writes its Worker to wrangler.jsonc's `main` and would overwrite anything else
  * there, which is why this happens after the build rather than as a file of our own.
@@ -27,7 +27,7 @@ if (readFileSync(WORKER, 'utf8').includes(APP)) {
 renameSync(WORKER, `${DIR}/${APP}`);
 writeFileSync(
 	WORKER,
-	`// Written by tools/add-schedule.mjs: the app's Worker, with calendar sync on a schedule.
+	`// Written by tools/add-schedule.mjs: the app's Worker, with its jobs on a schedule.
 import app from './${APP}';
 
 export default {
@@ -35,7 +35,7 @@ export default {
 
 	scheduled(controller, env, ctx) {
 		if (!env.SUPABASE_SECRET_KEY) return;
-		// Each job is a POST to its own door, with the secret key: calendar sync, and Letterbox's
+		// Each job is a POST to its own door, with the secret key: task reminders, calendar sync, and Letterbox's
 		// word (a new one just after 2am Sydney time; the rest of the day it finds it already set).
 		const post = (path) =>
 			app
@@ -54,11 +54,18 @@ export default {
 				)
 				.then(async (response) => console.log(\`[\${path}]\`, response.status, await response.text()))
 				.catch((problem) => console.error(\`[\${path}]\`, problem?.message ?? problem));
-		ctx.waitUntil(Promise.all([post('calendar-sync'), post('letterbox-roll')]));
+		// Reminders go first: they're the ones someone's waiting on, and a run's CPU time is short.
+		ctx.waitUntil(
+			post('task-reminders').then(() =>
+				Promise.all([post('calendar-sync'), post('letterbox-roll')])
+			)
+		);
 	}
 };
 `
 );
 // Keep the moved Worker out of the public files, as the adapter does for its own.
 appendFileSync(`${DIR}/.assetsignore`, `\n${APP}\n`);
-console.log('[add-schedule] calendar sync and Letterbox’s word run every 5 minutes');
+console.log(
+	'[add-schedule] task reminders, calendar sync and Letterbox’s word run every 5 minutes'
+);
