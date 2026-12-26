@@ -4,7 +4,7 @@ import { adminClient, adminReady } from '#lib/server/admin.server.js';
 /**
  * Reminders at a set time ("bins tonight"), sent by the schedule (src/routes/task-reminders).
  *
- * The database does the deciding (claim_due_reminders, 20261231000600_task_reminders.sql): which
+ * The database does the deciding (claim_due_reminders, 20261231000700_task_reminders.sql): which
  * are due in each home's own time zone, who hears, and marking them sent as it hands them over,
  * so a reminder goes out at most once. A push that then fails isn't tried again; the reminder is
  * still in the person's notifications. It uses the secret key because nobody is signed in.
