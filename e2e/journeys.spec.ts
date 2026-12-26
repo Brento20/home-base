@@ -1239,6 +1239,8 @@ test('Skinny dip: the pool light, its settings, and the snow pausing under it', 
 	page
 }) => {
 	test.skip(!SKINNY_DIP_READY, 'Skinny dip is coming soon');
+	// The water is drawn without a graphics card here, which on GitHub can take over 30 seconds.
+	test.slow();
 	const errors = watchErrors(page);
 	expect((await page.request.post('/account/display', { data: { prefs: {} } })).ok()).toBe(true);
 	await open(page, '/profile/preferences');
@@ -1524,6 +1526,33 @@ test('Who’s bringing what: claim something, take it back, add to the list', as
 	await bring.getByRole('button', { name: 'Add' }).click();
 	const added = bring.locator('.row', { hasText: thing });
 	await expect(added).toBeVisible();
+	await added.getByRole('button', { name: `Take ${thing} off the list` }).click();
+	await expect(added).toHaveCount(0);
+
+	// Two saves at once, the first one's answer coming back last: it was read before the second
+	// went in, and mustn't take what that one added off the screen.
+	let answerLate = () => {};
+	const late = new Promise<void>((resolve) => (answerLate = resolve));
+	await page.route(/bringClaim/, async (route) => {
+		const response = await route.fetch();
+		await late;
+		await route.fulfill({ response });
+	});
+	const read = page.waitForRequest(/bringClaim/);
+	await salad.getByRole('button', { name: 'I’ll bring it' }).click();
+	await read;
+	await page.waitForTimeout(300);
+	await bring.getByLabel('Something to bring').fill(thing);
+	await bring.getByRole('button', { name: 'Add' }).click();
+	await expect(added).toBeVisible();
+	const answered = page.waitForResponse(/bringClaim/);
+	answerLate();
+	await answered;
+	await page.waitForTimeout(500);
+	await expect(added).toBeVisible();
+	await expect(salad.locator('.who')).toContainText('You');
+	await page.unroute(/bringClaim/);
+	await salad.locator('.who').click();
 	await added.getByRole('button', { name: `Take ${thing} off the list` }).click();
 	await expect(added).toHaveCount(0);
 	expect(errors).toEqual([]);
@@ -2141,6 +2170,8 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ page }
 	await expect(card).toContainText('Couldn’t reach home base');
 	await card.getByRole('button', { name: 'Play just for fun' }).click();
 	await expect(page.getByRole('timer')).toBeVisible();
+	// The start card is still on its way out for a moment, and pausing would make it two.
+	await expect(card).toHaveCount(0);
 	await page.unroute('**/games/bin-chicken/play');
 	await page.getByRole('button', { name: 'Pause' }).click();
 	await expect(card).toContainText('He’ll wait');
