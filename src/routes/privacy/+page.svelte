@@ -374,7 +374,8 @@
 			</li>
 			<li>
 				<strong>Changes waiting to go to iCloud</strong>, if iCloud didn’t answer straight away.
-				They’re sent and removed within minutes.
+				They’re sent and removed within minutes. If a newer change in Calendar replaced one made in
+				home base, the plan keeps a note of when that happened, shown on its page for a week.
 			</li>
 		</ul>
 		<h3>Who can see it</h3>

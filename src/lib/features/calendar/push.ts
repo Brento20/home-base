@@ -1,7 +1,7 @@
 import { alertOffsets } from './alerts.js';
 import { DavError, type CalDav, type EventFile } from './caldav.js';
 import { readEvent, writeEvent } from './ical-event.js';
-import { eventFromPlan, type PlanFields } from './plan-fields.js';
+import { eventFromPlan, planFromEvent, samePlan, type PlanFields } from './plan-fields.js';
 import { eventKey } from './sync.js';
 
 /**
@@ -46,6 +46,9 @@ export interface WrittenEvent {
 	ics: string;
 }
 
+/** What was done here that a newer change in Calendar replaced. */
+export type Replaced = 'edit' | 'delete';
+
 /** Where the push keeps what it reads and writes (the database, or a stand-in). */
 export interface PushStore {
 	plan(planId: string): Promise<PushPlan | null>;
@@ -55,8 +58,11 @@ export interface PushStore {
 	written(item: OutboxItem, plan: PushPlan, event: WrittenEvent): Promise<void>;
 	/** The event is gone from the calendar. */
 	removed(item: OutboxItem): Promise<void>;
-	/** The calendar's version won: keep it, as sync would bring it in. */
-	keepTheirs(item: OutboxItem, file: EventFile): Promise<void>;
+	/**
+	 * The calendar's version won: keep it, as sync would bring it in. `replaced` is what it undid
+	 * here, for the plan's note, or null when both sides said the same.
+	 */
+	keepTheirs(item: OutboxItem, file: EventFile, replaced: Replaced | null): Promise<void>;
 }
 
 export type PushOutcome =
@@ -124,13 +130,15 @@ async function putPlan(
 			// Changed or deleted in Calendar since home base last read it.
 			const [theirs] = await dav.events(item.sourceUrl, [href]);
 			if (theirs && theirsIsNewer(theirs, item.changedAt)) {
-				await store.keepTheirs(item, theirs);
+				const event = readEvent(theirs.data, { timeZone });
+				const same = event !== null && samePlan(plan, planFromEvent(event));
+				await store.keepTheirs(item, theirs, same ? null : 'edit');
 				return { kind: 'kept-theirs' };
 			}
 			// The change here is newer: over theirs, or as the event again if it was deleted.
 			const event = await write(theirs?.data ?? null, theirs?.etag ?? null);
 			if (!event) {
-				await store.keepTheirs(item, theirs!);
+				await store.keepTheirs(item, theirs!, null);
 				return { kind: 'kept-theirs' };
 			}
 			await store.written(item, plan, event);
@@ -157,7 +165,7 @@ async function deleteEvent(item: OutboxItem, dav: CalDav, store: PushStore): Pro
 			const [theirs] = await dav.events(item.sourceUrl, [href]);
 			if (theirs && theirsIsNewer(theirs, item.changedAt)) {
 				// Changed in Calendar after it was deleted here: it stays, and comes back.
-				await store.keepTheirs(item, theirs);
+				await store.keepTheirs(item, theirs, 'delete');
 				return { kind: 'kept-theirs' };
 			}
 			if (theirs) await dav.remove(href, theirs.etag);

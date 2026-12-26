@@ -427,9 +427,18 @@ function pushStore(db: SupabaseClient, source: SourceRow, now: Date): PushStore 
 			);
 		},
 
-		async keepTheirs(item, file: EventFile) {
+		async keepTheirs(item, file: EventFile, replaced) {
 			const window = windowFor(zoneOf(source), now);
-			await saveFiles(db, source, [readFile(file, { timeZone: zoneOf(source), ...window })]);
+			const read = readFile(file, { timeZone: zoneOf(source), ...window });
+			await saveFiles(db, source, [read]);
+			// Its page says so for a week (calendar-note.ts). Only a note: sync carries on without it.
+			if (!replaced) return;
+			const { error } = await db
+				.from('plans')
+				.update({ calendar_kept: replaced, calendar_kept_at: now.toISOString() })
+				.eq('calendar_id', source.id)
+				.eq('calendar_href', read.key);
+			if (error) console.error('[calendar] noting a kept change', error.message);
 		}
 	};
 }

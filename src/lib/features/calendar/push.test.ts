@@ -68,8 +68,10 @@ function setUp(
 			files.delete(item.key!);
 			log.push(`removed ${item.key}`);
 		},
-		async keepTheirs(_, file: EventFile) {
-			log.push(`kept theirs ${readEvent(file.data, { timeZone: SYDNEY })?.title}`);
+		async keepTheirs(_, file: EventFile, replaced) {
+			log.push(
+				`kept theirs ${readEvent(file.data, { timeZone: SYDNEY })?.title}, replacing ${replaced}`
+			);
 		}
 	};
 	return { calendar, server, dav, store, files, log };
@@ -164,8 +166,19 @@ describe('pushChange', () => {
 		).toEqual({
 			kind: 'kept-theirs'
 		});
-		expect(log).toEqual(['kept theirs Dinner at 8']);
+		expect(log).toEqual(['kept theirs Dinner at 8, replacing edit']);
 		expect(calendar.events[0].data).toContain('SUMMARY:Dinner at 8');
+	});
+
+	it('has nothing to say when both sides made the same change', async () => {
+		const theirs = original('Dinner for six', '20261207T055000Z');
+		const { dav, store, log } = setUp(
+			[{ name: 'one.ics', etag: 'v2', data: theirs, from: 0, until: 8.64e15 }],
+			[plan({ title: 'Dinner for six' })],
+			{ etag: 'v1', ics: original() }
+		);
+		await pushChange(put('2026-12-07T05:00:00Z'), dav, store, { timeZone: SYDNEY, now: NOW });
+		expect(log).toEqual(['kept theirs Dinner for six, replacing null']);
 	});
 
 	it('writes the change here over an older edit made in Calendar', async () => {
@@ -236,6 +249,7 @@ describe('pushChange', () => {
 			kind: 'kept-theirs'
 		});
 		expect(changed.calendar.events).toHaveLength(1);
+		expect(changed.log).toEqual(['kept theirs Moved, replacing delete']);
 
 		const already = setUp([], []);
 		expect(

@@ -4,6 +4,7 @@ import { PLANS_PAGE } from './coming.js';
 export { PLANS_PAGE, pickComingUp, plansYoureIn } from './coming.js';
 import { dbError } from '#lib/server/db.js';
 import { background } from '#lib/server/background.js';
+import { keptNote } from '#lib/features/calendar/calendar-note.js';
 import { sendPlanChanges } from '#lib/features/calendar/calendar.server.js';
 import { getHouseholdId, myId } from '#lib/features/household/household.server.js';
 import {
@@ -70,6 +71,8 @@ interface PlanRow {
 	calendar_id?: string | null;
 	private_to?: string | null;
 	calendar_occurrence?: string | null;
+	calendar_kept?: string | null;
+	calendar_kept_at?: string | null;
 	calendar_sources?: { name: string; colour: string | null; home_base: boolean } | null;
 	plan_invites: {
 		household_id: string;
@@ -109,7 +112,8 @@ type Secrets = Map<string, SecretRow>;
 const COLUMNS = `id, household_id, title, notes, location, starts_at, ends_at, all_day, post_id,
 	vibe, link_url, link_title, photo_path, surprise_by, reveal_at, revealed_at, unwrapped_by,
 	place, ticket_path,
-	calendar_id, calendar_occurrence, private_to, calendar_sources ( name, colour, home_base ),
+	calendar_id, calendar_occurrence, calendar_kept, calendar_kept_at, private_to,
+	calendar_sources ( name, colour, home_base ),
 	plan_invites ( household_id, guest_home, host_home, invited_by_name ),
 	plan_responses ( profile_id, response )`;
 
@@ -212,7 +216,9 @@ function toPlan(
 			colour: row.calendar_sources?.colour ?? null,
 			onlyYou: Boolean(row.private_to),
 			repeats: Boolean(row.calendar_occurrence),
-			homeBase: Boolean(row.calendar_sources?.home_base)
+			homeBase: Boolean(row.calendar_sources?.home_base),
+			// Only your own home's: guests didn't make the change that lost.
+			replaced: row.household_id === home ? keptNote(row.calendar_kept, row.calendar_kept_at) : null
 		};
 	}
 	const invites = row.plan_invites ?? [];
@@ -667,6 +673,7 @@ export async function updatePlan(
 	if (!supabase) {
 		const plan = samplePlans.find((entry) => entry.id === id);
 		if (!plan) error(404, 'That plan doesn’t exist any more.');
+		if (plan.calendar) plan.calendar.replaced = null;
 		const { surprise: _surprise, linkUrl, ...plain } = input;
 		void _surprise;
 		const link = linkUrl

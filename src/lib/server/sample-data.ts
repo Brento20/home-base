@@ -338,7 +338,9 @@ export const samplePlans: Plan[] = [
 			colour: '#1BADF8',
 			onlyYou: false,
 			repeats: false,
-			homeBase: false
+			homeBase: false,
+			// Changed here, then in Calendar: Calendar's was newer.
+			replaced: 'edit'
 		}
 	},
 	// From a calendar marked Only me: seen by its owner alone, never shared.

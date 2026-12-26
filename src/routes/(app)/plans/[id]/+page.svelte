@@ -31,6 +31,7 @@
 	import { enhance } from '$app/forms';
 	import { saveForm } from '#lib/ui/save.svelte.js';
 	import Icon from '#lib/ui/Icon.svelte';
+	import { CALENDAR_KEPT } from '#lib/copy/voice.js';
 	import { daysBetween, describeDaysAway, formatLongDate, zonedParts } from '#lib/time.js';
 	import type { PageProps } from './$types';
 
@@ -327,6 +328,13 @@
 						? ' · Repeats, edit in Calendar'
 						: ''}</span
 				>
+			</p>
+		{/if}
+
+		{#if plan.calendar?.replaced}
+			<p class="calendar-note">
+				<Icon name="calendar" size={18} />
+				{CALENDAR_KEPT[plan.calendar.replaced]}
 			</p>
 		{/if}
 

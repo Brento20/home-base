@@ -912,6 +912,8 @@ test('Calendars: events from Apple Calendar show their calendar, and only a seri
 	await open(page, '/plans/sample-plan-calendar-single');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Haircut');
 	await expect(page.locator('.from-calendar')).toHaveText('Chris & Brenton');
+	// It was changed here and in Calendar, and Calendar's was newer: it says so, quietly.
+	await expect(page.locator('.calendar-note')).toContainText('Calendar’s change was newer');
 	await expect(page.getByRole('link', { name: 'Edit' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Invite friends' })).toBeVisible();
 

@@ -54,6 +54,15 @@ export function planFromEvent(
 const sameInstant = (a: string | null, b: string | null) =>
 	a === b || (a !== null && b !== null && Date.parse(a) === Date.parse(b));
 
+/** Whether two plans say the same thing. */
+export const samePlan = (a: PlanFields, b: PlanFields) =>
+	a.title === b.title &&
+	a.notes === b.notes &&
+	a.location === b.location &&
+	a.allDay === b.allDay &&
+	sameInstant(a.startsAt, b.startsAt) &&
+	sameInstant(a.endsAt, b.endsAt);
+
 /**
  * A plan as an event to write: the plan's fields where they changed, the original's where they
  * didn't. With no original (a plan made in home base), simply the plan.
