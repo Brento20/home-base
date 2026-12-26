@@ -51,6 +51,8 @@ export interface HomeBaseCalendar {
 	colour: string | null;
 	owner: string;
 	mine: boolean;
+	/** The default alert, in minutes before (alerts.ts); null for none. */
+	alertMinutes: number | null;
 }
 
 interface SourceRow {
@@ -84,7 +86,7 @@ export async function listMyCalendars(
 			.order('created_at'),
 		supabase
 			.from('calendar_sources')
-			.select('id, name, colour, profile_id, owner:profiles ( display_name )')
+			.select('id, name, colour, profile_id, alert_minutes, owner:profiles ( display_name )')
 			.eq('household_id', home)
 			.eq('home_base', true)
 			.maybeSingle()
@@ -96,6 +98,7 @@ export async function listMyCalendars(
 		name: string;
 		colour: string | null;
 		profile_id: string;
+		alert_minutes: number | null;
 		owner: { display_name: string } | null;
 	} | null;
 	return {
@@ -123,7 +126,8 @@ export async function listMyCalendars(
 					name: base.name || 'Untitled calendar',
 					colour: base.colour,
 					owner: base.owner?.display_name || 'Someone',
-					mine: base.profile_id === me
+					mine: base.profile_id === me,
+					alertMinutes: base.alert_minutes
 				}
 			: null
 	};
@@ -349,7 +353,7 @@ export async function setHomeBase(
 	const household = await getHouseholdId(locals);
 	const { data: current, error } = await supabase
 		.from('calendar_sources')
-		.select('id, profile_id')
+		.select('id, profile_id, alert_minutes')
 		.eq('household_id', household)
 		.eq('home_base', true)
 		.maybeSingle();
@@ -385,7 +389,14 @@ export async function setHomeBase(
 	if (!target) return {};
 	const { error: setError } = await supabase
 		.from('calendar_sources')
-		.update({ home_base: true, chosen: true, private: false, problem: null })
+		.update({
+			home_base: true,
+			chosen: true,
+			private: false,
+			problem: null,
+			// The default alert moves with the job, so changing calendars doesn't lose it.
+			...(current ? { alert_minutes: current.alert_minutes } : {})
+		})
 		.eq('id', target.id);
 	if (setError) dbError(setError);
 	// Its events (made in Calendar) come in as the home's plans, shared with everyone.
@@ -395,6 +406,28 @@ export async function setHomeBase(
 	});
 	if (queueError) dbError(queueError);
 	return { queued: (queued as number | null) ?? 0 };
+}
+
+/**
+ * Sets the default alert (minutes before, null for none) for plans added to the home base
+ * calendar from now on. Events already there keep the alerts they have: someone may have changed
+ * or removed them in Calendar.
+ */
+export async function setDefaultAlert(
+	locals: App.Locals,
+	minutes: number | null
+): Promise<{ message?: string }> {
+	const { supabase } = locals;
+	if (!supabase || !calendarSyncReady()) return {};
+	const { data, error } = await supabase
+		.from('calendar_sources')
+		.update({ alert_minutes: minutes })
+		.eq('household_id', await getHouseholdId(locals))
+		.eq('profile_id', myId(locals))
+		.eq('home_base', true)
+		.select('id');
+	if (error) dbError(error);
+	return data?.length ? {} : { message: 'Only the default calendar’s owner can change this.' };
 }
 
 /** Forgets an account: its calendars and every plan that came from them go with it. */

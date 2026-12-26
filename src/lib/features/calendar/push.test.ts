@@ -83,7 +83,8 @@ const put = (changedAt = '2026-12-07T05:00:00Z'): OutboxItem => ({
 	planId: 'p1',
 	key: null,
 	etag: null,
-	changedAt
+	changedAt,
+	alertMinutes: null
 });
 
 describe('pushChange', () => {
@@ -98,6 +99,23 @@ describe('pushChange', () => {
 		expect(log).toEqual(['written /1234/calendars/home/p1.ics p1.ics-1']);
 		const written = readEvent(calendar.events[0].data, { timeZone: SYDNEY })!;
 		expect(written).toMatchObject({ uid: 'p1@home-base', title: 'Dinner', location: 'Firedoor' });
+	});
+
+	it('gives a new event the default alert, and never adds one to an event already there', async () => {
+		const fresh = setUp([], [plan({ sourceUid: null, calendarHref: null })]);
+		const item = { ...put(), alertMinutes: 30 };
+		await pushChange(item, fresh.dav, fresh.store, { timeZone: SYDNEY, now: NOW });
+		expect(fresh.calendar.events[0].data).toContain('TRIGGER:-PT30M');
+
+		const ics = original();
+		const there = setUp(
+			[{ name: 'one.ics', etag: 'v1', data: ics, from: 0, until: 8.64e15 }],
+			[plan({ title: 'Dinner for six' })],
+			{ etag: 'v1', ics }
+		);
+		await pushChange(item, there.dav, there.store, { timeZone: SYDNEY, now: NOW });
+		expect(there.calendar.events[0].data).toContain('SUMMARY:Dinner for six');
+		expect(there.calendar.events[0].data).not.toContain('VALARM');
 	});
 
 	it('writes a change over the version it read, keeping the rest of the event', async () => {

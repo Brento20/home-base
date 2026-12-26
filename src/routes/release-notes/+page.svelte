@@ -118,6 +118,10 @@
 			</li>
 			<li>Lamb and goat join the proteins in Plan dinner.</li>
 			<li>
+				<strong>A default alert for Apple Calendar.</strong> In You &amp; friends › Preferences › Calendars,
+				pick when Calendar reminds you about plans added in home base. All-day plans alert at 9 am.
+			</li>
+			<li>
 				<strong>Plans with more to them.</strong> Give a plan a photo, a link to the booking or tickets,
 				and a vibe (date night, party, celebrate, chill or adventure) that colours its page and its card
 				on Today. The vibe suggests itself from the name. Within a week of a plan, its page shows the

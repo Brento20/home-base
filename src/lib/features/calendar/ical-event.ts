@@ -45,11 +45,20 @@ export interface ReadEvent extends EventFields {
 	lastModified: string | null;
 }
 
+/** When a plan's alert goes off, in minutes from its start: before is negative. */
+export interface AlertOffsets {
+	timed: number;
+	/** From the midnight an all-day plan starts at. */
+	allDay: number;
+}
+
 interface Options {
 	/** The home's time zone (an IANA name, like Australia/Sydney). */
 	timeZone: string;
 	/** The event's file as last read from the calendar, when there is one. */
 	original?: string;
+	/** The default alert, for a new event. An existing event keeps the alerts it has. */
+	alert?: AlertOffsets | null;
 	now?: Date;
 }
 
@@ -541,6 +550,13 @@ function setTimes(event: ICAL.Component, fields: EventFields, zone: string) {
 	}
 }
 
+/** The alert's TRIGGER, from the event's start. */
+function trigger(minutes: number) {
+	const property = new ICAL.Property('trigger');
+	property.setValue(ICAL.Duration.fromSeconds(minutes * 60));
+	return property;
+}
+
 /** A VTIMEZONE for the zone covering these instants' years, as a component. */
 function zoneFor(zone: string, instants: number[]) {
 	const years = instants.map((instant) => wallClock(instant, zone).year);
@@ -556,13 +572,14 @@ const sameInstant = (a: string | null, b: string | null) =>
  */
 export function writeEvent(
 	fields: EventFields,
-	{ timeZone, original, now = new Date() }: Options
+	{ timeZone, original, alert = null, now = new Date() }: Options
 ): string {
 	if (original) {
 		const root = new ICAL.Component(ICAL.parse(original));
 		const event = root.name === 'vevent' ? root : masterOf(root);
 		const current = event ? readMaster(event, timeZone) : null;
-		if (event && current) return merge(original, root, current, fields, timeZone, now) ?? original;
+		if (event && current)
+			return merge(original, root, current, fields, timeZone, alert, now) ?? original;
 	}
 
 	const root = new ICAL.Component('vcalendar');
@@ -582,6 +599,13 @@ export function writeEvent(
 	if (fields.notes) event.addPropertyWithValue('description', fields.notes);
 	if (fields.url) event.addPropertyWithValue('url', fields.url);
 	event.addPropertyWithValue('transp', fields.allDay ? 'TRANSPARENT' : 'OPAQUE');
+	if (alert) {
+		const alarm = new ICAL.Component('valarm');
+		alarm.addPropertyWithValue('action', 'DISPLAY');
+		alarm.addPropertyWithValue('description', 'Reminder');
+		alarm.addProperty(trigger(fields.allDay ? alert.allDay : alert.timed));
+		event.addSubcomponent(alarm);
+	}
 	if (!fields.allDay) root.addSubcomponent(zoneFor(timeZone, [Date.parse(fields.startsAt)]));
 	root.addSubcomponent(event);
 	return root.toString() + '\r\n';
@@ -598,6 +622,7 @@ function merge(
 	current: ReadEvent,
 	fields: EventFields,
 	zone: string,
+	alert: AlertOffsets | null,
 	now: Date
 ): string | null {
 	// What to set (as unfolded lines) or remove (null), by property name.
@@ -647,7 +672,21 @@ function merge(
 		!root
 			.getAllSubcomponents('vtimezone')
 			.some((component) => component.getFirstPropertyValue('tzid') === zone);
-	return patch(original, changes, needsZone ? zoneFor(zone, [Date.parse(fields.startsAt)]) : null);
+	// The default alert follows a plan that becomes all-day (or stops being): left alone, "30
+	// minutes before" would go off at 11:30 the night before.
+	const moved =
+		alert && fields.allDay !== current.allDay
+			? {
+					from: (current.allDay ? alert.allDay : alert.timed) * 60,
+					to: trigger(fields.allDay ? alert.allDay : alert.timed).toICALString()
+				}
+			: null;
+	return patch(
+		original,
+		changes,
+		needsZone ? zoneFor(zone, [Date.parse(fields.startsAt)]) : null,
+		moved
+	);
 }
 
 /** The file's lines, each with its folded original text and its unfolded content. */
@@ -667,13 +706,24 @@ function linesOf(text: string, eol: string) {
 	return { lines, ending: ending !== undefined };
 }
 
+/** Whether a line is an alert's TRIGGER this many seconds from the event's start. */
+function triggersAt(content: string, seconds: number) {
+	const value = /^TRIGGER(?:;VALUE=DURATION)?:(.+)$/i.exec(content)?.[1];
+	return (
+		value !== undefined &&
+		ICAL.Duration.isValueString(value) &&
+		ICAL.Duration.fromString(value).toSeconds() === seconds
+	);
+}
+
 const nameOf = (content: string) => content.split(/[;:]/, 1)[0].toUpperCase();
 
 /** Sets or removes the master event's properties in the text, leaving every other line as it was. */
 function patch(
 	original: string,
 	changes: Map<string, string[] | null>,
-	zone: ICAL.Component | null
+	zone: ICAL.Component | null,
+	alert: { from: number; to: string } | null
 ) {
 	const eol = original.includes('\r\n') ? '\r\n' : '\n';
 	const { lines, ending } = linesOf(original, eol);
@@ -726,6 +776,13 @@ function patch(
 		if (zone && index === event.begin) out.push(...zone.toString().split('\r\n'));
 		if (index === insertAt) out.push(...added);
 		if (replaced.has(index)) out.push(...replaced.get(index)!);
+		else if (
+			alert &&
+			index > event.begin &&
+			index < event.end &&
+			triggersAt(line.content, alert.from)
+		)
+			out.push(alert.to);
 		else if (!removed.has(index)) out.push(...line.raw);
 	});
 	if (insertAt >= lines.length) out.push(...added);

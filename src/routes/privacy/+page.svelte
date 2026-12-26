@@ -363,7 +363,8 @@
 			</li>
 			<li>
 				<strong>The list of your calendars</strong>: each one’s name, colour, whether it comes into
-				Plans, whether it’s Only me, and whether home base can write to it.
+				Plans, whether it’s Only me, whether home base can write to it, and the default alert you
+				picked for new plans.
 			</li>
 			<li>
 				<strong>A copy of each event</strong> from the calendars you chose, for the last week and the
