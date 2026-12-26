@@ -45,12 +45,14 @@ interface SourceRow {
 	household_id: string;
 	profile_id: string;
 	private: boolean;
+	home_base: boolean;
+	alert_minutes: number | null;
 	account: Account;
 	household: { time_zone: string } | null;
 }
 
 const SOURCE_COLUMNS =
-	'id, url, ctag, window_from, household_id, profile_id, private, account:calendar_accounts!inner ( id, sealed_password, apple_id, status, profile_id ), household:households ( time_zone )';
+	'id, url, ctag, window_from, household_id, profile_id, private, home_base, alert_minutes, account:calendar_accounts!inner ( id, sealed_password, apple_id, status, profile_id ), household:households ( time_zone )';
 
 const zoneOf = (source: SourceRow) => source.household?.time_zone ?? 'Australia/Sydney';
 
@@ -511,7 +513,8 @@ export async function flushOutbox({
 			planId: row.plan_id,
 			key: row.href,
 			etag: row.etag,
-			changedAt: row.changed_at
+			changedAt: row.changed_at,
+			alertMinutes: source.home_base ? source.alert_minutes : null
 		};
 		// Done with it, unless someone changed the plan again meanwhile (that's newer: it stays).
 		const finish = () =>

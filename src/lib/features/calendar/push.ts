@@ -1,3 +1,4 @@
+import { alertOffsets } from './alerts.js';
 import { DavError, type CalDav, type EventFile } from './caldav.js';
 import { readEvent, writeEvent } from './ical-event.js';
 import { eventFromPlan, type PlanFields } from './plan-fields.js';
@@ -27,6 +28,8 @@ export interface OutboxItem {
 	etag: string | null;
 	/** When the person made the change. */
 	changedAt: string;
+	/** The home base calendar's default alert, in minutes before; null for none. */
+	alertMinutes: number | null;
 }
 
 export interface PushPlan extends PlanFields {
@@ -98,6 +101,7 @@ async function putPlan(
 		const ics = writeEvent(eventFromPlan(plan, uid, current), {
 			timeZone,
 			original: original ?? undefined,
+			alert: alertOffsets(item.alertMinutes),
 			now
 		});
 		if (original !== null && ics === original) return null;

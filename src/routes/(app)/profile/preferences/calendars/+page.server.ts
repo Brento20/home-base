@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { alertFrom } from '#lib/features/calendar/alerts.js';
 import {
 	calendarSyncReady,
 	chooseCalendars,
@@ -7,6 +8,7 @@ import {
 	listMyCalendars,
 	refreshCalendars,
 	sendPlanChanges,
+	setDefaultAlert,
 	setHomeBase,
 	syncDue,
 	syncMine
@@ -17,8 +19,9 @@ import type { Actions, PageServerLoad } from './$types';
 
 /**
  * Preferences › Calendars: connect an Apple Account, choose which calendars come in and which of
- * those only you see, and pick the home base calendar, where the home's plans go. Personal and rarely opened, so it loads from the server each time rather
- * than from the phone's copy of the app's data.
+ * those only you see, and pick the home base calendar, where the home's plans go, and its default
+ * alert. Personal and rarely opened, so it loads from the server each time rather than from the
+ * phone's copy of the app's data.
  */
 export const load: PageServerLoad = async ({ locals }) => ({
 	...(await listMyCalendars(locals)),
@@ -70,6 +73,15 @@ export const actions: Actions = {
 		const sending = sendPlanChanges(locals);
 		if (sending) background('calendar push', sending);
 		return { homeBaseSaved: true };
+	},
+
+	alert: async ({ request, locals }) => {
+		const minutes = alertFrom(text(await request.formData(), 'alert'));
+		if (minutes === undefined)
+			return fail(400, { alert: { message: 'Pick one of the alerts listed.' } });
+		const { message } = await setDefaultAlert(locals, minutes);
+		if (message) return fail(400, { alert: { message } });
+		return { alertSaved: true };
 	},
 
 	// Sync now: the account's calendar list afresh (a calendar made since shows up), your changes

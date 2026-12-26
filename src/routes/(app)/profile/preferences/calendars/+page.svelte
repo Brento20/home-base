@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Preferences › Calendars: home base and Apple Calendar, both ways. Pick the default calendar
-	 * (where the home's plans go), choose which of your calendars show in Plans and which only you
+	 * (where the home's plans go) and the alert they get, choose which of your calendars show in Plans and which only you
 	 * see, and connect an Apple Account with an app-specific password. Laid out like iOS Settings:
 	 * switches save as you flip them, labels are short, and a footer explains only what a label
 	 * can't.
@@ -11,6 +11,7 @@
 	import GlassCard from '#lib/ui/GlassCard.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
+	import { ALERTS } from '#lib/features/calendar/alerts.js';
 	import { save } from '#lib/ui/save.svelte.js';
 	import { formatPostTime } from '#lib/time.js';
 	import type { PageProps } from './$types';
@@ -32,10 +33,12 @@
 	});
 	const choosing = save();
 	const picking = save();
+	const alerting = save();
 	const syncing = save();
 
 	/** Saves a switch or a choice the moment it changes. */
-	const saveNow = (event: Event) => (event.currentTarget as HTMLInputElement).form?.requestSubmit();
+	const saveNow = (event: Event) =>
+		(event.currentTarget as HTMLInputElement | HTMLSelectElement).form?.requestSubmit();
 
 	// Switches as they're flipped, so "Only me" shows as soon as a calendar is on.
 	let flipped = $state<Record<string, boolean>>({});
@@ -148,6 +151,33 @@
 				{/if}
 			</p>
 		</section>
+
+		{#if data.homeBase}
+			<section aria-label="Default alert">
+				<form method="POST" action="?/alert" use:enhance={alerting.enhance}>
+					<ul class="grouped">
+						<li>
+							<label class="grouped-row alert-row">
+								<span class="grouped-label">Default alert</span>
+								<select name="alert" value={data.homeBase.alertMinutes ?? ''} onchange={saveNow}>
+									<option value="">None</option>
+									{#each ALERTS as alert (alert.minutes)}
+										<option value={alert.minutes}>{alert.label}</option>
+									{/each}
+								</select>
+							</label>
+						</li>
+					</ul>
+					<noscript><button class="button-secondary">Save</button></noscript>
+				</form>
+				{#if form?.alert?.message}<p class="field-error" role="alert">{form.alert.message}</p>{/if}
+				<p class="footer-note">
+					{data.homeBase.alertMinutes === null
+						? 'For plans added from now on.'
+						: `For plans added from now on. All-day plans alert at 9 am ${data.homeBase.alertMinutes >= 1440 ? 'the day before' : 'on the day'}.`}
+				</p>
+			</section>
+		{/if}
 	{/if}
 
 	{#each data.accounts as account (account.id)}
@@ -388,6 +418,27 @@
 		height: 22px;
 		margin: 0 4px 0 0;
 		accent-color: var(--colour-accent);
+	}
+
+	/* At Larger Text the choice goes under the label, rather than squeezing it. */
+	.alert-row {
+		flex-wrap: wrap;
+	}
+
+	.alert-row .grouped-label {
+		flex: 1 0 auto;
+	}
+
+	.alert-row select {
+		margin-left: auto;
+		min-width: 0;
+		min-height: var(--tap-target);
+		border: 0;
+		background: transparent;
+		color: var(--colour-accent);
+		font: inherit;
+		text-align: right;
+		text-align-last: right;
 	}
 
 	.another {
