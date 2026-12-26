@@ -18,7 +18,7 @@ export { flushOutbox, runCalendarJob, syncDue } from './calendar-job.server.js';
 /**
  * Calendar sync, the part people use (steps 3 and 4 of the calendar plan): connecting an Apple
  * Account, choosing its calendars and which only you see, and picking the home base calendar,
- * where the home's plans go. People manage their own accounts and calendars through their own
+ * where the home's plans go, and the dinners calendar. People manage their own accounts and calendars through their own
  * session (row-level security). The job that does the syncing is calendar-job.server.ts.
  */
 
@@ -33,6 +33,8 @@ export interface CalendarChoice {
 	/** This account can change its events (null: not known until the list is read again). */
 	writable: boolean | null;
 	homeBase: boolean;
+	/** Where the home's dinners go. */
+	dinners: boolean;
 	syncedAt: string | null;
 	problem: string | null;
 }
@@ -55,6 +57,9 @@ export interface HomeBaseCalendar {
 	alertMinutes: number | null;
 }
 
+/** The home's dinners calendar, where its dinners go, and whose it is. */
+export type DinnersCalendar = Omit<HomeBaseCalendar, 'alertMinutes'>;
+
 interface SourceRow {
 	id: string;
 	name: string;
@@ -63,44 +68,59 @@ interface SourceRow {
 	private: boolean;
 	writable: boolean | null;
 	home_base: boolean;
+	dinners: boolean;
 	synced_at: string | null;
 	problem: string | null;
 }
 
-/** Your connected accounts in this home, each with its calendars, and the home base calendar. */
-export async function listMyCalendars(
-	locals: App.Locals
-): Promise<{ accounts: CalendarAccount[]; homeBase: HomeBaseCalendar | null }> {
+/** Your connected accounts in this home, with their calendars, and where plans and dinners go. */
+export async function listMyCalendars(locals: App.Locals): Promise<{
+	accounts: CalendarAccount[];
+	homeBase: HomeBaseCalendar | null;
+	dinners: DinnersCalendar | null;
+}> {
 	const { supabase } = locals;
-	if (!supabase) return { accounts: [], homeBase: null };
+	if (!supabase) return { accounts: [], homeBase: null, dinners: null };
 	const home = await getHouseholdId(locals);
 	const me = myId(locals);
-	const [accounts, homeBase] = await Promise.all([
+	const [accounts, special] = await Promise.all([
 		supabase
 			.from('calendar_accounts')
 			.select(
-				'id, apple_id, status, calendar_sources ( id, name, colour, chosen, private, writable, home_base, synced_at, problem )'
+				'id, apple_id, status, calendar_sources ( id, name, colour, chosen, private, writable, home_base, dinners, synced_at, problem )'
 			)
 			.eq('profile_id', me)
 			.eq('household_id', home)
 			.order('created_at'),
 		supabase
 			.from('calendar_sources')
-			.select('id, name, colour, profile_id, alert_minutes, owner:profiles ( display_name )')
+			.select(
+				'id, name, colour, profile_id, alert_minutes, home_base, dinners, owner:profiles ( display_name )'
+			)
 			.eq('household_id', home)
-			.eq('home_base', true)
-			.maybeSingle()
+			.or('home_base.eq.true,dinners.eq.true')
 	]);
 	if (accounts.error) dbError(accounts.error);
-	if (homeBase.error) dbError(homeBase.error);
-	const base = homeBase.data as unknown as {
+	if (special.error) dbError(special.error);
+	const homes = (special.data ?? []) as unknown as {
 		id: string;
 		name: string;
 		colour: string | null;
 		profile_id: string;
 		alert_minutes: number | null;
+		home_base: boolean;
+		dinners: boolean;
 		owner: { display_name: string } | null;
-	} | null;
+	}[];
+	const described = (row: (typeof homes)[number]) => ({
+		id: row.id,
+		name: row.name || 'Untitled calendar',
+		colour: row.colour,
+		owner: row.owner?.display_name || 'Someone',
+		mine: row.profile_id === me
+	});
+	const base = homes.find((row) => row.home_base);
+	const dinners = homes.find((row) => row.dinners);
 	return {
 		accounts: (accounts.data ?? []).map((row) => ({
 			id: row.id as string,
@@ -115,21 +135,14 @@ export async function listMyCalendars(
 					private: source.private,
 					writable: source.writable,
 					homeBase: source.home_base,
+					dinners: source.dinners,
 					syncedAt: source.synced_at,
 					problem: source.problem
 				}))
 				.sort((a, b) => Number(b.chosen) - Number(a.chosen) || a.name.localeCompare(b.name))
 		})),
-		homeBase: base
-			? {
-					id: base.id,
-					name: base.name || 'Untitled calendar',
-					colour: base.colour,
-					owner: base.owner?.display_name || 'Someone',
-					mine: base.profile_id === me,
-					alertMinutes: base.alert_minutes
-				}
-			: null
+		homeBase: base ? { ...described(base), alertMinutes: base.alert_minutes } : null,
+		dinners: dinners ? described(dinners) : null
 	};
 }
 
@@ -276,7 +289,8 @@ export async function refreshCalendars(
 /**
  * Saves which of an account's calendars come in, and which are private. A calendar taken out
  * loses its plans (the home base calendar's stay, as plans of their own); one made private (or
- * shared again) changes who sees its plans straight away. The home base calendar can't be private.
+ * shared again) changes who sees its plans straight away. The home base calendar and the dinners
+ * calendar can't be private.
  */
 export async function chooseCalendars(
 	locals: App.Locals,
@@ -288,7 +302,7 @@ export async function chooseCalendars(
 	const me = myId(locals);
 	const { data, error } = await supabase
 		.from('calendar_sources')
-		.select('id, chosen, private, home_base')
+		.select('id, chosen, private, home_base, dinners')
 		.eq('account_id', accountId)
 		.eq('profile_id', me);
 	if (error) dbError(error);
@@ -297,7 +311,7 @@ export async function chooseCalendars(
 	for (const source of data ?? []) {
 		const choice = choices.find((each) => each.id === source.id);
 		if (!choice) continue;
-		const wantsPrivate = choice.private && !(source.home_base && choice.chosen);
+		const wantsPrivate = choice.private && !source.dinners && !(source.home_base && choice.chosen);
 		if (choice.chosen === source.chosen && wantsPrivate === source.private) continue;
 		const update: Record<string, unknown> = { chosen: choice.chosen, private: wantsPrivate };
 		if (choice.chosen && !source.chosen) Object.assign(update, { synced_at: null, problem: null });
@@ -430,6 +444,62 @@ export async function setDefaultAlert(
 	return data?.length ? {} : { message: 'Only the default calendar’s owner can change this.' };
 }
 
+/**
+ * Makes one of your calendars the dinners calendar (or none). The database does the rest
+ * (switch_dinners_calendar): dinners coming up are queued for a calendar that's picked, and taken
+ * out of one that's let go. Only one per home: if it's someone else's, they change it.
+ */
+export async function setDinners(
+	locals: App.Locals,
+	sourceId: string | null
+): Promise<{ message?: string }> {
+	const { supabase } = locals;
+	if (!supabase || !calendarSyncReady()) return {};
+	const me = myId(locals);
+	const { data: current, error } = await supabase
+		.from('calendar_sources')
+		.select('id, profile_id')
+		.eq('household_id', await getHouseholdId(locals))
+		.eq('dinners', true)
+		.maybeSingle();
+	if (error) dbError(error);
+	if (current && current.profile_id !== me)
+		return { message: 'Only the calendar’s owner can change this.' };
+	if ((current?.id ?? null) === sourceId) return {};
+
+	if (sourceId) {
+		const { data: target, error: targetError } = await supabase
+			.from('calendar_sources')
+			.select('id, chosen, private, writable')
+			.eq('id', sourceId)
+			.eq('profile_id', me)
+			.maybeSingle();
+		if (targetError) dbError(targetError);
+		if (!target) return { message: 'That calendar isn’t one of yours.' };
+		if (target.writable === false)
+			return {
+				message: 'That calendar is shared with you read-only, so home base can’t add to it.'
+			};
+		if (target.chosen && target.private)
+			return { message: 'That calendar is set to Only me. Turn that off first.' };
+	}
+
+	if (current) {
+		const { error: clearError } = await supabase
+			.from('calendar_sources')
+			.update({ dinners: false })
+			.eq('id', current.id);
+		if (clearError) dbError(clearError);
+	}
+	if (!sourceId) return {};
+	const { error: setError } = await supabase
+		.from('calendar_sources')
+		.update({ dinners: true, private: false, problem: null })
+		.eq('id', sourceId);
+	if (setError) dbError(setError);
+	return {};
+}
+
 /** Forgets an account: its calendars and every plan that came from them go with it. */
 export async function disconnectAccount(locals: App.Locals, accountId: string) {
 	const { supabase } = locals;
@@ -454,7 +524,7 @@ export async function syncMine(locals: App.Locals) {
 	return { ...synced, sent: sent.sent };
 }
 
-/** After a plan is saved: send it to its calendar straight away, behind the response. */
+/** After a plan or a dinner is saved: send it to its calendar straight away, behind the response. */
 export function sendPlanChanges(locals: App.Locals) {
 	if (!locals.supabase || !locals.householdId || !calendarSyncReady()) return null;
 	return flushOutbox({ householdId: locals.householdId, limit: 3 });

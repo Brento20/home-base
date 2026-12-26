@@ -9,6 +9,7 @@ import {
 	refreshCalendars,
 	sendPlanChanges,
 	setDefaultAlert,
+	setDinners,
 	setHomeBase,
 	syncDue,
 	syncMine
@@ -19,8 +20,8 @@ import type { Actions, PageServerLoad } from './$types';
 
 /**
  * Preferences › Calendars: connect an Apple Account, choose which calendars come in and which of
- * those only you see, and pick the home base calendar, where the home's plans go, and its default
- * alert. Personal and rarely opened, so it loads from the server each time rather than from the
+ * those only you see, and pick the home base calendar, where the home's plans go, its default alert
+ * and the dinners calendar. Personal and rarely opened, so it loads from the server each time rather than from the
  * phone's copy of the app's data.
  */
 export const load: PageServerLoad = async ({ locals }) => ({
@@ -82,6 +83,14 @@ export const actions: Actions = {
 		const { message } = await setDefaultAlert(locals, minutes);
 		if (message) return fail(400, { alert: { message } });
 		return { alertSaved: true };
+	},
+
+	dinners: async ({ request, locals }) => {
+		const { message } = await setDinners(locals, text(await request.formData(), 'dinners') || null);
+		if (message) return fail(400, { dinners: { message } });
+		const sending = sendPlanChanges(locals);
+		if (sending) background('calendar push', sending);
+		return { dinnersSaved: true };
 	},
 
 	// Sync now: the account's calendar list afresh (a calendar made since shows up), your changes

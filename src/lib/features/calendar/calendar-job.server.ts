@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { caldav, type DavProblem, type EventFile } from './caldav.js';
 import { adminClient, calendarSyncReady, davBase, openPassword } from './calendar-env.server.js';
+import { isDinnerEvent, pushDinner, type DinnerStore } from './dinner-push.js';
 import { sameEvent } from './lookalike.js';
 import { tidyPlace } from '#lib/features/plans/place.js';
 import { pinOf, planFromEvent } from './plan-fields.js';
@@ -11,7 +12,7 @@ import { readFile, syncCalendar, windowFor, type ReadFile, type SyncStore } from
  * The calendar sync job (steps 3 and 4 of the calendar plan): every 5 minutes, and straight
  * after a plan is saved, it sends what changed in home base to iCloud (the outbox) and brings
  * in what changed in the calendars. It runs with the project's secret key, since nobody is
- * signed in, and touches only calendars, their files, the outbox and plans.
+ * signed in, and touches only calendars, their files, the outbox, plans and planned dinners.
  *
  * Each run reads and writes only a few events (`budget`), so it stays inside a Worker's 10 ms of
  * CPU; anything left waits for the next run.
@@ -66,6 +67,8 @@ function check<T>(result: { data: T; error: { message: string } | null }) {
 function planRows(source: SourceRow, files: ReadFile[]) {
 	const rows = [];
 	for (const file of files) {
+		// The home's own dinners, in a calendar that also comes in: they're in home base already.
+		if (isDinnerEvent(file.uid)) continue;
 		for (const each of file.occurrences) {
 			const fields = planFromEvent(each);
 			rows.push({
@@ -446,6 +449,70 @@ function pushStore(db: SupabaseClient, source: SourceRow, now: Date): PushStore 
 	};
 }
 
+/** The database as a dinner's push store, for the dinners calendar. */
+function dinnerStore(db: SupabaseClient, source: SourceRow): DinnerStore {
+	return {
+		async dinner(taskId) {
+			const row = check(
+				await db
+					.from('tasks')
+					.select(
+						'id, due_on, due_time, title:recipe->>title, cook:profiles!tasks_assignee_id_fkey ( display_name )'
+					)
+					.eq('id', taskId)
+					.not('recipe_id', 'is', null)
+					.maybeSingle()
+			) as unknown as {
+				id: string;
+				due_on: string | null;
+				due_time: string | null;
+				title: string;
+				cook: { display_name: string } | null;
+			} | null;
+			return row?.due_on
+				? {
+						id: row.id,
+						title: row.title,
+						cook: row.cook?.display_name ?? null,
+						dueOn: row.due_on,
+						dueTime: row.due_time?.slice(0, 5) ?? null
+					}
+				: null;
+		},
+
+		async file(taskId) {
+			return check(
+				await db
+					.from('calendar_dinners')
+					.select('etag, ics')
+					.eq('source_id', source.id)
+					.eq('task_id', taskId)
+					.maybeSingle()
+			);
+		},
+
+		async written(taskId, event) {
+			check(
+				await db.from('calendar_dinners').upsert(
+					{
+						source_id: source.id,
+						task_id: taskId,
+						href: event.key,
+						etag: event.etag ?? '',
+						ics: event.ics,
+						ends_at: event.endsAt
+					},
+					{ onConflict: 'source_id,task_id' }
+				)
+			);
+		},
+
+		async removed(key) {
+			check(await db.from('calendar_dinners').delete().eq('source_id', source.id).eq('href', key));
+		}
+	};
+}
+
 /** Stops an account until its password is put in again, and tells its owner (once). */
 async function signOut(db: SupabaseClient, account: Account) {
 	const stopped = check(
@@ -485,8 +552,10 @@ const emptySummary = (): JobSummary => ({
 
 interface OutboxRow {
 	id: string;
+	kind: 'plan' | 'dinner';
 	action: 'put' | 'delete';
 	plan_id: string | null;
+	task_id: string | null;
 	href: string | null;
 	etag: string | null;
 	changed_at: string;
@@ -509,7 +578,7 @@ export async function flushOutbox({
 	let query = db
 		.from('calendar_outbox')
 		.select(
-			`id, action, plan_id, href, etag, changed_at, attempts, source:calendar_sources!inner ( ${SOURCE_COLUMNS} )`
+			`id, kind, action, plan_id, task_id, href, etag, changed_at, attempts, source:calendar_sources!inner ( ${SOURCE_COLUMNS} )`
 		)
 		.eq('source.account.status', 'ok');
 	if (householdId) query = query.eq('household_id', householdId);
@@ -539,12 +608,20 @@ export async function flushOutbox({
 			continue;
 		}
 		const dav = caldav({ appleId: source.account.apple_id, password }, fetch, davBase());
-		const outcome = await pushChange(item, dav, pushStore(db, source, now), {
-			timeZone: zoneOf(source),
-			now
-		});
+		const options = { timeZone: zoneOf(source), now };
+		const outcome =
+			row.kind === 'dinner'
+				? await pushDinner({ ...item, taskId: row.task_id }, dav, dinnerStore(db, source), options)
+				: await pushChange(item, dav, pushStore(db, source, now), options);
 		if (outcome.kind !== 'problem') {
 			if (outcome.kind === 'sent') summary.sent += 1;
+			// Sync clears an old problem, but the dinners calendar may not be one that comes in.
+			if (outcome.kind === 'sent' && row.kind === 'dinner')
+				await db
+					.from('calendar_sources')
+					.update({ problem: null })
+					.eq('id', source.id)
+					.not('problem', 'is', null);
 			await finish();
 			continue;
 		}

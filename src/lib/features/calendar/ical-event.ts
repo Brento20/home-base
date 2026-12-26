@@ -144,6 +144,13 @@ function instantOf(
 	return instant;
 }
 
+/** The instant a date (YYYY-MM-DD) and a clock time (HH:MM) name in a zone. */
+export function instantIn(zone: string, date: string, time: string) {
+	const [year, month, day] = date.split('-').map(Number);
+	const [hour, minute] = time.split(':').map(Number);
+	return instantOf(year, month, day, hour, minute, 0, zone);
+}
+
 /** Whether Intl knows a zone, remembered: building a formatter to find out is slow. */
 const knownZones = new Map<string, boolean>();
 const knownZone = (zone: string) => {

@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
 	 * Preferences › Calendars: home base and Apple Calendar, both ways. Pick the default calendar
-	 * (where the home's plans go) and the alert they get, choose which of your calendars show in Plans and which only you
-	 * see, and connect an Apple Account with an app-specific password. Laid out like iOS Settings:
+	 * (where the home's plans go) and the alert they get, pick one for dinners, choose which of your
+	 * calendars show in Plans and which only you see, and connect an Apple Account with an app-specific password. Laid out like iOS Settings:
 	 * switches save as you flip them, labels are short, and a footer explains only what a label
 	 * can't.
 	 */
@@ -34,6 +34,7 @@
 	const choosing = save();
 	const picking = save();
 	const alerting = save();
+	const dining = save();
 	const syncing = save();
 
 	/** Saves a switch or a choice the moment it changes. */
@@ -54,6 +55,11 @@
 		)
 	);
 	const someoneElses = $derived(data.homeBase && !data.homeBase.mine ? data.homeBase : null);
+
+	// An Only me calendar can't take the home's dinners.
+	const forDinners = $derived(
+		writable.filter((calendar) => !(calendar.chosen && calendar.private))
+	);
 
 	type Calendar = (typeof data.accounts)[number]['calendars'][number];
 
@@ -157,7 +163,7 @@
 				<form method="POST" action="?/alert" use:enhance={alerting.enhance}>
 					<ul class="grouped">
 						<li>
-							<label class="grouped-row alert-row">
+							<label class="grouped-row select-row">
 								<span class="grouped-label">Default alert</span>
 								<select name="alert" value={data.homeBase.alertMinutes ?? ''} onchange={saveNow}>
 									<option value="">None</option>
@@ -178,6 +184,48 @@
 				</p>
 			</section>
 		{/if}
+	{/if}
+
+	{#if data.dinners && !data.dinners.mine}
+		<section aria-label="Dinners calendar">
+			<ul class="grouped">
+				<li class="grouped-row">
+					<span class="grouped-label">Dinners calendar</span>
+					<span class="grouped-value">{data.dinners.name}</span>
+				</li>
+			</ul>
+			<p class="footer-note">Planned dinners are added here. {data.dinners.owner} can change it.</p>
+		</section>
+	{:else if data.accounts.length}
+		<section aria-label="Dinners calendar">
+			<form method="POST" action="?/dinners" use:enhance={dining.enhance}>
+				<ul class="grouped">
+					<li>
+						<label class="grouped-row select-row">
+							<span class="grouped-label">Dinners calendar</span>
+							<select name="dinners" value={data.dinners?.id ?? ''} onchange={saveNow}>
+								<option value="">None</option>
+								{#each forDinners as calendar (calendar.id)}
+									<option value={calendar.id}
+										>{calendar.name}{data.accounts.length > 1
+											? ` (${calendar.appleId})`
+											: ''}</option
+									>
+								{/each}
+							</select>
+						</label>
+					</li>
+				</ul>
+				<noscript><button class="button-secondary">Save</button></noscript>
+			</form>
+			{#if form?.dinners?.message}<p class="field-error" role="alert">
+					{form.dinners.message}
+				</p>{/if}
+			<p class="footer-note">
+				Planned dinners are added here with who’s cooking, at 7 pm if there’s no time set. Change
+				them in home base: changes made in Calendar don’t come back.
+			</p>
+		</section>
 	{/if}
 
 	{#each data.accounts as account (account.id)}
@@ -245,7 +293,7 @@
 									/>
 									<span class="switch" aria-hidden="true"></span>
 								</label>
-								{#if isChosen(calendar) && !calendar.homeBase}
+								{#if isChosen(calendar) && !calendar.homeBase && !calendar.dinners}
 									<label class="grouped-row switch-row only-me">
 										<span class="grouped-label">Only me</span>
 										<input
@@ -421,15 +469,15 @@
 	}
 
 	/* At Larger Text the choice goes under the label, rather than squeezing it. */
-	.alert-row {
+	.select-row {
 		flex-wrap: wrap;
 	}
 
-	.alert-row .grouped-label {
+	.select-row .grouped-label {
 		flex: 1 0 auto;
 	}
 
-	.alert-row select {
+	.select-row select {
 		margin-left: auto;
 		min-width: 0;
 		min-height: var(--tap-target);

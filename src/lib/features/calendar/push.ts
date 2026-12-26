@@ -75,7 +75,7 @@ export type PushOutcome =
 	| { kind: 'problem'; problem: DavError['problem'] };
 
 /** An event's address from its key, against the calendar it's in. */
-const hrefOf = (key: string, calendarUrl: string) => new URL(key, calendarUrl).toString();
+export const hrefOf = (key: string, calendarUrl: string) => new URL(key, calendarUrl).toString();
 
 /** Whether the calendar's version was changed after the change made here. */
 function theirsIsNewer(file: EventFile, changedAt: string) {
