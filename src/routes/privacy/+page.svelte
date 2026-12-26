@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '24 December 2026';
+	const UPDATED = '26 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -60,8 +60,8 @@
 				what you hand them to Anthropic, and only when you use one.
 			</li>
 			<li>
-				You can download everything you can see at any time, and have your account deleted by
-				asking.
+				You can download everything you can see at any time, and delete your account yourself in the
+				app.
 			</li>
 		</ul>
 	</section>
@@ -665,8 +665,8 @@
 				deletes its receipt.
 			</li>
 			<li>
-				An account is deleted within 30 days of asking. Supabase’s own backups may hold copies for a
-				limited time after that, under their policy.
+				Delete your account and it’s gone straight away. Supabase’s own backups may hold copies for
+				a limited time after that, under their policy.
 			</li>
 		</ul>
 	</section>
@@ -701,10 +701,14 @@
 				pages from the phone.
 			</li>
 			<li>
-				<strong>Delete your account:</strong> email <a href="mailto:{CONTACT}">{CONTACT}</a> from the
-				address you signed up with, or use Delete my account in Home › Help &amp; privacy. Your account
-				and profile are deleted within 30 days. What you added to a home others still use stays with that
-				home unless you ask for it removed.
+				<strong>Delete your account:</strong> tap your face on Home, then Delete my account, and
+				enter your password. Your profile, friends, posts, replies, postcards, photos of yours, own
+				spending, calendars, health, training and games are deleted straight away. Plans, lists,
+				jobs, notes and recipes you added to a home others still use stay there without your name,
+				and a surprise you were planning is shown to them. Shared expenses, their receipts and
+				repayments stay under “Former housemate”, so nobody’s balance changes. If you’re the only
+				one in your home, it goes too. Can’t sign in? Email <a href="mailto:{CONTACT}">{CONTACT}</a> from
+				the address you signed up with.
 			</li>
 		</ul>
 	</section>

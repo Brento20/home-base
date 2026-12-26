@@ -1,4 +1,5 @@
 import { getGroup } from '#lib/features/expenses/expenses.server.js';
+import { groupPeople } from '#lib/features/expenses/group-people.js';
 import { getHousehold } from '#lib/features/household/household.server.js';
 import type { LayoutServerLoad } from './$types';
 
@@ -10,8 +11,6 @@ export const _read = (async ({ locals, params }) => {
 		getGroup(locals, params.groupId),
 		getHousehold(locals)
 	]);
-	const people = group.memberIds
-		.map((id) => household.members.find((person) => person.id === id))
-		.filter((person) => person !== undefined);
+	const people = groupPeople(group.memberIds, household.members);
 	return { group, people };
 }) satisfies LayoutServerLoad;

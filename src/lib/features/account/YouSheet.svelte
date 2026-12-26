@@ -25,11 +25,6 @@
 
 	const FEEDBACK = 'brenton.weaver@gmail.com';
 	const feedback = `mailto:${FEEDBACK}?subject=${encodeURIComponent('home base feedback')}`;
-	const deleting = `mailto:${FEEDBACK}?subject=${encodeURIComponent(
-		'Delete my home base account'
-	)}&body=${encodeURIComponent(
-		'Please delete my home base account. I’m writing from the email address I signed up with.'
-	)}`;
 </script>
 
 {#snippet row(href: string, label: string, sub?: string, extra?: Record<string, string | boolean>)}
@@ -91,12 +86,11 @@
 
 		<ul class="grouped" aria-label="Your account">
 			<li>
-				<a class="grouped-row danger" href={deleting}
+				<a class="grouped-row danger" href="/account/delete"
 					><span class="grouped-label">Delete my account</span></a
 				>
 			</li>
 		</ul>
-		<p class="group-note">Deleting your account is done by email for now, within 30 days.</p>
 	</div>
 </Sheet>
 
@@ -149,9 +143,5 @@
 
 	form {
 		margin: 0;
-	}
-
-	.group-note {
-		margin: calc(-1 * var(--space-m)) 4px 0;
 	}
 </style>

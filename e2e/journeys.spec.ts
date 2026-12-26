@@ -1054,6 +1054,32 @@ test('You & friends: Edit profile, Preferences, Details and account, and old lin
 	expect(errors).toEqual([]);
 });
 
+test('Delete my account: from the You sheet, says what goes and stays, and asks for a password', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/home');
+	await page.getByRole('button', { name: /^You/ }).click();
+	await page.getByRole('link', { name: 'Delete my account' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Delete my account');
+	await expect(page.getByText(/without your name/)).toBeVisible();
+	await expect(page.getByText(/under “Former housemate”/)).toBeVisible();
+
+	// Nothing happens without the password.
+	const button = page.getByRole('button', { name: 'Delete my account for good' });
+	await button.click();
+	await expect(page).toHaveURL(/\/account\/delete/);
+	await page.getByLabel('Your password').fill('sample password');
+	await button.click();
+	await expect(page).toHaveURL(/\/welcome\?deleted/);
+	await expect(page.getByText('Your account is deleted.')).toBeVisible();
+
+	// Sample data: everyone's still here.
+	await open(page, '/profile/details');
+	await expect(page.getByRole('link', { name: 'Delete my account' })).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('Display preferences: glow, steady placeholders, summary, cards shown and a list', async ({
 	page
 }) => {

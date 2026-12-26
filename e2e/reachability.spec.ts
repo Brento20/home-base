@@ -19,7 +19,8 @@ import { PAGES, SETTINGS } from './feature-map.js';
 
 const TABS = ['/', '/plans', '/lists', '/money', '/home'];
 // Opened from outside the app, or signing you out: listed, never followed.
-const OUTSIDE = /^\/(login|signup|forgot|welcome|setup|join|friend|sitter|account\/password)\b/;
+const OUTSIDE =
+	/^\/(login|signup|forgot|welcome|setup|join|friend|sitter|account\/(password|delete))\b/;
 
 /** Every page file under src/routes, as its address pattern ("/lists/[id]"). */
 function pageFiles() {
@@ -86,6 +87,8 @@ async function connectHevy(page: Page) {
 
 async function buildPlan(page: Page) {
 	await page.goto('/training/setup');
+	// Until the page wakes up, every question shows at once, Build my plan included.
+	await page.waitForLoadState('networkidle');
 	for (let step = 0; step < 8; step++) {
 		if (await page.getByRole('button', { name: 'Build my plan' }).isVisible()) break;
 		await page.getByRole('button', { name: 'Next' }).click();

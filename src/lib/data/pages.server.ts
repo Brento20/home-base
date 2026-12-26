@@ -1,5 +1,6 @@
 import type { Cookies } from '@sveltejs/kit';
 import { getGroup } from '#lib/features/expenses/expenses.server.js';
+import { groupPeople } from '#lib/features/expenses/group-people.js';
 import { getHousehold } from '#lib/features/household/household.server.js';
 import type { Profile } from '#lib/types.js';
 import type { PageName } from './domains.js';
@@ -130,9 +131,7 @@ export async function readPage(
 		const { household, me } = await getHousehold(session.locals);
 		if (!params.groupId) return { household, me };
 		const group = await getGroup(session.locals, params.groupId);
-		const people = group.memberIds
-			.map((id) => household.members.find((person) => person.id === id))
-			.filter((person) => person !== undefined);
+		const people = groupPeople(group.memberIds, household.members);
 		return { household, me, group, people };
 	};
 	const event = {

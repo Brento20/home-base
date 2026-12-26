@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import GlassCard from '#lib/ui/GlassCard.svelte';
 </script>
 
@@ -9,6 +10,9 @@
 <main class="landing" data-page>
 	<div class="hero">
 		<p class="wordmark">home base</p>
+		{#if page.url.searchParams.has('deleted')}
+			<p class="gone" role="status">Your account is deleted. Look after yourself.</p>
+		{/if}
 		<h1>The plans, chores and lists for the people you live with.</h1>
 		<p class="lead">
 			One calm place for what’s on this week, whose turn it is, and the wifi password.
@@ -48,6 +52,10 @@
 		font-size: var(--text-small);
 		font-weight: var(--weight-strong);
 		color: var(--colour-accent);
+	}
+
+	.gone {
+		margin-top: var(--space-m);
 	}
 
 	h1 {

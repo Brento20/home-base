@@ -42,6 +42,7 @@
 		<div class="links">
 			<a href="/setup/profile">Edit your profile</a>
 			<form method="POST" action="/logout"><button class="button-quiet">Sign out</button></form>
+			<a href="/account/delete">Delete my account</a>
 		</div>
 	{/snippet}
 </SoloScreen>
@@ -109,10 +110,11 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-l);
+		flex-wrap: wrap;
+		gap: var(--space-s) var(--space-l);
 	}
 
-	/* Two quiet options side by side, so they match Sign out. */
+	/* Quiet options side by side, so they match Sign out. */
 	.links a {
 		font-weight: var(--weight-regular, 400);
 		color: var(--colour-text-muted);

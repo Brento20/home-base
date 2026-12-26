@@ -22,6 +22,7 @@
 	import type { FieldErrors, Profile } from '#lib/types.js';
 	import { CATEGORIES, categoryColour, categoryLabel, guessCategory } from './categories.js';
 	import { nameOf } from './describe.js';
+	import { expensePeople } from './group-people.js';
 	import type { ExpenseField, ExpenseFormValues } from './form.js';
 	import { currencySymbol, formatMoney, parseMoney } from './money.js';
 	import {
@@ -56,7 +57,7 @@
 	let {
 		values,
 		errors = {},
-		people,
+		people: everyone,
 		me,
 		action,
 		submitLabel,
@@ -65,6 +66,13 @@
 		repeatOnly = false,
 		groupId
 	}: Props = $props();
+	// Anyone who's left the home is only offered on an expense they're already part of.
+	const people = $derived(
+		expensePeople(
+			everyone,
+			untrack(() => values)
+		)
+	);
 	// One person (your own spending): no "who paid" or dividing up, it's all yours.
 	const solo = $derived(people.length === 1);
 	let repeat = $state<Frequency | 'none'>(untrack(() => startRepeat));
