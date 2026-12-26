@@ -118,8 +118,8 @@
 			<li>Lists and what’s on them, who ticked what, and the pantry staples you keep.</li>
 			<li>
 				Plans: what, when, where, any notes, a link, a photo and who’s bringing what. If a place is
-				looked up online, its address, phone, website, menu link and opening hours, kept for your
-				home so the same place needn’t be looked up again.
+				looked up online, its address, spot on the map, phone, website, menu link and opening hours,
+				kept for your home so the same place needn’t be looked up again.
 			</li>
 			<li>
 				Dinners: the recipe, servings, who’s cooking and when, whether it was cooked, star ratings
@@ -557,6 +557,13 @@
 				suburb’s rounded position (or the city in the home’s time zone) and nothing else: no names,
 				no accounts, and Open-Meteo sees a visit from Cloudflare, not from your phone (<a
 					href="https://open-meteo.com/en/terms">their terms</a
+				>).
+			</li>
+			<li>
+				<strong>OpenStreetMap</strong> finds the spot on the map for a place you look up for a plan,
+				so it has a pin in Apple Calendar. home base’s server sends it the venue’s address and
+				nothing else, and OpenStreetMap sees a visit from Cloudflare, not from your phone (<a
+					href="https://osmfoundation.org/wiki/Privacy_Policy">their privacy policy</a
 				>).
 			</li>
 			<li>

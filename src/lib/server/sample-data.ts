@@ -308,7 +308,8 @@ export const samplePlans: Plan[] = [
 			website: 'https://example.com/carriageworks',
 			menu: null,
 			hours: [{ day: 6, opens: '08:00', closes: '13:00' }],
-			source: 'example.com'
+			source: 'example.com',
+			point: { latitude: -33.8939, longitude: 151.1916 }
 		}
 	},
 	// A surprise you're planning for Chris: you see it all; Chris sees "Surprise" and the hint.

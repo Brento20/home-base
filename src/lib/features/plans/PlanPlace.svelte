@@ -164,6 +164,14 @@
 			</a>
 		{/if}
 		{#if place.source}<p class="place-source">Found on {place.source}</p>{/if}
+		{#if place.point}
+			<p class="place-source">
+				Map pin ©
+				<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+					>OpenStreetMap contributors</a
+				>
+			</p>
+		{/if}
 	</section>
 {:else if plan.location}
 	<section class="place" aria-labelledby="where-heading">

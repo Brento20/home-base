@@ -15,6 +15,12 @@ export interface OpeningHours {
 	closes: string;
 }
 
+/** A spot on the map. */
+export interface MapPoint {
+	latitude: number;
+	longitude: number;
+}
+
 export interface Place {
 	name: string;
 	address: string;
@@ -25,6 +31,8 @@ export interface Place {
 	hours: OpeningHours[];
 	/** The site the details came from ("theoysterroom.com.au"), shown with them. */
 	source: string | null;
+	/** Where it is on the map (map-pin.server.ts), when that was found. */
+	point?: MapPoint | null;
 }
 
 const text = (value: unknown, max: number) =>
@@ -48,6 +56,14 @@ function phone(value: unknown): string | null {
 	const typed = text(value, 30);
 	if (!typed || !/^\+?[\d\s()-]{6,}$/.test(typed)) return null;
 	return (typed.match(/\d/g)?.length ?? 0) >= 6 ? typed : null;
+}
+
+/** A spot from anywhere, or null if it isn't one on Earth (0, 0 is a failed search, not a venue). */
+export function pointFrom(value: unknown): MapPoint | null {
+	const { latitude, longitude } = (value ?? {}) as Partial<MapPoint>;
+	if (typeof latitude !== 'number' || typeof longitude !== 'number') return null;
+	if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return null;
+	return latitude === 0 && longitude === 0 ? null : { latitude, longitude };
 }
 
 /** A place from anywhere (the lookup's answer, the form, the database), tidied; null if it isn't one. */
@@ -74,6 +90,7 @@ export function tidyPlace(value: unknown): Place | null {
 				.filter((entry): entry is OpeningHours => entry !== null)
 				.slice(0, 21)
 		: [];
+	const point = pointFrom(raw.point);
 	const source = text(raw.source, 120)
 		.replace(/^https?:\/\//, '')
 		.replace(/^www\./, '')
@@ -85,7 +102,8 @@ export function tidyPlace(value: unknown): Place | null {
 		website: link(raw.website),
 		menu: link(raw.menu),
 		hours,
-		source: source && source.includes('.') ? source : null
+		source: source && source.includes('.') ? source : null,
+		...(point ? { point } : {})
 	};
 }
 

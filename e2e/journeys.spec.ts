@@ -986,6 +986,8 @@ test('Plan invites: answer for yourself, see who is going, invite a friend, add 
 	await open(page, '/plans');
 	await page.locator('a', { hasText: 'Saturday markets' }).first().click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Saturday markets');
+	// Its spot came from OpenStreetMap, which asks to be credited.
+	await expect(page.getByRole('link', { name: 'OpenStreetMap contributors' })).toBeVisible();
 	const inviteSam = page.locator('.grouped-row', { hasText: 'The Terrace' }).getByRole('button', {
 		name: 'Invite'
 	});

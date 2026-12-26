@@ -103,6 +103,25 @@ describe('pushChange', () => {
 		expect(written).toMatchObject({ uid: 'p1@home-base', title: 'Dinner', location: 'Firedoor' });
 	});
 
+	it('gives a new event its place’s map pin, and leaves one Apple made alone', async () => {
+		const pin = { address: '4 Central Ave, Eveleigh', latitude: -33.8939, longitude: 151.1916 };
+		const fresh = setUp([], [plan({ sourceUid: null, calendarHref: null, pin })]);
+		await pushChange(put(), fresh.dav, fresh.store, { timeZone: SYDNEY, now: NOW });
+		expect(fresh.calendar.events[0].data).toContain('geo:-33.8939,151.1916');
+
+		const ics = original();
+		const there = setUp(
+			[{ name: 'one.ics', etag: 'v1', data: ics, from: 0, until: 8.64e15 }],
+			[plan({ title: 'Dinner for six', pin })],
+			{ etag: 'v1', ics }
+		);
+		await pushChange(put(), there.dav, there.store, { timeZone: SYDNEY, now: NOW });
+		expect(there.calendar.events[0].data).toContain(
+			'X-APPLE-STRUCTURED-LOCATION;VALUE=URI:geo:1,2'
+		);
+		expect(there.calendar.events[0].data).not.toContain('geo:-33.8939');
+	});
+
 	it('gives a new event the default alert, and never adds one to an event already there', async () => {
 		const fresh = setUp([], [plan({ sourceUid: null, calendarHref: null })]);
 		const item = { ...put(), alertMinutes: 30 };

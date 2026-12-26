@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { caldav, type DavProblem, type EventFile } from './caldav.js';
 import { adminClient, calendarSyncReady, davBase, openPassword } from './calendar-env.server.js';
 import { sameEvent } from './lookalike.js';
-import { planFromEvent } from './plan-fields.js';
+import { tidyPlace } from '#lib/features/plans/place.js';
+import { pinOf, planFromEvent } from './plan-fields.js';
 import { pushChange, type OutboxItem, type PushStore } from './push.js';
 import { readFile, syncCalendar, windowFor, type ReadFile, type SyncStore } from './sync.js';
 
@@ -354,7 +355,7 @@ function pushStore(db: SupabaseClient, source: SourceRow, now: Date): PushStore 
 				await db
 					.from('plans')
 					.select(
-						'id, title, notes, location, starts_at, ends_at, all_day, source_uid, calendar_href'
+						'id, title, notes, location, starts_at, ends_at, all_day, source_uid, calendar_href, place'
 					)
 					.eq('id', planId)
 					.maybeSingle()
@@ -369,7 +370,9 @@ function pushStore(db: SupabaseClient, source: SourceRow, now: Date): PushStore 
 						endsAt: row.ends_at ? new Date(row.ends_at).toISOString() : null,
 						allDay: row.all_day,
 						sourceUid: row.source_uid,
-						calendarHref: row.calendar_href
+						calendarHref: row.calendar_href,
+						// A hidden surprise's place isn't on this row, so its pin gives nothing away.
+						pin: pinOf(tidyPlace(row.place), row.location)
 					}
 				: null;
 		},

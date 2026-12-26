@@ -131,6 +131,10 @@
 				pick when Calendar reminds you about plans added in home base. All-day plans alert at 9 am.
 			</li>
 			<li>
+				Look a place up for a plan and its event in Apple Calendar gets a map pin, when the address
+				is found on the map.
+			</li>
+			<li>
 				If a plan is changed here and in Apple Calendar, and Calendar’s change was newer, the plan
 				now says that’s the one that was kept.
 			</li>
