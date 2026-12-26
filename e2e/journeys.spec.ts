@@ -2142,6 +2142,8 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ page }
 	await card.getByRole('button', { name: 'Play just for fun' }).click();
 	await expect(page.getByRole('timer')).toBeVisible();
 	await page.unroute('**/games/bin-chicken/play');
+	// The start card has slid away, or there'd be two cards once it's paused.
+	await expect(card).toHaveCount(0);
 	await page.getByRole('button', { name: 'Pause' }).click();
 	await expect(card).toContainText('He’ll wait');
 	await card.getByRole('link', { name: 'Leave' }).click();
