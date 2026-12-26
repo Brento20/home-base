@@ -21,6 +21,8 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:e2e": "playwright test",
+		"verify": "node tools/verify.mjs",
+		"look": "node tools/look.mjs",
 		"test:map": "playwright test e2e/reachability.spec.ts",
 		"db:link": "supabase login && supabase link --project-ref rpjqyjufjyzzkbikxtsa",
 		"db:mark-applied": "node tools/mark-migrations-applied.mjs",
