@@ -318,8 +318,8 @@
 			<li>
 				<strong>Both ways:</strong> pick a home base calendar and every plan made in home base goes there,
 				so it’s in everyone’s Calendar app. Change or delete an event in home base or in Calendar and
-				the other follows within a few minutes. If both change at once, the newer change wins. Repeating
-				events are still changed in Calendar.
+				the other follows within a few minutes. If both change at once, the newer change wins. One day
+				of a repeating event can be changed or deleted here; the whole series is changed in Calendar.
 			</li>
 			<li>
 				If iCloud stops accepting the password, home base tells you in What’s new, and anything

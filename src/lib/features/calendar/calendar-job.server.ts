@@ -423,6 +423,41 @@ function pushStore(db: SupabaseClient, source: SourceRow, now: Date): PushStore 
 			);
 		},
 
+		async writtenDay(item, event) {
+			const read = readFile(
+				{ href: event.key, etag: event.etag ?? '', data: event.ics },
+				{ timeZone: zoneOf(source), ...windowFor(zoneOf(source), now) }
+			);
+			check(
+				await db
+					.from('calendar_files')
+					.update({ etag: event.etag ?? '', ics: event.ics, ends_at: read.endsAt })
+					.eq('source_id', item.sourceId)
+					.eq('href', event.key)
+			);
+		},
+
+		async reread(item, key, replaced) {
+			// No version, so the next sync reads the whole series and brings in every day of it. The
+			// copy stays as home base last read it: another day's change still waiting is weighed
+			// against that.
+			check(
+				await db
+					.from('calendar_files')
+					.update({ etag: '' })
+					.eq('source_id', item.sourceId)
+					.eq('href', key)
+			);
+			check(await db.from('calendar_sources').update({ ctag: null }).eq('id', item.sourceId));
+			// Its page says so for a week. A deleted day only comes back with that sync, so has no note.
+			if (replaced !== 'edit' || !item.planId) return;
+			const { error } = await db
+				.from('plans')
+				.update({ calendar_kept: replaced, calendar_kept_at: now.toISOString() })
+				.eq('id', item.planId);
+			if (error) console.error('[calendar] noting a kept change', error.message);
+		},
+
 		async removed(item) {
 			check(
 				await db
@@ -558,6 +593,7 @@ interface OutboxRow {
 	task_id: string | null;
 	href: string | null;
 	etag: string | null;
+	occurrence: string;
 	changed_at: string;
 	attempts: number;
 	source: SourceRow;
@@ -578,7 +614,7 @@ export async function flushOutbox({
 	let query = db
 		.from('calendar_outbox')
 		.select(
-			`id, kind, action, plan_id, task_id, href, etag, changed_at, attempts, source:calendar_sources!inner ( ${SOURCE_COLUMNS} )`
+			`id, kind, action, plan_id, task_id, href, etag, occurrence, changed_at, attempts, source:calendar_sources!inner ( ${SOURCE_COLUMNS} )`
 		)
 		.eq('source.account.status', 'ok');
 	if (householdId) query = query.eq('household_id', householdId);
@@ -594,6 +630,7 @@ export async function flushOutbox({
 			planId: row.plan_id,
 			key: row.href,
 			etag: row.etag,
+			occurrence: row.occurrence,
 			changedAt: row.changed_at,
 			alertMinutes: source.home_base ? source.alert_minutes : null
 		};

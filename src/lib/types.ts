@@ -177,8 +177,8 @@ export interface Plan {
 	/** Your answer, on a plan with guests: going, not going, or none yet. */
 	myResponse?: PlanResponse | null;
 	/**
-	 * Set on a plan that's in someone's calendar: which one. A change here goes there too, except
-	 * to a repeating event (`repeats`), which is changed in Calendar. `onlyYou`: a calendar only
+	 * Set on a plan that's in someone's calendar: which one. A change here goes there too. On
+	 * one day of a repeating event (`repeats`) it changes that day alone. `onlyYou`: a calendar only
 	 * you see. `homeBase`: the home base calendar, where the home's own plans go.
 	 */
 	calendar?: {

@@ -44,7 +44,7 @@ export interface EventFields {
 
 export interface ReadEvent extends EventFields {
 	url: string | null;
-	/** It repeats: home base shows it, and its series is edited in Calendar for now. */
+	/** It repeats: a day is changed here (writeDay), its series in Calendar for now. */
 	repeats: boolean;
 	cancelled: boolean;
 	sequence: number;
@@ -641,6 +641,13 @@ export function writeEvent(
 	return root.toString() + '\r\n';
 }
 
+/** A property as a line of the file. */
+function line(name: string, value: string | number | ICAL.Time) {
+	const property = new ICAL.Property(name);
+	property.setValue(value);
+	return property.toICALString();
+}
+
 /**
  * Applies what differs to the original text; null when nothing does. It edits the file's own
  * lines rather than rewriting the file, because ical.js doesn't write every property back the
@@ -653,15 +660,11 @@ function merge(
 	fields: EventFields,
 	zone: string,
 	alert: AlertOffsets | null,
-	now: Date
+	now: Date,
+	occurrence = ''
 ): string | null {
 	// What to set (as unfolded lines) or remove (null), by property name.
 	const changes = new Map<string, string[] | null>();
-	const line = (name: string, value: string | number | ICAL.Time) => {
-		const property = new ICAL.Property(name);
-		property.setValue(value);
-		return property.toICALString();
-	};
 	let rescheduled = false;
 
 	if (fields.title !== current.title) changes.set('SUMMARY', [line('summary', fields.title)]);
@@ -723,7 +726,8 @@ function merge(
 		original,
 		changes,
 		needsZone ? zoneFor(zone, [Date.parse(fields.startsAt)]) : null,
-		moved
+		moved,
+		occurrence
 	);
 }
 
@@ -756,22 +760,17 @@ function triggersAt(content: string, seconds: number) {
 
 const nameOf = (content: string) => content.split(/[;:]/, 1)[0].toUpperCase();
 
-/** Sets or removes the master event's properties in the text, leaving every other line as it was. */
-function patch(
-	original: string,
-	changes: Map<string, string[] | null>,
-	zone: ICAL.Component | null,
-	alert: { from: number; to: string } | null
-) {
-	const eol = original.includes('\r\n') ? '\r\n' : '\n';
-	const { lines, ending } = linesOf(original, eol);
-	const fold = (content: string) => ICAL.helpers.foldline(content).split('\r\n');
+/** An event in a file's lines: where it begins and ends, and the lines that are its own. */
+interface Block {
+	begin: number;
+	end: number;
+	own: number[];
+}
 
-	// The master event: the first VEVENT without a RECURRENCE-ID, its own lines only.
-	type Block = { begin: number; end: number; own: number[] };
-	let master: Block | null = null;
-	let fallback: Block | null = null;
-	for (let index = 0; index < lines.length && !master; index++) {
+/** The file's events, in order: a series has one for itself and one for each day changed alone. */
+function eventBlocks(lines: { content: string }[]): Block[] {
+	const blocks: Block[] = [];
+	for (let index = 0; index < lines.length; index++) {
 		if (lines[index].content.toUpperCase() !== 'BEGIN:VEVENT') continue;
 		const own: number[] = [];
 		let depth = 0;
@@ -784,12 +783,43 @@ function patch(
 				depth -= 1;
 			} else if (depth === 0) own.push(end);
 		}
-		const block = { begin: index, end, own };
-		fallback ??= block;
-		if (!own.some((at) => nameOf(lines[at].content) === 'RECURRENCE-ID')) master = block;
+		blocks.push({ begin: index, end, own });
 		index = end;
 	}
-	const event = master ?? fallback;
+	return blocks;
+}
+
+/** A line's value, after its name and parameters (dates and times only: no colons in them). */
+const stampIn = (content: string) => content.slice(content.lastIndexOf(':') + 1).trim();
+
+/** An occurrence ("2026-12-12T19:00:00") as calendar files spell it ("20261212T190000"). */
+const stampOf = (occurrence: string) => occurrence.replace(/[-:]/g, '');
+
+/** Which day of the series an event is for, or null for the series itself. */
+function dayOf(lines: { content: string }[], block: Block) {
+	const at = block.own.find((index) => nameOf(lines[index].content) === 'RECURRENCE-ID');
+	return at === undefined ? null : stampIn(lines[at].content);
+}
+
+/**
+ * Sets or removes an event's properties in the text, leaving every other line as it was: the
+ * event itself (or the series), or with `occurrence` the one day changed on its own.
+ */
+function patch(
+	original: string,
+	changes: Map<string, string[] | null>,
+	zone: ICAL.Component | null,
+	alert: { from: number; to: string } | null,
+	occurrence = ''
+) {
+	const eol = original.includes('\r\n') ? '\r\n' : '\n';
+	const { lines, ending } = linesOf(original, eol);
+	const fold = (content: string) => ICAL.helpers.foldline(content).split('\r\n');
+
+	const blocks = eventBlocks(lines);
+	const event = occurrence
+		? blocks.find((block) => dayOf(lines, block) === stampOf(occurrence))
+		: (blocks.find((block) => dayOf(lines, block) === null) ?? blocks[0]);
 	if (!event) return original;
 
 	// Where new lines go: before the event's first part (an alert), or before its END.
@@ -811,7 +841,7 @@ function patch(
 
 	const out: string[] = [];
 	lines.forEach((line, index) => {
-		if (zone && index === event.begin) out.push(...zone.toString().split('\r\n'));
+		if (zone && index === blocks[0].begin) out.push(...zone.toString().split('\r\n'));
 		if (index === insertAt) out.push(...added);
 		if (replaced.has(index)) out.push(...replaced.get(index)!);
 		else if (
@@ -824,5 +854,143 @@ function patch(
 		else if (!removed.has(index)) out.push(...line.raw);
 	});
 	if (insertAt >= lines.length) out.push(...added);
+	return out.join(eol) + (ending ? eol : '');
+}
+
+// ---------------------------------------------------------------- one day of a series
+
+/** The event for one day of a series that was changed on its own, if there is one. */
+const exceptionFor = (root: ICAL.Component, occurrence: string) =>
+	root
+		.getAllSubcomponents('vevent')
+		.find((event) => event.getFirstPropertyValue('recurrence-id')?.toString() === occurrence);
+
+/** One day of a repeating event as it stands, or null when the series has no such day (any more). */
+export function readDay(
+	file: string,
+	occurrence: string,
+	{ timeZone }: { timeZone: string }
+): ReadEvent | null {
+	let root: ICAL.Component;
+	try {
+		root = new ICAL.Component(ICAL.parse(file));
+	} catch {
+		return null;
+	}
+	const exception = exceptionFor(root, occurrence);
+	if (exception) {
+		const day = readMaster(exception, timeZone);
+		return day && !day.cancelled ? { ...day, repeats: true } : null;
+	}
+	// The zone is within a day of the wall clock, whichever it is.
+	const wall = Date.parse(`${occurrence.slice(0, 10)}T00:00:00Z`);
+	return (
+		readOccurrences(file, { timeZone, from: wall - 2 * DAY_MS, until: wall + 3 * DAY_MS }).find(
+			(day) => day.occurrence === occurrence
+		) ?? null
+	);
+}
+
+const stampMs = (stamp: string) =>
+	Date.UTC(
+		Number(stamp.slice(0, 4)),
+		Number(stamp.slice(4, 6)) - 1,
+		Number(stamp.slice(6, 8)),
+		Number(stamp.slice(9, 11) || 0),
+		Number(stamp.slice(11, 13) || 0),
+		Number(stamp.slice(13, 15) || 0)
+	);
+
+/** What a series has that one day of it doesn't. */
+const SERIES_ONLY = new Set(['RRULE', 'RDATE', 'EXDATE', 'EXRULE']);
+
+/** The file with a day of its series given an event of its own, the same as the series so far. */
+function withException(original: string, occurrence: string) {
+	const eol = original.includes('\r\n') ? '\r\n' : '\n';
+	const { lines, ending } = linesOf(original, eol);
+	const series = eventBlocks(lines).find((block) => dayOf(lines, block) === null);
+	const startLine = series?.own.find((index) => nameOf(lines[index].content) === 'DTSTART');
+	if (!series || startLine === undefined) return original;
+	const day = stampOf(occurrence);
+	const start = lines[startLine].content;
+	const moved = stampMs(day) - stampMs(stampIn(start));
+
+	const copy: string[] = [];
+	for (let index = series.begin; index <= series.end; index++) {
+		const { raw, content } = lines[index];
+		const name = series.own.includes(index) ? nameOf(content) : '';
+		if (SERIES_ONLY.has(name)) continue;
+		if (name === 'DTSTART') {
+			copy.push(start.slice(0, start.lastIndexOf(':') + 1) + day);
+			// The day it stands in for, written the way the series' start is.
+			copy.push(`RECURRENCE-ID${start.slice('DTSTART'.length, start.lastIndexOf(':') + 1)}${day}`);
+		} else if (name === 'DTEND') {
+			const end = stampIn(content);
+			// Same length on the wall clock, spelled as the series' end is (a date, or UTC's Z).
+			const at = new Date(stampMs(end) + moved).toISOString().slice(0, 19);
+			const stamp = stampOf(at).slice(0, end.replace('Z', '').length);
+			copy.push(
+				content.slice(0, content.lastIndexOf(':') + 1) + stamp + (end.endsWith('Z') ? 'Z' : '')
+			);
+		} else copy.push(...raw);
+	}
+	const out = lines.flatMap((line, index) =>
+		index === series.end ? [...line.raw, ...copy] : line.raw
+	);
+	return out.join(eol) + (ending ? eol : '');
+}
+
+/**
+ * The file with one day of its series changed and the rest of the series left alone. The original
+ * comes back as it was when nothing differs, or the series has no such day.
+ */
+export function writeDay(
+	original: string,
+	occurrence: string,
+	fields: EventFields,
+	{ timeZone, now = new Date() }: { timeZone: string; now?: Date }
+): string {
+	const root = new ICAL.Component(ICAL.parse(original));
+	const current = readDay(original, occurrence, { timeZone });
+	if (!current) return original;
+	const base = exceptionFor(root, occurrence) ? original : withException(original, occurrence);
+	return merge(base, root, current, fields, timeZone, null, now, occurrence) ?? original;
+}
+
+/** The file with one day taken out of its series, for good. */
+export function removeDay(
+	original: string,
+	occurrence: string,
+	{ timeZone, now = new Date() }: { timeZone: string; now?: Date }
+): string {
+	const current = readDay(original, occurrence, { timeZone });
+	const series = readEvent(original, { timeZone });
+	if (!current || !series) return original;
+	const stamp = utcTime(now.getTime());
+	const text = patch(
+		original,
+		new Map([
+			['LAST-MODIFIED', [line('last-modified', stamp)]],
+			['DTSTAMP', [line('dtstamp', stamp)]],
+			['SEQUENCE', [line('sequence', series.sequence + 1)]]
+		]),
+		null,
+		null
+	);
+
+	const eol = text.includes('\r\n') ? '\r\n' : '\n';
+	const { lines, ending } = linesOf(text, eol);
+	const blocks = eventBlocks(lines);
+	const day = stampOf(occurrence);
+	const changed = blocks.find((block) => dayOf(lines, block) === day);
+	const master = blocks.find((block) => dayOf(lines, block) === null);
+	const startLine = master?.own.find((index) => nameOf(lines[index].content) === 'DTSTART');
+	if (startLine === undefined) return original;
+	const start = lines[startLine].content;
+	const skipped = `EXDATE${start.slice('DTSTART'.length, start.lastIndexOf(':') + 1)}${day}`;
+	const out = lines.flatMap((each, index) => {
+		if (changed && index >= changed.begin && index <= changed.end) return [];
+		return index === startLine ? [...each.raw, skipped] : each.raw;
+	});
 	return out.join(eol) + (ending ? eol : '');
 }

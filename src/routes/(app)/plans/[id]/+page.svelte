@@ -148,8 +148,8 @@
 	const hasGuests = $derived(Boolean(plan.invitedBy) || (plan.guestHomes?.length ?? 0) > 0);
 	const status = (response: string | null) =>
 		response === 'going' ? 'Going' : response === 'not_going' ? 'Not going' : 'Hasn’t replied';
-	// Your home's own plan (not another home's, nor a repeating calendar event): a ticket can go on it.
-	const canEdit = $derived(!plan.invitedBy && !plan.calendar?.repeats && !hiddenForMe);
+	// Your home's own plan (not another home's): a ticket can go on it.
+	const canEdit = $derived(!plan.invitedBy && !hiddenForMe);
 	const openTasks = $derived(data.tasks.filter((task) => !task.completedAt));
 	const doneTasks = $derived(data.tasks.filter((task) => task.completedAt));
 </script>
@@ -175,10 +175,7 @@
 		overPicture={Boolean(showPhoto)}
 	>
 		{#snippet trailing()}
-			{#if !plan.invitedBy && !plan.calendar?.repeats && !hiddenForMe}<a
-					class="button-edit"
-					href="/plans/{plan.id}/edit">Edit</a
-				>{/if}
+			{#if canEdit}<a class="button-edit" href="/plans/{plan.id}/edit">Edit</a>{/if}
 		{/snippet}
 	</PageHeader>
 </div>
@@ -325,7 +322,7 @@
 				></span>
 				<span
 					>{plan.calendar.name}{plan.calendar.onlyYou ? ' · Only you' : ''}{plan.calendar.repeats
-						? ' · Repeats, edit in Calendar'
+						? ' · Repeats'
 						: ''}</span
 				>
 			</p>

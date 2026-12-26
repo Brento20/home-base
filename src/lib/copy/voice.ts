@@ -360,6 +360,10 @@ export const TRAINING = {
 	standard: 'Claude couldn’t plan this one, so here’s a solid standard split. Try again any time.'
 } as const;
 
+/** Editing one day of a repeating event from Apple Calendar. */
+export const ONE_DAY_ONLY =
+	'This repeats, and changes here are just for this day. To change them all, use Calendar.';
+
 /** On a plan's page, when a newer change made in Calendar replaced one made here. */
 export const CALENDAR_KEPT = {
 	edit: 'This was changed here and in Calendar. Calendar’s change was newer, so that’s the one we kept.',

@@ -64,6 +64,15 @@ function setUp(
 			written.calendarHref = event.key;
 			log.push(`written ${event.key} ${event.etag}`);
 		},
+		async writtenDay(_, event) {
+			files.set(event.key, { etag: event.etag ?? '', ics: event.ics });
+			log.push('written day');
+		},
+		async reread(_, key, replaced) {
+			const file = files.get(key);
+			if (file) files.set(key, { ...file, etag: '' });
+			log.push(`reread, replacing ${replaced}`);
+		},
 		async removed(item) {
 			files.delete(item.key!);
 			log.push(`removed ${item.key}`);

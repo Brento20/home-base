@@ -317,7 +317,7 @@ export const samplePlans: Plan[] = [
 	// One Chris planned for you, and its time has come: you see "It's time" and unwrap it.
 	{ ...plan('Surprise', 11, '19:30', 'Wear something nice'), id: 'sample-plan-booking' },
 	// One day of a repeating event brought in from Apple Calendar (src/lib/features/calendar):
-	// a series is changed in Calendar, not here.
+	// a day is changed here, the whole series in Calendar.
 	// Yesterday, so it leaves Today and the upcoming list as they were.
 	{
 		...plan('Pilates', -1, '07:00', '', 'Studio on Crown'),

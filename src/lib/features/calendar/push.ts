@@ -1,6 +1,14 @@
 import { alertOffsets } from './alerts.js';
 import { DavError, type CalDav, type EventFile } from './caldav.js';
-import { readEvent, writeEvent, type MapPin } from './ical-event.js';
+import {
+	readDay,
+	readEvent,
+	removeDay,
+	writeDay,
+	writeEvent,
+	type MapPin,
+	type ReadEvent
+} from './ical-event.js';
 import { eventFromPlan, planFromEvent, samePlan, type PlanFields } from './plan-fields.js';
 import { eventKey } from './sync.js';
 
@@ -14,6 +22,10 @@ import { eventKey } from './sync.js';
  * over it, keeping whatever of the Calendar edit it didn't touch. A new plan is written as a
  * new event in the home base calendar. A deleted plan deletes its event, unless the event was
  * changed in Calendar after the delete, when it comes back.
+ *
+ * One day of a repeating event is changed or taken out inside the series' file, so the rest of
+ * the series stays as it is. There, only a change to that same day counts as a clash: somebody
+ * moving next month's doesn't undo a change to this week's.
  */
 
 export interface OutboxItem {
@@ -26,6 +38,8 @@ export interface OutboxItem {
 	/** A deleted event's address (as `eventKey` spells it) and the version it was deleted at. */
 	key: string | null;
 	etag: string | null;
+	/** Which day of a repeating event it's about; '' for an event that doesn't repeat. */
+	occurrence?: string;
 	/** When the person made the change. */
 	changedAt: string;
 	/** The home base calendar's default alert, in minutes before; null for none. */
@@ -58,6 +72,13 @@ export interface PushStore {
 	file(sourceId: string, key: string): Promise<{ etag: string; ics: string } | null>;
 	/** The plan is now this event. */
 	written(item: OutboxItem, plan: PushPlan, event: WrittenEvent): Promise<void>;
+	/** One day of a series is written (or taken out): its file as it is now. */
+	writtenDay(item: OutboxItem, event: Omit<WrittenEvent, 'uid'>): Promise<void>;
+	/**
+	 * The series was changed in Calendar too, so sync has to read all of it again. `replaced` when
+	 * Calendar's version of this day won.
+	 */
+	reread(item: OutboxItem, key: string, replaced: Replaced | null): Promise<void>;
 	/** The event is gone from the calendar. */
 	removed(item: OutboxItem): Promise<void>;
 	/**
@@ -180,6 +201,71 @@ async function deleteEvent(item: OutboxItem, dav: CalDav, store: PushStore): Pro
 	}
 }
 
+/** Whether a day of a series reads the same in two versions of it. */
+const sameDay = (a: ReadEvent | null, b: ReadEvent | null) =>
+	a === null || b === null ? a === b : samePlan(planFromEvent(a), planFromEvent(b));
+
+/** Changes one day of a repeating event, or takes it out, leaving the rest of the series alone. */
+async function changeDay(
+	item: OutboxItem,
+	dav: CalDav,
+	store: PushStore,
+	{ timeZone, now }: { timeZone: string; now: Date }
+): Promise<PushOutcome> {
+	const occurrence = item.occurrence!;
+	const plan = item.action === 'put' ? await store.plan(item.planId!) : null;
+	const key = item.action === 'put' ? plan?.calendarHref : item.key;
+	if (!key) return { kind: 'gone' };
+	const href = hrefOf(key, item.sourceUrl);
+	const dayIn = (file: string) => readDay(file, occurrence, { timeZone });
+	const change = (file: string, day: ReadEvent) =>
+		plan
+			? writeDay(file, occurrence, eventFromPlan(plan, day.uid, day, plan.pin), { timeZone, now })
+			: removeDay(file, occurrence, { timeZone, now });
+
+	try {
+		const saved = await store.file(item.sourceId, key);
+		const before = saved ? dayIn(saved.ics) : null;
+		if (saved?.etag && before) {
+			const ics = change(saved.ics, before);
+			if (ics === saved.ics) return { kind: 'unchanged' };
+			try {
+				const { etag } = await dav.put(href, ics, saved.etag);
+				await store.writtenDay(item, { key, etag, ics });
+				return { kind: 'sent' };
+			} catch (problem) {
+				if (
+					!(problem instanceof DavError) ||
+					(problem.problem !== 'conflict' && problem.problem !== 'gone')
+				)
+					throw problem;
+			}
+		}
+
+		// Something in the series was changed in Calendar since home base last read it.
+		const [theirs] = await dav.events(item.sourceUrl, [href]);
+		if (!theirs) return { kind: 'gone' };
+		const after = dayIn(theirs.data);
+		const newer =
+			!after ||
+			(!sameDay(before, after) &&
+				after.lastModified !== null &&
+				Date.parse(after.lastModified) > Date.parse(item.changedAt));
+		if (newer) {
+			const agreed = plan ? after !== null && samePlan(plan, planFromEvent(after)) : !after;
+			await store.reread(item, key, agreed ? null : plan ? 'edit' : 'delete');
+			return { kind: 'kept-theirs' };
+		}
+		const ics = change(theirs.data, after);
+		if (ics !== theirs.data) await dav.put(href, ics, theirs.etag);
+		await store.reread(item, key, null);
+		return { kind: 'sent' };
+	} catch (problem) {
+		if (problem instanceof DavError) return { kind: 'problem', problem: problem.problem };
+		throw problem;
+	}
+}
+
 /** Sends one waiting change. Problems with iCloud come back as an outcome. */
 export function pushChange(
 	item: OutboxItem,
@@ -188,6 +274,7 @@ export function pushChange(
 	options: { timeZone: string; now?: Date }
 ): Promise<PushOutcome> {
 	const now = options.now ?? new Date();
+	if (item.occurrence) return changeDay(item, dav, store, { timeZone: options.timeZone, now });
 	return item.action === 'put'
 		? putPlan(item, dav, store, { timeZone: options.timeZone, now })
 		: deleteEvent(item, dav, store);

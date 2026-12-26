@@ -904,7 +904,7 @@ test('House-sitter link: pick what to share, open it signed out, stop it', async
 	expect(errors).toEqual([]);
 });
 
-test('Calendars: events from Apple Calendar show their calendar, and only a series is left to Calendar', async ({
+test('Calendars: events from Apple Calendar show their calendar, and one day of a series can be changed', async ({
 	page
 }) => {
 	const errors = watchErrors(page);
@@ -923,15 +923,16 @@ test('Calendars: events from Apple Calendar show their calendar, and only a seri
 	await expect(page.getByRole('link', { name: 'Edit' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Invite friends' })).toHaveCount(0);
 
-	// One day of a series: changed in Calendar.
+	// One day of a series: changed or deleted on its own, never shared.
 	await open(page, '/plans/sample-plan-calendar');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pilates');
-	await expect(page.locator('.from-calendar')).toHaveText(
-		'Chris & Brenton · Repeats, edit in Calendar'
-	);
-	await expect(page.getByRole('link', { name: 'Edit' })).toHaveCount(0);
+	await expect(page.locator('.from-calendar')).toHaveText('Chris & Brenton · Repeats');
 	await expect(page.getByRole('heading', { name: 'Invite friends' })).toHaveCount(0);
-	await open(page, '/plans/sample-plan-calendar/edit');
+	await page.getByRole('link', { name: 'Edit' }).click();
+	await expect(page).toHaveURL(/\/plans\/sample-plan-calendar\/edit$/);
+	await expect(page.getByText('changes here are just for this day')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Delete this day' })).toBeVisible();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page).toHaveURL(/\/plans\/sample-plan-calendar$/);
 
 	// Preferences › Calendars (off on sample data).
