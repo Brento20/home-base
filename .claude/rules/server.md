@@ -11,7 +11,8 @@ paths:
   - 'src/routes/privacy/**'
   - 'src/routes/release-notes/**'
   - 'src/routes/account/export/**'
-  - 'src/lib/features/account/{stage,export,account.server}*.ts'
+  - 'src/lib/features/account/{stage,export,account.server,delete-account}*.ts'
+  - 'src/routes/account/delete/**'
 ---
 
 # Database, security, privacy page, links, photos
@@ -36,7 +37,13 @@ paths:
 
 ## Privacy, release notes, data download
 
-`/privacy` and `/release-notes` (open to every stage, both drawn in `src/lib/ui/InfoPage.svelte`) are linked from sign-up and Home › Help & privacy, Release notes just under Privacy. `/privacy` must stay true to what the app keeps and where, in detail: every table, storage bucket, cookie (the table in the page, with how long each lasts), what's kept on the phone (the data layer's IndexedDB copy, the service worker's caches, localStorage keys), outside service and how long things are kept; update it with any of those. `/release-notes` gets a section per version, newest first, under the Home Screen install guide. Download my data (`/account/export`) lists every table a person can see; a new table goes in its `TABLES`, and a column that unlocks or reaches something goes in `KEEP_OUT` (`features/account/export.ts`). Home › Help & privacy has feedback, privacy, Download my data (`/account/export`, JSON through row-level security, then `features/account/export.ts` leaves out secret notes' bodies, push keys, sitter token hashes and iCloud addresses) and account deletion by email.
+`/privacy` and `/release-notes` (open to every stage, both drawn in `src/lib/ui/InfoPage.svelte`) are linked from sign-up and Home › Help & privacy, Release notes just under Privacy. `/privacy` must stay true to what the app keeps and where, in detail: every table, storage bucket, cookie (the table in the page, with how long each lasts), what's kept on the phone (the data layer's IndexedDB copy, the service worker's caches, localStorage keys), outside service and how long things are kept; update it with any of those. `/release-notes` gets a section per version, newest first, under the Home Screen install guide. Download my data (`/account/export`) lists every table a person can see; a new table goes in its `TABLES`, and a column that unlocks or reaches something goes in `KEEP_OUT` (`features/account/export.ts`). Home › Help & privacy has feedback, privacy, Download my data (`/account/export`, JSON through row-level security, then `features/account/export.ts` leaves out secret notes' bodies, push keys, sitter token hashes and iCloud addresses).
+
+## Deleting an account
+
+- `/account/delete` (`features/account/delete-account*.ts`, migration `20261231000800`): password checked again, files removed through the Storage API while there's still a record of whose they are, then `auth.admin.deleteUser`. The database half is a trigger on that delete (`erase_person`), so the dashboard does the same. It needs `SUPABASE_SECRET_KEY`; without it the page says to email.
+- Brenton's choice: posts, replies and postcards go; plans, lists, jobs, notes and recipes stay without a name; shared money stays under a stand-in "Former housemate" profile (`is_former`) with a new id, so balances hold and an old session has no profile to write to. That's why `profiles.id` no longer references `auth.users`.
+- A new table that names a person: `on delete cascade` or `set null` is enough, unless it's `not null` and shared (repoint it in `erase_person`), copies their name, or keeps their id in an array or JSON (clear it there). A new bucket goes in `account_files`. A before-update trigger that puts an old id back stops `set null` working (`keep_expense_group_kind` did).
 
 ## Photos
 

@@ -46,6 +46,11 @@
 				></a
 			>
 		</li>
+		<li>
+			<a class="grouped-row danger" href="/account/delete?from=profile"
+				><span class="grouped-label">Delete my account</span></a
+			>
+		</li>
 	</ul>
 </section>
 

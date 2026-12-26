@@ -17,8 +17,9 @@ import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _read = (async ({ parent }) => {
-	const { group, me } = (await parent()) as Awaited<ReturnType<typeof parent>> & GroupContext;
-	return { values: expenseFormValues(group.memberIds, me.id) };
+	const { me, people } = (await parent()) as Awaited<ReturnType<typeof parent>> & GroupContext;
+	const here = people.filter((person) => !person.former).map((person) => person.id);
+	return { values: expenseFormValues(here, me.id) };
 }) satisfies PageServerLoad;
 
 export const actions: Actions = {
@@ -57,9 +58,10 @@ export const actions: Actions = {
 	 */
 	receipt: async ({ request, locals, params }) => {
 		const group = await getGroup(locals, params.groupId);
-		const { me } = await getHousehold(locals);
+		const { household, me } = await getHousehold(locals);
 		const photo = (await request.formData()).get('photo');
-		const start = expenseFormValues(group.memberIds, me.id);
+		const here = group.memberIds.filter((id) => household.members.some((p) => p.id === id));
+		const start = expenseFormValues(here, me.id);
 		const [values, kept] = await Promise.all([
 			aiConfigured ? readReceipt(photo, start, todayISO()) : Promise.resolve(null),
 			keepPendingReceipt(locals, group.id, photo)

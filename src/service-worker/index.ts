@@ -158,7 +158,8 @@ self.addEventListener('fetch', (event) => {
 	// the page reloads, which waits for this answer). Signing out takes saved pages too.
 	if (request.method !== 'GET') {
 		event.waitUntil(forgetData());
-		if (url.pathname === '/logout') event.waitUntil(caches.delete(PAGES));
+		if (url.pathname === '/logout' || url.pathname === '/account/delete')
+			event.waitUntil(caches.delete(PAGES));
 		return;
 	}
 

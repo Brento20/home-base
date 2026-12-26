@@ -14,6 +14,8 @@ export interface Profile {
 	accentColour: string;
 	/** A same-site URL for their photo, or null to show initials. */
 	avatarUrl: string | null;
+	/** Only in money groups: they've left the home or deleted their account (group-people.ts). */
+	former?: true;
 }
 
 /** The signed-in person's own details, as the profile form edits them. */

@@ -113,6 +113,11 @@
 				in, ready to check.
 			</li>
 			<li>
+				<strong>Delete your account yourself.</strong> Tap your face on Home, then Delete my account.
+				It says what goes and what stays with your home, asks for your password, and happens straight
+				away.
+			</li>
+			<li>
 				Three more expense categories: Entertainment, Night out and Repayment, so less ends up in
 				Other.
 			</li>
