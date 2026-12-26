@@ -55,6 +55,11 @@ export const variables = defineEnvVars({
 		description: 'Only for tests: points Leave by at a stand-in Routes server.',
 		schema: optional
 	},
+	MAP_SEARCH_URL: {
+		description:
+			'Map pins for found places: another Nominatim server to search, or "off" to stop searching (OpenStreetMap can ask apps to). Optional: defaults to OpenStreetMap’s own.',
+		schema: optional
+	},
 	CALDAV_URL: {
 		description: 'Only for tests: points calendar sync at a stand-in CalDAV server.',
 		schema: optional

@@ -19,6 +19,13 @@ import ICAL from 'ical.js';
  * Node against real events without them leaving the Mac.
  */
 
+/** A place's spot on the map. */
+export interface MapPin {
+	address: string;
+	latitude: number;
+	longitude: number;
+}
+
 export interface EventFields {
 	uid: string;
 	title: string;
@@ -29,6 +36,8 @@ export interface EventFields {
 	/** An instant, or null: no end for a timed plan, a single day for an all-day one. */
 	endsAt: string | null;
 	allDay: boolean;
+	/** Its spot on the map, for Apple's pin. An event's own pin for the same place is kept. */
+	pin?: MapPin | null;
 	/** The event's link. Left as it is when undefined. */
 	url?: string | null;
 }
@@ -557,6 +566,19 @@ function trigger(minutes: number) {
 	return property;
 }
 
+/** Apple's map pin for the place, titled as the event's location is, so Calendar shows them as one. */
+function pinFor(location: string, pin: MapPin) {
+	const property = new ICAL.Property('x-apple-structured-location');
+	// A parameter can't hold a double quote or a line break.
+	const plain = (text: string) => text.replace(/\s+/g, ' ').replaceAll('"', '’').trim();
+	property.resetType('uri');
+	property.setParameter('x-address', plain(pin.address));
+	property.setParameter('x-apple-radius', '100');
+	property.setParameter('x-title', plain(location));
+	property.setValue(`geo:${pin.latitude},${pin.longitude}`);
+	return property;
+}
+
 /** A VTIMEZONE for the zone covering these instants' years, as a component. */
 function zoneFor(zone: string, instants: number[]) {
 	const years = instants.map((instant) => wallClock(instant, zone).year);
@@ -596,6 +618,7 @@ export function writeEvent(
 	event.addPropertyWithValue('summary', fields.title);
 	setTimes(event, fields, timeZone);
 	if (fields.location) event.addPropertyWithValue('location', fields.location);
+	if (fields.location && fields.pin) event.addProperty(pinFor(fields.location, fields.pin));
 	if (fields.notes) event.addPropertyWithValue('description', fields.notes);
 	if (fields.url) event.addPropertyWithValue('url', fields.url);
 	event.addPropertyWithValue('transp', fields.allDay ? 'TRANSPARENT' : 'OPAQUE');
@@ -639,8 +662,16 @@ function merge(
 		changes.set('DESCRIPTION', fields.notes ? [line('description', fields.notes)] : null);
 	if (fields.location !== current.location) {
 		changes.set('LOCATION', fields.location ? [line('location', fields.location)] : null);
-		// The map pin was for the old place.
-		changes.set('X-APPLE-STRUCTURED-LOCATION', null);
+		// The map pin was for the old place: the new one's, or none.
+		changes.set(
+			'X-APPLE-STRUCTURED-LOCATION',
+			fields.location && fields.pin ? [pinFor(fields.location, fields.pin).toICALString()] : null
+		);
+	} else if (fields.location && fields.pin && !current.pinned) {
+		// Found on the map since the event was written.
+		changes.set('X-APPLE-STRUCTURED-LOCATION', [
+			pinFor(fields.location, fields.pin).toICALString()
+		]);
 	}
 	if (fields.url !== undefined && (fields.url || null) !== current.url)
 		changes.set('URL', fields.url ? [line('url', fields.url)] : null);

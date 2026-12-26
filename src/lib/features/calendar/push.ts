@@ -1,6 +1,6 @@
 import { alertOffsets } from './alerts.js';
 import { DavError, type CalDav, type EventFile } from './caldav.js';
-import { readEvent, writeEvent } from './ical-event.js';
+import { readEvent, writeEvent, type MapPin } from './ical-event.js';
 import { eventFromPlan, planFromEvent, samePlan, type PlanFields } from './plan-fields.js';
 import { eventKey } from './sync.js';
 
@@ -37,6 +37,8 @@ export interface PushPlan extends PlanFields {
 	sourceUid: string | null;
 	/** Its event's address, once it has one. */
 	calendarHref: string | null;
+	/** Its place's map pin, when it has one. */
+	pin?: MapPin | null;
 }
 
 export interface WrittenEvent {
@@ -104,7 +106,7 @@ async function putPlan(
 	const write = async (original: string | null, etag: string | null) => {
 		const current = original ? readEvent(original, { timeZone }) : null;
 		const uid = uidFor(original);
-		const ics = writeEvent(eventFromPlan(plan, uid, current), {
+		const ics = writeEvent(eventFromPlan(plan, uid, current, plan.pin), {
 			timeZone,
 			original: original ?? undefined,
 			alert: alertOffsets(item.alertMinutes),

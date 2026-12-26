@@ -73,6 +73,16 @@ describe('tidyPlace', () => {
 		});
 	});
 
+	it('keeps a spot on the map only when it is one', () => {
+		const spot = { latitude: -33.8939, longitude: 151.1916 };
+		expect(tidyPlace({ name: 'Markets', point: spot })?.point).toEqual(spot);
+		for (const point of [null, {}, { latitude: '1', longitude: 2 }, { latitude: 91, longitude: 0 }])
+			expect(tidyPlace({ name: 'Markets', point })).not.toHaveProperty('point');
+		expect(tidyPlace({ name: 'Markets', point: { latitude: 0, longitude: 0 } })?.point).toBe(
+			undefined
+		);
+	});
+
 	it('is null without a name', () => {
 		expect(tidyPlace({ address: '12 Crown St' })).toBeNull();
 		expect(tidyPlace(null)).toBeNull();

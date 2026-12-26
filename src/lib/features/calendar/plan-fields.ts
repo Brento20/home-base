@@ -3,7 +3,8 @@ import {
 	PLAN_NOTES_MAX,
 	PLAN_TITLE_MAX
 } from '#lib/features/plans/plan-input.js';
-import type { EventFields, ReadEvent } from './ical-event.js';
+import { stillMeans, type Place } from '#lib/features/plans/place.js';
+import type { EventFields, MapPin, ReadEvent } from './ical-event.js';
 
 /**
  * The fields a plan and a calendar event share, and the way between them, both ways.
@@ -54,6 +55,15 @@ export function planFromEvent(
 const sameInstant = (a: string | null, b: string | null) =>
 	a === b || (a !== null && b !== null && Date.parse(a) === Date.parse(b));
 
+/**
+ * The pin for a plan's place, while its location still means that place: one changed in Calendar
+ * since leaves the old place behind on the plan.
+ */
+export function pinOf(place: Place | null, location: string): MapPin | null {
+	if (!place?.point || !stillMeans(location, place)) return null;
+	return { address: place.address, ...place.point };
+}
+
 /** Whether two plans say the same thing. */
 export const samePlan = (a: PlanFields, b: PlanFields) =>
 	a.title === b.title &&
@@ -70,9 +80,10 @@ export const samePlan = (a: PlanFields, b: PlanFields) =>
 export function eventFromPlan(
 	plan: PlanFields,
 	uid: string,
-	original: ReadEvent | null
+	original: ReadEvent | null,
+	pin: MapPin | null = null
 ): EventFields {
-	if (!original) return { uid, ...plan };
+	if (!original) return { uid, ...plan, ...(pin ? { pin } : {}) };
 	const before = planFromEvent(original);
 	const link = original.url?.trim() ?? '';
 	let notes = original.notes;
@@ -94,6 +105,7 @@ export function eventFromPlan(
 		location: plan.location === before.location ? original.location : plan.location,
 		startsAt: sameTimes ? original.startsAt : plan.startsAt,
 		endsAt: sameTimes ? original.endsAt : plan.endsAt,
-		allDay: sameTimes ? original.allDay : plan.allDay
+		allDay: sameTimes ? original.allDay : plan.allDay,
+		...(pin ? { pin } : {})
 	};
 }

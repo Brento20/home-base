@@ -2,6 +2,7 @@ import { getHouseholdId } from '#lib/features/household/household.server.js';
 import { aiConfigured, askWithSearch, jsonIn } from '#lib/server/ai.js';
 import { samplePlaces } from '#lib/server/sample-data.js';
 import { cityInZone } from '#lib/features/weather/weather.js';
+import { findOnMap } from './map-pin.server.js';
 import { placeKey, tidyPlace, type Place } from './place.js';
 
 /**
@@ -62,13 +63,14 @@ export async function lookupPlace(locals: App.Locals, query: string): Promise<Pl
 	}
 
 	const city = cityInZone(locals.home.timeZone) ?? undefined;
+	const country = locals.home.timeZone.startsWith('Australia/') ? 'AU' : undefined;
 	const answer = await askWithSearch({
 		system: SYSTEM,
 		content: `Find this place: ${typed}${city ? `\nNear: ${city}` : ''}`,
 		maxUses: 3,
 		near: {
 			city,
-			country: locals.home.timeZone.startsWith('Australia/') ? 'AU' : undefined,
+			country,
 			timezone: locals.home.timeZone
 		}
 	});
@@ -82,10 +84,12 @@ export async function lookupPlace(locals: App.Locals, query: string): Promise<Pl
 			return '';
 		}
 	});
-	const place =
+	const found =
 		read?.found === false
 			? null
 			: tidyPlace({ ...read, source: cited.find(Boolean) ?? read?.source });
+	const point = found && (await findOnMap(found, country));
+	const place = found && { ...found, ...(point ? { point } : {}) };
 
 	await supabase
 		.from('place_lookups')
