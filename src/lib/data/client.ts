@@ -126,6 +126,18 @@ export function peek(key: DataKey): { value: unknown; fresh: boolean; changed: b
 	return { value: state.data, fresh, changed: state.isInvalidated };
 }
 
+// How many times each piece has been marked changed, so a fetch can tell if it happened mid-way.
+const marks = new Map<string, number>();
+
+/** One piece, asked for again if a save changed it while it was on its way. */
+async function fetchCurrent(fetcher: typeof fetch, key: string): Promise<unknown> {
+	for (;;) {
+		const before = marks.get(key);
+		const value = await fetchPiece(fetcher, key);
+		if (marks.get(key) === before) return value;
+	}
+}
+
 /**
  * The pieces, from the phone's copy where it's fresh (or `fresh: false` asks for none), the rest
  * in one request. On the server, always fetched.
@@ -140,7 +152,7 @@ export async function ensure(
 			browser
 				? queryClient.fetchQuery({
 						queryKey: queryKey(key),
-						queryFn: () => fetchPiece(fetcher, key),
+						queryFn: () => fetchCurrent(fetcher, key),
 						// Copies from the phone's storage (older than this page) are fetched again.
 						staleTime: (query) =>
 							options.refetch || query.state.dataUpdatedAt < openedAt ? 0 : freshFor(key)
@@ -153,11 +165,13 @@ export async function ensure(
 
 /** Marks every piece in these domains out of date (a save changed them). */
 export function staleDomains(domains: readonly string[] | 'all') {
-	return queryClient.invalidateQueries({
-		predicate: (query) =>
-			domains === 'all' || domainsOf(String(query.queryKey[1])).some((d) => domains.includes(d)),
-		refetchType: 'none'
-	});
+	const predicate = (query: { queryKey: readonly unknown[] }) =>
+		domains === 'all' || domainsOf(String(query.queryKey[1])).some((d) => domains.includes(d));
+	for (const query of queryClient.getQueryCache().findAll({ predicate })) {
+		const key = String(query.queryKey[1]);
+		marks.set(key, (marks.get(key) ?? 0) + 1);
+	}
+	return queryClient.invalidateQueries({ predicate, refetchType: 'none' });
 }
 
 // Saves made on this phone, by domain, so their echo from Realtime (realtime.ts) is skipped.

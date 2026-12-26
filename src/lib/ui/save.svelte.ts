@@ -129,6 +129,10 @@ export function refresh(what: Refresh = 'all'): Promise<void> {
 	return queued;
 }
 
+// Saves answered so far, on any form. If one was answered between another being sent and its own
+// answer, the later answer's copy of the page may have been read before that save went in.
+let answers = 0;
+
 /** Saves for a list of rows, each with its own instant change and busy flag. */
 export class SaveEach<P = true> {
 	readonly #options: SaveOptions<P>;
@@ -196,9 +200,13 @@ export class SaveEach<P = true> {
 
 			if (options.serial && before) await before;
 			const touched = domainsTouchedBy(input.action);
+			const answersWhenSent = answers;
 
 			return async ({ result, update }) => {
 				markAnswered();
+				// Overlapped by another save: its copy of the page could hide what that one changed.
+				const overlapped = answers !== answersWhenSent;
+				if (result.type === 'success' || result.type === 'redirect') answers += 1;
 				try {
 					await options.answered?.(result, { key, value });
 					const reset =
@@ -209,7 +217,7 @@ export class SaveEach<P = true> {
 					// anything reloads or a redirect opens another tab.
 					const left = page.url.href !== from;
 					if (left) {
-						await savedAfterLeaving(result, touched, from);
+						await savedAfterLeaving(result, touched, from, overlapped);
 						return;
 					}
 					let landed = false;
@@ -217,8 +225,8 @@ export class SaveEach<P = true> {
 						savedOnThisPhone(touched);
 						await staleDomains(touched);
 						// The answer carries the data for where you land (landed.server.ts): in it
-						// goes, so landing asks for nothing.
-						landed = tookLanded(result);
+						// goes, so landing asks for nothing. Overlapped, it's fetched afresh instead.
+						landed = !overlapped && tookLanded(result);
 					}
 					if (result.type === 'redirect' && !own) {
 						// A delete sends you elsewhere: the deleted thing's page leaves the history,
@@ -252,11 +260,16 @@ export class SaveEach<P = true> {
  * is said in a notice (SaveProblem.svelte) with a way back, since the form that would have shown
  * it is gone. Nothing is sent again by itself: a save sent twice could make two expenses.
  */
-async function savedAfterLeaving(result: ActionResult, touched: Domain[] | 'all', from: string) {
+async function savedAfterLeaving(
+	result: ActionResult,
+	touched: Domain[] | 'all',
+	from: string,
+	overlapped: boolean
+) {
 	if (result.type === 'success' || result.type === 'redirect') {
 		savedOnThisPhone(touched);
 		await staleDomains(touched);
-		tookLanded(result);
+		if (!overlapped) tookLanded(result);
 		return;
 	}
 	saveProblem.current = { href: from, at: Date.now() };

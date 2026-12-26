@@ -342,6 +342,8 @@
 		kept = loadKept(me);
 		// A go that ended without home base hearing.
 		if (kept.unsent) void send(kept.unsent);
+		// Or home base heard, but only just after this page was read: ask how the day stands.
+		else if (!visit && goes.some((go) => !go.finished)) void freshen();
 		const again = () => kept.unsent && !current && void send(kept.unsent);
 		const sizes = new ResizeObserver(standOnCard);
 		(async () => {
