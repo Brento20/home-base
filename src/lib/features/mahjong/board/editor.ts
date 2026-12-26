@@ -48,7 +48,7 @@ export function openEditor(table: Table) {
 	B.add(P.bone, 'edgeGlow', 0, 1.5, 0.01).name('edge translucency').onChange(on);
 	B.add(P.bone, 'ageing', 0, 2, 0.01).name('ageing toward base').onChange(on);
 	B.add(P.bone, 'greenBounce', 0, 0.6, 0.005).name('green bounce').onChange(on);
-	gui.addFolder('Carving').add(P.carve, 'depth', 0, 2.5, 0.01).name('engraving depth').onChange(on);
+	gui.addFolder('Carving').add(P.carve, 'depth', 0, 5, 0.01).name('engraving depth').onChange(on);
 	const Lf = gui.addFolder('Lighting (× the theme)');
 	Lf.add(P.light, 'exposure', 0.4, 1.8, 0.01).onChange(on);
 	Lf.add(P.light, 'key', 0, 2.5, 0.01).name('key light').onChange(on);

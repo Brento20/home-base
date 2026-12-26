@@ -163,7 +163,7 @@
 		{/if}
 	</div>
 
-	{#each FAMILIES as family (family.name)}
+	{#each FAMILIES as family, index (family.name)}
 		<section class="shelf" aria-labelledby="family-{family.name}">
 			<div class="shelf-head">
 				<h2 id="family-{family.name}">
@@ -171,8 +171,12 @@
 				</h2>
 				<span class="shelf-count">{counted(family.name)} / {family.size}</span>
 			</div>
-			<!-- One row a family, every tile the same size; a long family scrolls sideways. -->
-			<ul class="slots">
+			<!-- One tray a family, every tile the same size; a long family scrolls sideways. -->
+			<ul
+				class="slots"
+				class:long={family.size > 4}
+				style:--frame="url('/mahjong/frames/{index + 1}.webp')"
+			>
 				{#each TILES.filter((tile) => tile.family === family.name) as tile (tile.id)}
 					{@const card = data.cards[tile.id]}
 					<li>
@@ -211,9 +215,7 @@
 								aria-label="{family.name}, place {tile.rank}: not yet discovered"
 								onclick={nextStep}
 							>
-								<span class="picture"
-									><img src="/mahjong/tiles/back.webp" alt="" width="246" height="328" /></span
-								>
+								<span class="picture"></span>
 								<span class="label" aria-hidden="true">&nbsp;</span>
 							</button>
 						{/if}
@@ -304,18 +306,46 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* A drawer: one row, edge to edge, scrolling sideways when a family is long. */
+	/*
+	 * A felt-lined mahogany tray, scrolling sideways inside its frame when a family is long. The
+	 * timber is a picture from tools/make-mahjong-frames.mjs, a different plank for each family:
+	 * its corners stay as drawn (26px) and its sides stretch along the grain. The colours are the
+	 * felt's own, like the game's tray (board/table.ts), so they don't follow the theme's tokens.
+	 */
 	.slots {
+		--felt: rgb(28 84 58);
 		display: flex;
-		gap: 12px;
-		margin: 0 calc(-1 * var(--page-gutter));
-		padding: 2px var(--page-gutter) 6px;
+		gap: 8px;
+		margin: 0;
+		padding: 10px 8px 8px;
 		list-style: none;
+		border: 15px solid transparent;
+		border-image: var(--frame) 78 / 26px stretch;
+		border-radius: var(--radius-field);
+		background:
+			linear-gradient(var(--felt), var(--felt)) padding-box,
+			url('/mahjong/frames/felt.webp') 0 0 / 200px padding-box;
+		background-blend-mode: multiply, normal;
+		box-shadow:
+			inset 0 7px 12px rgb(0 0 0 / 0.45),
+			inset 5px 0 8px rgb(0 0 0 / 0.22),
+			0 10px 22px rgb(0 0 0 / 0.3),
+			0 2px 4px rgb(0 0 0 / 0.25);
+		color: rgb(250 242 226);
 		overflow-x: auto;
 		scroll-snap-type: x proximity;
-		scroll-padding-inline: var(--page-gutter);
+		scroll-padding-inline: 8px;
 		scrollbar-width: none;
 		overscroll-behavior-x: contain;
+	}
+
+	/* Spaced so the next tile peeks out from under the frame: there's more along here. */
+	.slots.long {
+		gap: 18px;
+	}
+
+	:global(:root[data-mode='light']) .slots {
+		--felt: rgb(66 122 91);
 	}
 
 	.slots::-webkit-scrollbar {
@@ -329,10 +359,11 @@
 
 	.slot {
 		display: grid;
+		grid-template-columns: 100%;
 		justify-items: center;
 		align-content: start;
 		gap: 6px;
-		width: 78px;
+		width: 68px;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -348,30 +379,24 @@
 		transform: scale(0.97);
 	}
 
-	/* Every tile the same size, in its own well. */
+	/* Every tile the same size, standing on the felt. */
 	.picture {
 		position: relative;
 		display: grid;
 		place-items: center;
-		width: 78px;
-		height: 104px;
+		width: 68px;
+		height: 91px;
 		border-radius: 14px;
-		background: color-mix(in srgb, var(--colour-text) 4%, transparent);
 	}
 
-	/* Over the pool light, wells solid enough to see the tiles in. */
-	:global(:root[data-pool]) .picture {
-		background: var(--glass-body);
-	}
-
-	.found .picture,
-	.waiting .picture {
-		background: color-mix(in srgb, var(--colour-accent) 9%, transparent);
+	.found img,
+	.waiting img {
+		filter: drop-shadow(0 6px 5px rgb(0 0 0 / 0.45));
 	}
 
 	.picture img {
 		display: block;
-		width: 64px;
+		width: 62px;
 		height: auto;
 	}
 
@@ -380,15 +405,24 @@
 		font-size: var(--text-caption);
 		line-height: 1.3;
 		white-space: nowrap;
+		/* A long name (Chrysanthemum) hangs over evenly rather than pushing its tile along. */
+		margin-inline: -16px;
 	}
 
-	.closed img {
-		opacity: 0.32;
-		filter: saturate(0.6) brightness(0.8);
+	/* Not found yet: a hollow pressed into the felt. */
+	.closed .picture::before {
+		content: '';
+		width: 52px;
+		height: 70px;
+		border-radius: 8px;
+		background: rgb(0 0 0 / 0.2);
+		box-shadow:
+			inset 0 3px 6px rgb(0 0 0 / 0.5),
+			0 1px 0 rgb(255 255 255 / 0.1);
 	}
 
 	.waiting .label {
-		color: var(--colour-accent);
+		font-weight: var(--weight-medium);
 	}
 
 	/* Just collected: it settles into its place, then a warm glint runs across it, once. */

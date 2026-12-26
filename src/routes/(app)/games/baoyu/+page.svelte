@@ -92,6 +92,19 @@
 		done: number | null;
 	} | null>(null);
 
+	/** The table's sounds, kept on this phone. */
+	const SOUND = 'hb-baoyu-sound';
+	let sound = $state(true);
+	function toggleSound() {
+		sound = !sound;
+		table?.sound(sound);
+		try {
+			localStorage.setItem(SOUND, sound ? 'on' : 'off');
+		} catch {
+			// Private browsing: it lasts until you leave.
+		}
+	}
+
 	// Saving -----------------------------------------------------------------------------------------
 	interface Pending {
 		board: SavedBoard;
@@ -381,6 +394,11 @@
 
 	onMount(() => {
 		document.documentElement.dataset.game = 'mahjong';
+		try {
+			sound = localStorage.getItem(SOUND) !== 'off';
+		} catch {
+			// On, then.
+		}
 		let closed = false;
 		let stopEditor: (() => void) | undefined;
 		const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -392,6 +410,7 @@
 			if (closed || !host) return;
 			table = await createTable(host, events, { reduceMotion });
 			if (closed) return table.destroy();
+			table.sound(sound);
 			if (bar) sizes.observe(bar);
 			if (footer) sizes.observe(footer);
 			measure();
@@ -532,6 +551,16 @@
 		bind:element={bar}
 	>
 		{#snippet tool()}
+			<!-- The treasure's title needs the room, and there's little left to hear. -->
+			{#if !inTreasure}
+				<button
+					type="button"
+					class="button-edit icon"
+					aria-label="Sound"
+					aria-pressed={sound}
+					onclick={toggleSound}><Icon name={sound ? 'sound' : 'muted'} size={20} /></button
+				>
+			{/if}
 			<a class="button-edit icon" href="/games/baoyu/cabinet" aria-label="The Jade Cabinet"
 				><Icon name="cabinet" size={20} /></a
 			>
@@ -750,21 +779,24 @@
 
 	:global(:root[data-mode='light']) .mesh {
 		mix-blend-mode: multiply;
-		opacity: 0.3;
+		opacity: 0.1;
 	}
 
+	/* Only the top and bottom: the tray has its own edge, and a fade all round washed it out. */
 	.edge {
 		position: absolute;
 		inset: 0;
 		pointer-events: none;
-		background:
-			radial-gradient(
-				78% 56% at 50% 50%,
-				transparent 52%,
-				color-mix(in srgb, var(--colour-ground) 70%, transparent) 82%,
-				var(--colour-ground) 100%
-			),
-			linear-gradient(var(--colour-ground), transparent 16%, transparent 80%, var(--colour-ground));
+		background: linear-gradient(
+			var(--colour-ground) 4%,
+			transparent 15%,
+			transparent 88%,
+			var(--colour-ground)
+		);
+	}
+
+	.mahjong :global(.game-bar .tool) {
+		gap: 8px;
 	}
 
 	/* Over the table. */

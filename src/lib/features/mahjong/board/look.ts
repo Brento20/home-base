@@ -1,62 +1,62 @@
 /**
- * The tiles' look: Brenton's tuned material settings from the prototype (prototypes/mahjong,
- * where the editor that made them lives), and the colours of the app's theme in force.
+ * The tiles' look: Brenton's material settings, tuned in prototypes/mahjong and then relit for the
+ * mahogany tray (December 2026), and the colours of the app's theme in force.
  * Lighting values here multiply what the theme asks for, so the table follows home base's
  * themes, light and dark, through the morning, the day and the evening.
  */
 
 export const LOOK = {
 	jade: {
-		roughness: 0.15,
+		roughness: 0.11,
 		clearcoat: 1,
 		clearcoatRoughness: 0.06,
-		ior: 2.06,
-		env: 1.5,
-		sss: 0.33,
-		sssColor: '#3fbf86',
-		wrap: 0.72,
+		ior: 1.66,
+		env: 1.9,
+		sss: 0.2,
+		sssColor: '#2fae78',
+		wrap: 0.5,
 		distortion: 0.3,
 		power: 3,
-		edgeLight: 0.35,
-		depthDarken: 0.3,
-		parallax: 0.06,
-		deepMix: 0.63,
-		mineralClouding: 0.32,
-		milkyInclusions: 0.18,
+		edgeLight: 0.55,
+		depthDarken: 0.25,
+		parallax: 0.12,
+		deepMix: 0.5,
+		mineralClouding: 0.4,
+		milkyInclusions: 0.12,
 		densityVariation: 0.28,
-		internalVeining: 0.12,
-		microRoughness: 0.06,
+		internalVeining: 0.14,
+		microRoughness: 0.03,
 		inclusionDepth: 0.45,
-		tileVariation: 0.15
+		tileVariation: 0.1
 	},
 	bone: {
-		roughness: 0.69,
-		clearcoat: 0.14,
-		clearcoatRoughness: 0.52,
-		ior: 1,
-		env: 1.15,
-		grain: 0.47,
-		sss: 0.2,
-		sssColor: '#ffb27a',
-		warmShadow: 0.08,
+		roughness: 0.42,
+		clearcoat: 0.45,
+		clearcoatRoughness: 0.22,
+		ior: 1.5,
+		env: 1.5,
+		grain: 0.3,
+		sss: 0.13,
+		sssColor: '#ffc79a',
+		warmShadow: 0.05,
 		edgeGlow: 0.22,
-		ageing: 1.35,
-		greenBounce: 0.47
+		ageing: 0.8,
+		greenBounce: 0.6
 	},
-	carve: { depth: 2.5 },
+	carve: { depth: 3.6 },
 	light: {
 		exposure: 0.9,
-		key: 2,
-		keyAngle: -150,
-		keyHeight: 10,
-		fill: 1.15,
+		key: 2.1,
+		keyAngle: -128,
+		keyHeight: 8.5,
+		fill: 1.3,
 		fillColor: '#dce6ff',
 		pool: 0.04,
-		ambient: 0.4,
+		ambient: 0.55,
 		rim: 0,
 		environment: 0.4
 	},
-	shadow: { strength: 0.77, contact: 1.08, ao: 0.29, aoRadius: 0.52 },
+	shadow: { strength: 0.95, contact: 1.15, ao: 0.42, aoRadius: 0.45 },
 	perf: { pixelRatio: 3, shadows: true }
 };
 

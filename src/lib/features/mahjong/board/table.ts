@@ -4,7 +4,8 @@
  *
  * A game is three rounds of six pairs. Each round the tiles fall face down and you wash them by
  * drawing circles (only your finger moves them: a still finger means still tiles, and a quick
- * flick glides for a third of a second), or tap Shuffle. Deal lines them up, and you flip two at
+ * flick glides for a third of a second), or tap Shuffle. How they land is in landings.ts, the
+ * timber tray they wash in is tray.ts, and what you hear is sounds.ts. Deal lines them up, and you flip two at
  * a time to find the pairs. The page keeps the score and talks to the server; this draws, moves
  * and tells the page what happened (events), and can lay out a saved board exactly as it was.
  *
@@ -14,8 +15,12 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import FACE_LIST from './faces.json';
+import { landingsFor, land, type Drop, type Landing } from './landings.js';
 import { LOOK, readTheme, type Look, type Theme } from './look.js';
 import { newDeck, type SavedBoard } from './saved.js';
+import { createSounds, type Knock } from './sounds.js';
+import { rackX, TRAY } from './tray-size.js';
+import { createTray } from './tray.js';
 
 export type { SavedBoard } from './saved.js';
 
@@ -70,6 +75,8 @@ export interface Table {
 	load: (board: SavedBoard | null, flips: number, options?: { reward?: boolean }) => Promise<void>;
 	shuffle: () => void;
 	deal: () => void;
+	/** Sound on or off. */
+	sound: (on: boolean) => void;
 	/** Turns over the tile in a slot (the buttons for keyboards and screen readers). */
 	pickSlot: (slot: number) => void;
 	/** The table dims and one face-down tile, twice the size, settles in the middle. */
@@ -109,6 +116,7 @@ export async function createTable(
 ): Promise<Table> {
 	const REDUCE = Boolean(options.reduceMotion);
 	const SHOWCASE = Boolean(options.showcase);
+	const sounds = createSounds();
 	const P: Look = structuredClone(LOOK);
 	// What the theme asks of the lights, before the look scales it.
 	const TH = {
@@ -145,7 +153,7 @@ export async function createTable(
 	renderer.toneMapping = THREE.NeutralToneMapping;
 	renderer.toneMappingExposure = 1.02;
 	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+	renderer.shadowMap.type = THREE.PCFShadowMap;
 	const canvas = renderer.domElement;
 	canvas.className = 'mahjong-canvas';
 	canvas.setAttribute('aria-hidden', 'true');
@@ -156,8 +164,8 @@ export async function createTable(
 	scene.background = new THREE.Color('#0b0807');
 
 	// Lighting: a soft studio -----------------------------------------------------------------------
-	// The environment is what the polished surfaces reflect: a soft dome, a big soft box overhead, a
-	// broad panel up and to the left, the felt below (a little green onto the ivory) and one window.
+	// The environment is what the polished surfaces reflect: a soft dome, a tall window, light from
+	// behind you, a warm lamp to one side and the felt below. Too even a light made jade plastic.
 	function studio(th: {
 		felt: THREE.Color;
 		sky: THREE.Color;
@@ -185,8 +193,7 @@ export async function createTable(
 			colour: THREE.Color,
 			k: number,
 			pos: THREE.Vector3,
-			feather = 0.45,
-			bars = false
+			feather = 0.45
 		) => {
 			const mesh = new THREE.Mesh(
 				new THREE.PlaneGeometry(w, h),
@@ -197,7 +204,6 @@ export async function createTable(
 						'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
 					fragmentShader: `uniform vec3 c; varying vec2 vUv; void main(){
 						vec2 e = min(vUv, 1.0 - vUv); float a = smoothstep(0.0, ${feather.toFixed(3)}, min(e.x, e.y));
-						${bars ? 'float bx = step(abs(vUv.x - 0.5), 0.012), by = step(abs(vUv.y - 0.56), 0.012); a *= 1.0 - max(bx, by) * 0.92;' : ''}
 						gl_FragColor = vec4(c * a, 1.0); }`
 				})
 			);
@@ -205,11 +211,11 @@ export async function createTable(
 			mesh.lookAt(0, 0, 0);
 			env.add(mesh);
 		};
-		panel(16, 12, th.softbox, 0.95, new THREE.Vector3(0, 10, 1.5));
-		panel(12, 9, th.softbox, 0.8, new THREE.Vector3(-10, 7, 2));
-		panel(10, 6, th.side, 0.55, new THREE.Vector3(th.sideX * 9, 4, -5));
+		// One tall soft window for the polish to bend, light from behind you, and a low warm lamp.
+		panel(2.6, 10, th.softbox, 1.9, new THREE.Vector3(-3.6, 9, -4.6), 0.4);
+		panel(9, 3, th.softbox, 1.6, new THREE.Vector3(0, 6, 9), 0.4);
+		panel(5, 5, th.side, 1.3, new THREE.Vector3(th.sideX * 9, 3, -3));
 		panel(30, 30, th.felt, 0.6, new THREE.Vector3(0, -6, 0), 0.02);
-		panel(1.2, 1.6, th.softbox, 6, new THREE.Vector3(-1.3, 8.7, -3.6), 0.01, true);
 		return env;
 	}
 	const pmrem = new THREE.PMREMGenerator(renderer);
@@ -218,10 +224,11 @@ export async function createTable(
 	const key = new THREE.DirectionalLight('#fff3e2', 1.2);
 	key.position.set(-6.5, 10, 2.5);
 	key.castShadow = true;
-	key.shadow.mapSize.set(2048, 2048);
+	key.shadow.mapSize.set(1024, 1024);
+	key.shadow.radius = 5;
 	key.shadow.bias = -0.0003;
 	key.shadow.normalBias = 0.02;
-	Object.assign(key.shadow.camera, { left: -3, right: 3, top: 4, bottom: -4, near: 4, far: 20 });
+	Object.assign(key.shadow.camera, { left: -4, right: 4, top: 5, bottom: -5, near: 4, far: 20 });
 	key.shadow.intensity = 0.85;
 	scene.add(key);
 	const pool = new THREE.SpotLight('#ffeed6', 2.1, 0, 0.46, 1, 0);
@@ -334,7 +341,7 @@ export async function createTable(
 		const lines = Math.sin((y + drift * 50) * 0.3) * 0.5 + 0.5;
 		const honey = sstep(0.5, 0.85, fbm((x / IS) * 2 + 7, (y / IS) * 2, 5, 2, 3)) * 0.55;
 		const v = 0.975 + (drift - 0.5) * 0.05 + lines * 0.008;
-		const cream = [247, 239, 222];
+		const cream = [250, 245, 232];
 		const warm = [240, 221, 184];
 		return cream.map((c, k) => (c + (warm[k] - c) * honey) * v);
 	});
@@ -371,7 +378,8 @@ export async function createTable(
 	const jadeRough = wearRoughness(256, 0.2, 0.05, 41);
 	await breathe();
 	// Jade: soft cloudy marbling inside, sparse mineral flecks, a little drift in saturation. One
-	// large field; each tile shows its own patch of it.
+	// large field; each tile shows its own patch of it. The greens sit close together on purpose:
+	// wider apart, twelve tiles at once were too busy.
 	const JS = 512;
 	const JP = 4;
 	const jadeMap = tex(
@@ -381,24 +389,20 @@ export async function createTable(
 			const q1 = fbm(u, v, 11, JP, 4);
 			const q2 = fbm(u + 5.2, v + 1.3, 23, JP, 4);
 			const n = fbm(u + 1.2 * q1, v + 1.2 * q2, 37, JP, 5);
-			const cloud = sstep(0.58, 0.88, fbm(u + 2 * q2, v + 2 * q1, 61, JP, 4)) * 0.13;
-			const sat = fbm(u * 0.5 + 3, v * 0.5, 71, JP / 2, 2);
-			const f = hash(x, y, 81);
-			const fleck = f > 0.99945;
-			const speck = f < 0.0008;
-			const dark = [4, 66, 45];
-			const mid = [7, 96, 66];
-			const light = [14, 116, 82];
-			const milk = [84, 150, 122];
-			const pale = [170, 210, 190];
-			const t = sstep(0.22, 0.82, n);
+			const cloud = sstep(0.58, 0.88, fbm(u + 2 * q2, v + 2 * q1, 61, JP, 4)) * 0.1;
+			const ridge =
+				1 - Math.abs(fbm(u * 0.5 + 1.6 * q1, v * 0.5 + 1.6 * q2, 131, JP / 2, 5) * 2 - 1);
+			const wisp = sstep(0.8, 1, ridge) ** 2 * 0.17 + cloud;
+			const fleck = hash(x, y, 81) > 0.99945;
+			const dark = [6, 74, 54];
+			const mid = [9, 92, 67];
+			const light = [20, 112, 82];
+			const pale = [120, 180, 150];
+			const t = sstep(0.3, 0.72, n);
 			return dark.map((c, k) => {
 				let col = t < 0.5 ? c + (mid[k] - c) * t * 2 : mid[k] + (light[k] - mid[k]) * (t - 0.5) * 2;
-				const g = col * 0.3 + 0.7 * col;
-				col = g + (col - g) * (0.85 + sat * 0.3);
-				col += (milk[k] - col) * cloud;
-				if (fleck) col += (pale[k] - col) * 0.35;
-				if (speck) col *= 0.6;
+				col += (pale[k] - col) * wisp;
+				if (fleck) col += (pale[k] - col) * 0.4;
 				return col;
 			});
 		})
@@ -418,37 +422,10 @@ export async function createTable(
 		false
 	);
 	await breathe();
-	// Felt: at this distance it reads almost smooth. A soft mottled nap, a fine fuzz and a velvet
-	// sheen. Neutral: the theme gives it its colour.
-	const FS = 512;
-	const feltMap = tex(
-		paintCanvas(FS, FS, (x, y) => {
-			const u = x / FS;
-			const v = y / FS;
-			const nap = fbm(u * 3, v * 3, 13, 3, 4);
-			const drift = fbm(u * 1.2 + 4, v * 1.2, 19, 1.2, 2);
-			const fuzz = fbm(u * 96, v * 96, 29, 96, 2) * 0.6 + hash(x, y, 4) * 0.4;
-			const g = 236 * (0.88 + (nap - 0.5) * 0.12 + (drift - 0.5) * 0.08 + (fuzz - 0.5) * 0.07);
-			return [g, g, g];
-		})
-	);
-	feltMap.repeat.set(5, 5);
-	const feltBump = tex(
-		paintCanvas(FS, FS, (x, y) => {
-			const v = 128 + (fbm((x / FS) * 128, (y / FS) * 128, 31, 128, 2) - 0.5) * 120;
-			return [v, v, v];
-		}),
-		false
-	);
-	feltBump.repeat.set(5, 5);
-	await breathe();
-
+	// Around the tray the table is just the app's own ground, there to catch the shadows.
 	const table = new THREE.Mesh(
 		new THREE.PlaneGeometry(60, 60),
 		new THREE.MeshPhysicalMaterial({
-			map: feltMap,
-			bumpMap: feltBump,
-			bumpScale: 0.25,
 			roughness: 1,
 			metalness: 0,
 			sheen: 1,
@@ -456,10 +433,13 @@ export async function createTable(
 			sheenColor: new THREE.Color('#ffffff')
 		})
 	);
+	table.position.y = -0.01;
 	table.rotation.x = -Math.PI / 2;
 	table.visible = !SHOWCASE;
 	table.receiveShadow = true;
 	scene.add(table);
+	const tray = SHOWCASE ? null : createTray(scene, rng(4242));
+	await breathe();
 
 	// The tile: 38 × 28 × 20 mm, a quarter of it green ---------------------------------------------
 	// Corners rounded 2.5 mm in plan, edges softened with a 1.1 mm rounded bevel.
@@ -575,19 +555,20 @@ export async function createTable(
 			sh.vertexShader = sh.vertexShader
 				.replace(
 					'#include <common>',
-					'#include <common>\nvarying vec3 vAoWorld;\nvarying vec3 vLocal;\nvarying vec3 vViewObj;\nvarying vec3 vObjN;'
+					'#include <common>\nvarying vec3 vAoWorld;\nvarying vec3 vLocal;\nvarying vec3 vViewObj;\nvarying vec3 vObjN;\nvarying vec3 vAxisX;\nvarying vec3 vAxisZ;'
 				)
 				.replace(
 					'#include <project_vertex>',
 					`#include <project_vertex>
 					vAoWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vLocal = transformed; vObjN = objectNormal;
+					vAxisX = normalMatrix * vec3(1.0, 0.0, 0.0); vAxisZ = normalMatrix * vec3(0.0, 0.0, 1.0);
 					vViewObj = transformed - (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;`
 				);
 			let f = sh.fragmentShader.replace(
 				'#include <common>',
 				`#include <common>
 				${ivory ? '#define TILE_BONE' : '#define TILE_JADE'}
-				varying vec3 vAoWorld; varying vec3 vLocal; varying vec3 vViewObj; varying vec3 vObjN;
+				varying vec3 vAoWorld; varying vec3 vLocal; varying vec3 vViewObj; varying vec3 vObjN; varying vec3 vAxisX; varying vec3 vAxisZ;
 				uniform vec4 uTiles[20]; uniform int uTileCount; uniform float uAoStrength, uAoRadius;
 				uniform vec3 uKeyDir, uKeyColor;
 				uniform float uJadeSss, uJadeWrap, uJadeDistort, uJadePower, uJadeEdge, uJadeDepth, uJadeParallax, uJadeDeepMix; uniform vec3 uJadeSssColor;
@@ -649,6 +630,16 @@ export async function createTable(
 					diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.94, 0.88, 0.76), vec3(1.0), hB), uBoneAge);
 				#endif`
 			);
+			// A polished tile is never dead flat: a slight crown, so its reflections curve.
+			f = f.replace(
+				'#include <clearcoat_normal_fragment_maps>',
+				`#include <clearcoat_normal_fragment_maps>
+				vec2 crown = vec2(vLocal.x, vLocal.z * 0.8) * ${ivory ? '0.05' : '0.12'} * smoothstep(0.8, 1.0, abs(vObjN.y));
+				${ivory ? '' : 'crown += uTileVar.xy * 0.035 * step(0.8, abs(vObjN.y));'}
+				vec3 crowned = normalize(vAxisX) * crown.x + normalize(vAxisZ) * crown.y;
+				normal = normalize(normal + crowned);
+				clearcoatNormal = normalize(clearcoatNormal + crowned);`
+			);
 			f = f.replace(
 				'#include <aomap_fragment>',
 				`#include <aomap_fragment>
@@ -671,6 +662,10 @@ export async function createTable(
 					float dens = (0.65 + 0.7 * dot(diffuseColor.rgb, vec3(2.2, 1.0, 1.6))) * (1.0 - (jadeDensity - 0.5) * uJadeDensity * 1.5);
 					vec3 sss = uJadeSssColor * uKeyColor * (wrapJ * 0.6 + 0.2 + backJ * (0.5 + thinT * 1.8)) * dens;
 					reflectedLight.indirectDiffuse += sss * uJadeSss * aoN;
+					// Light goes in on the bright side and glows out on the far one, and round the edge.
+					float away = smoothstep(-0.15, 0.75, dot(vLocal.xz, -normalize(uKeyDir.xz)));
+					float sideJ = 1.0 - smoothstep(0.6, 1.0, abs(vObjN.y));
+					reflectedLight.indirectDiffuse += vec3(0.10, 0.62, 0.36) * uKeyColor * (away * away * 0.10 + sideJ * 0.16) * (0.5 + jadeDensity);
 				#endif
 				#ifdef TILE_BONE
 					float wrapB = saturate((dot(Nw, Lw) + 0.6) / 1.6) - saturate(dot(Nw, Lw));
@@ -684,7 +679,7 @@ export async function createTable(
 			);
 			sh.fragmentShader = f;
 		};
-		mat.customProgramCacheKey = () => 'tile-v2-' + (ivory ? 'bone' : 'jade');
+		mat.customProgramCacheKey = () => 'tile-v3-' + (ivory ? 'bone' : 'jade');
 		return mat;
 	}
 
@@ -713,7 +708,7 @@ export async function createTable(
 		ior: 1.65
 	});
 
-	// Carved faces: the drawing cut into the bone, painted matte at the bottom of the cut.
+	// Carved faces: the drawing cut into the bone and filled with paint, polished over.
 	const FW = 440;
 	const FH = Math.round((FW * L) / W);
 	const faceMats = new Map<string, THREE.MeshPhysicalMaterial>();
@@ -754,7 +749,7 @@ export async function createTable(
 				ink.width = FW;
 				ink.height = FH;
 				const ix = ink.getContext('2d', { willReadFrequently: true })!;
-				const iw = FW * 0.78;
+				const iw = FW * 0.93;
 				const ih = (iw * 4) / 3;
 				ix.drawImage(img, (FW - iw) / 2, (FH - ih) / 2, iw, ih);
 				const id = ix.getImageData(0, 0, FW, FH).data;
@@ -786,10 +781,10 @@ export async function createTable(
 					for (let k = 0; k < 3; k++)
 						c[i * 4 + k] =
 							c[i * 4 + k] * shade * (1 - p) +
-							(lum + (id[i * 4 + k] - lum) * 0.8) * 0.82 * deep * p;
+							(lum + (id[i * 4 + k] - lum) * 1.08) * 0.95 * deep * p;
 					const base = rr[i * 4 + 1];
-					rr[i * 4] = 255 * (1 - p); // R: clearcoat, none in the paint
-					rr[i * 4 + 1] = base * (1 - p) + 200 * p; // G: roughness, matte paint
+					rr[i * 4] = 255; // R: clearcoat, over the paint too
+					rr[i * 4 + 1] = base * (1 - p) + 90 * p; // G: roughness, glossy paint
 				}
 				cx.putImageData(cd, 0, 0);
 				rx.putImageData(rd, 0, 0);
@@ -994,37 +989,50 @@ export async function createTable(
 
 	// Physics: Rapier -------------------------------------------------------------------------------
 	// Each tile is a solid block with the tile's own rounded edges, sliding on felt. In the wash
-	// they're kept flat (they can spin but never tip) and pushed only while you swirl.
+	// they're pushed only while you swirl, free to tumble over each other, and righted jade side up
+	// (kept flat instead, they jammed solid inside the timber).
 	await RAPIER.init();
 	if (destroyed) throw new Error('closed');
 	const world = new RAPIER.World({ x: 0, y: -200, z: 0 });
 	world.timestep = 1 / 120;
 	world.numSolverIterations = 8;
-	world.createCollider(
-		RAPIER.ColliderDesc.cuboid(30, 0.5, 30).setTranslation(0, -0.5, 0).setFriction(0.55)
+	/** What each collider is, for the sound it makes. */
+	const made = new Map<number, Knock>();
+	const heard = new RAPIER.EventQueue(true);
+	made.set(
+		world.createCollider(
+			RAPIER.ColliderDesc.cuboid(30, 0.5, 30).setTranslation(0, -0.5, 0).setFriction(0.55)
+		).handle,
+		'felt'
 	);
-	const BX = 2.05;
-	const BZ = 3.15;
+	// The timber: four walls at its inner edge, and a block across each far corner for the curve.
+	const BX = TRAY.halfWidth;
+	const BZ = TRAY.halfLength;
+	const wall = (desc: RAPIER.ColliderDesc) =>
+		made.set(world.createCollider(desc.setFriction(0.1)).handle, 'wood');
 	for (const [x, z, hx, hz] of [
 		[-BX - 0.5, 0, 0.5, 10],
 		[BX + 0.5, 0, 0.5, 10],
-		[0, -BZ - 0.5, 10, 0.5],
-		[0, BZ + 0.5, 10, 0.5]
+		[0, TRAY.z - BZ - 0.5, 10, 0.5],
+		[0, TRAY.z + BZ + 0.5, 10, 0.5]
 	])
-		world.createCollider(
-			RAPIER.ColliderDesc.cuboid(hx, 3, hz).setTranslation(x, 3, z).setFriction(0.1)
+		wall(RAPIER.ColliderDesc.cuboid(hx, 3, hz).setTranslation(x, 3, z));
+	for (const sx of [-1, 1]) {
+		const inset = 0.076;
+		const half = 0.5 * Math.SQRT1_2;
+		wall(
+			RAPIER.ColliderDesc.cuboid(0.5, 3, 0.5)
+				.setTranslation(sx * (BX - inset + half), 3, TRAY.z - BZ + inset - half)
+				.setRotation({ x: 0, y: Math.sin(Math.PI / 8), z: 0, w: Math.cos(Math.PI / 8) })
 		);
+	}
 	const tileCollider = () =>
 		RAPIER.ColliderDesc.roundCuboid(W / 2 - BEV, T / 2 - BEV, L / 2 - BEV, BEV)
 			.setDensity(1 / (W * T * L))
 			.setFriction(0.32)
-			.setRestitution(0.08);
-	function addBody(
-		t: Tile,
-		pos: { x: number; y: number; z: number },
-		quat: THREE.Quaternion,
-		flat: boolean
-	) {
+			.setRestitution(0.08)
+			.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+	function addBody(t: Tile, pos: { x: number; y: number; z: number }, quat: THREE.Quaternion) {
 		const b = world.createRigidBody(
 			RAPIER.RigidBodyDesc.dynamic()
 				.setTranslation(pos.x, pos.y, pos.z)
@@ -1032,9 +1040,8 @@ export async function createTable(
 				.setLinearDamping(0.3)
 				.setAngularDamping(1.2)
 				.setCcdEnabled(true)
-				.enabledRotations(!flat, true, !flat)
 		);
-		world.createCollider(tileCollider(), b);
+		made.set(world.createCollider(tileCollider(), b).handle, 'tile');
 		t.body = b;
 		return b;
 	}
@@ -1049,7 +1056,21 @@ export async function createTable(
 	function stepPhysics(dt: number) {
 		physAcc = Math.min(physAcc + dt, 4 / 120);
 		while (physAcc >= 1 / 120) {
-			world.step();
+			// How fast each is going just before they meet is how hard they knock.
+			const before = new Map<number, { x: number; y: number; z: number }>();
+			for (const t of tiles)
+				if (t.body && !t.body.isSleeping()) before.set(t.body.collider(0).handle, t.body.linvel());
+			world.step(heard);
+			heard.drainCollisionEvents((one, two, started) => {
+				if (!started) return;
+				const still = { x: 0, y: 0, z: 0 };
+				const a = before.get(one) ?? still;
+				const b = before.get(two) ?? still;
+				const kinds = [made.get(one), made.get(two)];
+				const what = kinds.find((kind) => kind && kind !== 'tile') ?? 'tile';
+				// Falling reads faster than it sounds: everything here drops hard.
+				sounds.hit(what, Math.hypot(a.x - b.x, (a.y - b.y) * 0.6, a.z - b.z));
+			});
 			physAcc -= 1 / 120;
 		}
 		let awake = false;
@@ -1077,13 +1098,15 @@ export async function createTable(
 	// Tiles flow around a vortex that follows the circles your finger draws, and are dragged the way
 	// you swipe near your finger. Lift a still finger and they stop at once; lift during a quick
 	// flick and they glide on for a third of a second.
-	const K_SWIRL = 1.5;
+	const K_SWIRL = 2;
 	const RING_IN = 0.52;
-	const RING_OUT = 1.42;
+	const RING_OUT = 1.22;
 	const GLIDE_MS = 330;
 	const swirl = { omega: 0, fa: null as number | null };
 	const auto = { on: false, omega: 0 };
 	let glideUntil = 0;
+	/** Tiles are helped upright until then; after it a stuck one is left be, so the table can rest. */
+	let rightUntil = 0;
 	const finger = {
 		down: false,
 		id: null as number | null,
@@ -1105,7 +1128,7 @@ export async function createTable(
 		}
 		if (finger.down) {
 			const fx = finger.tx;
-			const fz = finger.tz / K_SWIRL;
+			const fz = (finger.tz - TRAY.z) / K_SWIRL;
 			const a = Math.atan2(fz, fx);
 			const r = Math.hypot(fx, fz);
 			if (swirl.fa !== null && r > 0.2) {
@@ -1129,20 +1152,38 @@ export async function createTable(
 		if (phase === 'wash' && finger.down)
 			wash += (Math.abs(swirl.omega) + Math.hypot(finger.vx, finger.vz) * 0.18) * dt;
 	}
+	const RIGHT_MS = 3000;
 	function swirlPush(dt: number) {
 		updateSwirl(dt);
 		const fsp = finger.down ? Math.hypot(finger.vx, finger.vz) : 0;
 		const active = swirl.omega !== 0 || fsp > 0.3;
 		const gliding = !active && performance.now() < glideUntil;
-		let moving = active || gliding;
+		const moving = active || gliding;
+		if (moving) rightUntil = performance.now() + RIGHT_MS;
+		const righting = performance.now() < rightUntil;
+		// A heap can tremble for ages without going anywhere: past this it's put to sleep.
+		const settled = !moving && performance.now() > rightUntil + 1500;
 		for (const t of tiles) {
 			const b = t.body;
 			if (!b) continue;
 			const p = b.translation();
 			const v = b.linvel();
+			if (settled && !b.isSleeping() && Math.hypot(v.x, v.y, v.z) < 2) {
+				b.sleep();
+				continue;
+			}
+			const r = b.rotation();
+			UP.set(0, 1, 0).applyQuaternion(PQ.set(r.x, r.y, r.z, r.w));
+			// A weighted back: however a tile tumbles, it wants to end up jade side up.
+			if (righting && UP.y > -0.995) {
+				const g = (active ? 4 : 5) * b.mass() * Math.min(2, dt * 60);
+				// Dead flat on its back there's no way to turn, so it gets a nudge.
+				b.applyTorqueImpulse({ x: (UP.y > 0.9 ? 0.4 : UP.z) * g, y: 0, z: -UP.x * g }, true);
+			}
+			const lying = p.y < REST + 0.12 && UP.y < -0.95;
 			if (active) {
 				const cx = p.x;
-				const cz = p.z / K_SWIRL;
+				const cz = (p.z - TRAY.z) / K_SWIRL;
 				const rho = Math.hypot(cx, cz) || 0.001;
 				const tx = -cz / rho;
 				const tz = cx / rho;
@@ -1168,8 +1209,6 @@ export async function createTable(
 				// A light turn toward the way it travels.
 				const sp = Math.hypot(v.x, v.z);
 				if (sp > 0.2) {
-					const r = b.rotation();
-					PQ.set(r.x, r.y, r.z, r.w);
 					PE.setFromQuaternion(PQ, 'YXZ');
 					let diff = Math.atan2(v.x, v.z) - PE.y;
 					diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -1181,13 +1220,16 @@ export async function createTable(
 				// A flick's glide: the felt slows them over a third of a second.
 				b.setLinearDamping(7);
 				b.setAngularDamping(7);
+			} else if (!lying) {
+				// Still in the air, leaning or on its edge: let it finish falling.
+				b.setLinearDamping(1.5);
+				b.setAngularDamping(1.5);
 			} else {
 				// No swirl, no drift: the felt stops them at once.
 				b.setLinearDamping(14);
 				b.setAngularDamping(14);
 			}
 		}
-		if (!active && !gliding) moving = false;
 		return moving;
 	}
 
@@ -1236,25 +1278,27 @@ export async function createTable(
 		);
 	}
 	const target = new THREE.Vector3(0, 0, 0.08);
+	/** Rows sit a little further apart than columns, so each tile's foot shows. */
+	const ROW_GAP = 0.31;
 	const COLS = 3;
 	const ROWS = 4;
 	const slots: { x: number; z: number }[] = [];
 	for (let r = 0; r < ROWS; r++)
 		for (let c = 0; c < COLS; c++)
-			slots.push({ x: (c - (COLS - 1) / 2) * (W + GAP), z: (r - (ROWS - 1) / 2) * (L + GAP) });
+			slots.push({
+				x: (c - (COLS - 1) / 2) * (W + GAP),
+				z: (r - (ROWS - 1) / 2) * (L + ROW_GAP) - 0.46
+			});
 	const EL = THREE.MathUtils.degToRad(65);
 	const sway = { yaw: 0, pitch: 0, vy: 0, vp: 0 };
-	// What the camera frames: the grid, or the treasure alone (a tile at twice its size), kept in
+	// What the camera frames: the tray, or the treasure alone (a tile at twice its size), kept in
 	// the band between the page's bar and footer. Changes ease, so the camera never jumps.
-	const GRID_BOX = {
-		hx: (COLS * W + (COLS - 1) * GAP) / 2 + 0.3,
-		hz: (ROWS * L + (ROWS - 1) * GAP) / 2 + 0.3
-	};
+	const GRID_BOX = { hx: 1.8, hz: 3.72, z: TRAY.middle };
 	const TREASURE_SCALE = 2;
 	// Framed with room around it, so it reads at about two and a half times a tile on the board.
-	const TILE_BOX = { hx: W * 1.45 + 0.3, hz: L * 1.45 + 0.3 };
+	const TILE_BOX = { hx: W * 1.45 + 0.3, hz: L * 1.45 + 0.3, z: 0.08 };
 	// The reader's tile alone, filling its own small canvas.
-	const SHOWCASE_BOX = { hx: W * 1.12, hz: L * 1.12 };
+	const SHOWCASE_BOX = { hx: W * 1.12, hz: L * 1.12, z: 0.08 };
 	const frameNow = SHOWCASE
 		? { ...SHOWCASE_BOX, top: 0, bottom: 0 }
 		: { ...GRID_BOX, top: 110, bottom: 150 };
@@ -1276,11 +1320,12 @@ export async function createTable(
 	function placeCamera() {
 		const { w, h } = size;
 		const f = frameNow;
+		target.z = f.z;
 		camera.aspect = w / h;
 		// Centred in the band: the picture shifts up by half the difference of bar and footer.
 		camera.setViewOffset(w, h, 0, (f.bottom - f.top) / 2, w, h);
 		camera.updateProjectionMatrix();
-		const k = `${w}x${h}:${frameHeight.toFixed(3)}:${f.hx.toFixed(3)}:${f.hz.toFixed(3)}:${f.top.toFixed(1)}:${f.bottom.toFixed(1)}`;
+		const k = `${w}x${h}:${frameHeight.toFixed(3)}:${f.hx.toFixed(3)}:${f.hz.toFixed(3)}:${f.z.toFixed(3)}:${f.top.toFixed(1)}:${f.bottom.toFixed(1)}`;
 		if (!fitDist || k !== fitKey) {
 			const centre = (f.bottom - f.top) / h;
 			const half = Math.max(0.2, (h - f.top - f.bottom) / h - 0.03);
@@ -1310,9 +1355,9 @@ export async function createTable(
 	function easeFrame(dt: number) {
 		let moving = false;
 		const k = 1 - Math.exp(-dt * 7);
-		for (const key of ['hx', 'hz', 'top', 'bottom'] as const) {
+		for (const key of ['hx', 'hz', 'z', 'top', 'bottom'] as const) {
 			const gap = frameTo[key] - frameNow[key];
-			if (Math.abs(gap) < (key === 'hx' || key === 'hz' ? 0.002 : 0.5))
+			if (Math.abs(gap) < (key === 'top' || key === 'bottom' ? 0.5 : 0.002))
 				frameNow[key] = frameTo[key];
 			else {
 				frameNow[key] += gap * k;
@@ -1322,10 +1367,11 @@ export async function createTable(
 		if (moving) placeCamera();
 		return moving;
 	}
-	function frameOn(box: { hx: number; hz: number }, instant = false) {
+	function frameOn(box: { hx: number; hz: number; z: number }, instant = false) {
 		frameHeight = box === GRID_BOX ? T : T * TREASURE_SCALE;
 		frameTo.hx = box.hx;
 		frameTo.hz = box.hz;
+		frameTo.z = box.z;
 		if (instant || REDUCE) Object.assign(frameNow, frameTo);
 		placeCamera();
 		kick();
@@ -1342,11 +1388,14 @@ export async function createTable(
 	const sheenBase = new THREE.Color();
 	let dim = 0;
 	// Gentler in light mode, where a deep dim turns the felt muddy.
-	let dimDepth = 0.58;
+	let dimDepth = 0.72;
+	/** The light under a chosen tile: less in light mode, where it washed the felt out. */
+	let glowDepth = 0.6;
 	function applyDim() {
 		table.material.color.copy(feltBase).multiplyScalar(1 - dimDepth * dim);
 		table.material.sheenColor.copy(sheenBase).multiplyScalar(1 - dimDepth * 0.85 * dim);
-		stage.intensity = 1.6 * dim;
+		stage.intensity = 2.6 * dim;
+		tray?.fade(dim);
 	}
 	function dimTo(value: number, ms: number) {
 		const from = dim;
@@ -1368,11 +1417,15 @@ export async function createTable(
 		new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
 	function applyTheme(theme: Theme = readTheme()) {
 		const { dark, ground, glows: g, at } = theme;
-		// The felt: the app's ground, dyed by the theme's main glow.
-		const felt = dark
-			? mixRGB(ground, g[0], 0.24)
-			: mixRGB(ground, g[0], 0.24).map((v) => v * 0.96);
-		dimDepth = dark ? 0.58 : 0.3;
+		// Around the tray: the app's ground, warmed a little by the theme's main glow.
+		const felt = mixRGB(ground, g[0], dark ? 0.1 : 0.03);
+		// In it: green wool, leaning a touch toward the theme.
+		tray?.dye(
+			srgb(mixRGB(dark ? [20, 70, 62] : [58, 116, 90], g[0], dark ? 0.08 : 0.05)),
+			srgb(dark ? [70, 130, 112] : [120, 170, 140])
+		);
+		glowDepth = dark ? 0.6 : 0.32;
+		dimDepth = dark ? 0.72 : 0.3;
 		feltBase.copy(srgb(felt));
 		sheenBase.copy(srgb(mixRGB(felt, [255, 255, 255], dark ? 0.22 : 0.45)));
 		stage.color.copy(srgb(mixRGB([255, 246, 232], g[0], 0.1)));
@@ -1517,8 +1570,10 @@ export async function createTable(
 	let hint = '';
 	let touchedYet = false;
 	let generation = 0;
+	/** How this game's three rounds land. */
+	let landings: Landing[] = landingsFor();
 	const WASH_NEED = 6;
-	const WASH_VIEW = 1.16;
+	const WASH_VIEW = 1.1;
 
 	function state(): TableState {
 		const bySlot = new Map(tiles.filter((t) => t.slot >= 0).map((t) => [t.slot, t]));
@@ -1571,6 +1626,7 @@ export async function createTable(
 		treasure = null;
 		upTiles = [];
 		physicsOn = false;
+		tray?.quiet();
 	}
 
 	async function newRound() {
@@ -1597,47 +1653,46 @@ export async function createTable(
 			placeCamera();
 			void shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 1900, 100);
 		}
-		// Tiles fall flat into two loose rings: four inside, eight around them.
-		const spin = Math.random() * Math.PI * 2;
-		for (let i = 0; i < 12; i++) {
+		// Four belong to the inner ring of the swirl and eight to the outer, wherever they land.
+		const drops: Drop[] = land(REDUCE ? 'scatter' : landings[round - 1]);
+		drops.forEach((drop, i) => {
 			const t = makeTile();
 			tiles.push(t);
-			const inner = i < 4;
-			const n = inner ? 4 : 8;
-			const k = inner ? i : i - 4;
-			const a = spin + (k / n) * Math.PI * 2 + (inner ? 0.4 : 0) + (Math.random() - 0.5) * 0.25;
-			t.r0 = inner ? RING_IN : RING_OUT;
-			t.x = Math.cos(a) * t.r0;
-			t.z = Math.sin(a) * t.r0 * K_SWIRL;
-			t.rot = Math.atan2(-Math.sin(a), Math.cos(a) / K_SWIRL) + (Math.random() - 0.5) * 0.4;
+			t.r0 = i % 3 === 0 ? RING_IN : RING_OUT;
+			t.x = drop.x;
+			t.z = drop.z;
+			t.rot = drop.turn;
 			t.flip = Math.PI;
 			t.g.visible = false;
 			t.blob.visible = false;
-		}
+		});
 		physicsOn = true;
 		physAcc = 0;
 		world.gravity = { x: 0, y: -200, z: 0 };
-		tiles.forEach((t, i) =>
+		tiles.forEach((t, i) => {
+			const drop = drops[i];
 			later(
 				() => {
 					if (mine !== generation) return;
-					PQ.setFromEuler(new THREE.Euler(0, t.rot, Math.PI));
-					addBody(t, { x: t.x, y: 1.6 + Math.random() * 1.4, z: t.z }, PQ, true);
-					const p0 = t.body!.translation();
+					// With Reduce Motion they're set down flat, not thrown.
+					PQ.setFromEuler(new THREE.Euler(REDUCE ? 0 : drop.tip, drop.turn, Math.PI));
+					const p0 = { x: drop.x, y: REDUCE ? REST + (i % 3) * T : drop.y, z: drop.z };
+					const b = addBody(t, p0, PQ);
 					t.g.position.set(p0.x, p0.y, p0.z);
 					t.g.quaternion.copy(PQ);
 					t.g.visible = true;
 					shadowFor(t);
-					t.body!.setAngvel({ x: 0, y: (Math.random() - 0.5) * 2, z: 0 }, true);
+					if (!REDUCE) b.setLinvel({ x: drop.vx, y: 0, z: drop.vz }, true);
 					kick();
 				},
-				i * 55 + Math.random() * 40
-			)
-		);
+				REDUCE ? 0 : drop.at
+			);
+		});
 		kick();
 		await wait(REDUCE ? 300 : round === 1 ? 2300 : 1500);
 		if (mine !== generation) return;
 		phase = 'wash';
+		rightUntil = performance.now() + RIGHT_MS;
 		changed();
 		kick();
 	}
@@ -1680,11 +1735,13 @@ export async function createTable(
 		gone.clear();
 		for (const [t, slot] of placed) {
 			t.slot = slot;
-			setFace(t, names[slot]);
+			// Known now, drawn once it's face down again: a tile dealt from its back must not show it.
+			t.face = names[slot];
 			t.g.visible = true;
 			dropBody(t);
 		}
 		keep();
+		sounds.deal();
 		const qEnd = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI));
 		await Promise.all(
 			placed.map(([t, slot], i) => {
@@ -1710,6 +1767,7 @@ export async function createTable(
 							t.y = REST;
 							t.rot = 0;
 							t.flip = Math.PI;
+							setFace(t, names[slot]);
 							sync(t);
 						}
 					},
@@ -1731,9 +1789,21 @@ export async function createTable(
 		clearTable();
 		Object.assign(cine, { dist: 1, pitch: 0, yaw: 0 });
 		placeCamera();
+		const racked: string[] = [];
 		layout!.forEach((name, slot) => {
-			if (gone.has(slot)) return;
 			const t = makeTile();
+			if (gone.has(slot)) {
+				// Found already: standing on the rack, the second of a pair on top of the first.
+				const top = racked.includes(name);
+				if (!top) racked.push(name);
+				setFace(t, name);
+				t.gone = t.up = true;
+				t.flip = 0;
+				Object.assign(t, onRack(racked.indexOf(name), top));
+				sync(t);
+				tiles.push(t);
+				return;
+			}
 			t.slot = slot;
 			t.x = slots[slot].x;
 			t.z = slots[slot].z;
@@ -1744,7 +1814,9 @@ export async function createTable(
 			if (slot === selectedSaved) {
 				t.flip = 0;
 				t.up = true;
+				t.y = REST + CHOSEN;
 				upTiles = [t];
+				glowUnder(t, 1);
 			}
 			sync(t);
 			tiles.push(t);
@@ -1755,6 +1827,19 @@ export async function createTable(
 		events.announce(`Round ${round} of 3, back where you left off.`);
 		kick();
 	}
+
+	/** Where a found tile stands: which pair it was, and whether it's the one on top. */
+	const onRack = (n: number, top: boolean) => ({
+		x: rackX(n),
+		z: TRAY.rack.z,
+		y: TRAY.rack.floor + REST * TRAY.rack.scale * (top ? 3 : 1),
+		rot: 0,
+		s: TRAY.rack.scale
+	});
+	/** A chosen tile stays this far up, lit from beneath, until its partner's found. */
+	const CHOSEN = 0.2;
+	const glowUnder = (t: Tile, amount: number) =>
+		tray?.glow.at(t.x, 0.02, t.z, 2.1, 2.5, glowDepth * amount);
 
 	// A graceful turn: the tile lifts first, turns in the air with a soft start and finish, and
 	// settles back down, a touch slower going up than coming back.
@@ -1770,9 +1855,11 @@ export async function createTable(
 		const f0 = t.flip;
 		await tween(FLIP_UP_MS, (p) => {
 			t.flip = f0 - Math.PI * turnAt(p);
-			t.y = REST + liftAt(p, 0.5);
+			t.y = REST + liftAt(p, 0.5) + CHOSEN * turnAt(p);
+			if (upTiles[0] === t) glowUnder(t, turnAt(p));
 			sync(t);
 		});
+		sounds.turn();
 		t.flip = 0;
 		t.up = true;
 		t.busy = false;
@@ -1785,11 +1872,12 @@ export async function createTable(
 			FLIP_DOWN_MS,
 			(p) => {
 				t.flip = Math.PI * turnAt(p);
-				t.y = REST + liftAt(p, 0.38);
+				t.y = REST + liftAt(p, 0.38) + CHOSEN * (1 - turnAt(p));
 				sync(t);
 			},
 			delay
 		);
+		sounds.turn();
 		t.flip = Math.PI;
 		t.up = false;
 		t.busy = false;
@@ -1824,31 +1912,16 @@ export async function createTable(
 				events.finished(flips);
 				if (rewarding) void dimTo(1, 1100);
 			} else void shot({ dist: 0.93 }, 380).then(() => shot({ dist: 1 }, 900));
-			const mx = (a.x + b.x) / 2;
-			const mz = (a.z + b.z) / 2;
-			await Promise.all(
-				[a, b].map((t2, k) => {
-					const x0 = t2.x;
-					const z0 = t2.z;
-					return tween(760, (p) => {
-						const lift = ease.out(Math.min(1, p * 1.6));
-						const go = Math.max(0, (p - 0.45) / 0.55);
-						t2.x = x0 + (mx + (k ? 0.52 : -0.52) - x0) * lift;
-						t2.z = z0 + (mz - z0) * lift;
-						t2.y = REST + lift * 1.2 + go * go * 4;
-						t2.rot = Math.sin(lift * Math.PI) * (k ? 0.1 : -0.1);
-						t2.s = 1 + lift * 0.06 - go * go * 0.9;
-						sync(t2);
-					});
-				})
-			);
-			if (mine !== generation) return;
-			for (const t2 of [a, b]) {
-				t2.g.visible = false;
-				t2.blob.visible = false;
+			const n = gone.size / 2 - 1;
+			if (last && rewarding) {
+				settling = celebrate(a, b, n, true).then(() => {
+					if (mine === generation) return arrive();
+				});
+				return settling;
 			}
+			await celebrate(a, b, n, false);
+			if (mine !== generation) return;
 			if (last) {
-				if (rewarding) return presentTreasure();
 				say('All clear.');
 				return;
 			}
@@ -1862,8 +1935,84 @@ export async function createTable(
 			await wait(REDUCE ? 500 : 700);
 			if (mine !== generation) return;
 			upTiles = [];
+			const lit = tray?.glow.opacity ?? 0;
+			void tween(FLIP_DOWN_MS, (p) => tray?.glow.fade(lit * (1 - p)));
 			await Promise.all([flipDown(a, 0), flipDown(b, 70)]);
 		}
+	}
+	/**
+	 * A pair: they meet over the felt with a flash and a clack, then stand on the rack. The last
+	 * pair of a game lifts away instead, making room for the treasure. Under a second in all, and
+	 * you can turn the next tile while it happens.
+	 */
+	async function celebrate(a: Tile, b: Tile, n: number, away: boolean) {
+		const mine = generation;
+		const pair = [a, b];
+		// Whichever is further left stays on the left, and both stay inside the tray.
+		const sides = a.x === b.x ? [-1, 1] : [Math.sign(a.x - b.x), Math.sign(b.x - a.x)];
+		const mx = THREE.MathUtils.clamp((a.x + b.x) / 2, -0.78, 0.78);
+		// Clear of the words above the table, too.
+		const mz = Math.max((a.z + b.z) / 2, slots[0].z + 0.45);
+		const from = pair.map(({ x, y, z }) => ({ x, y, z }));
+		const lit = tray?.glow.opacity ?? 0;
+		await tween(REDUCE ? 1 : 240, (p) => {
+			if (mine !== generation) return;
+			const e = ease.sine(p);
+			pair.forEach((t, k) => {
+				t.x = from[k].x + (mx + sides[k] * 0.5 - from[k].x) * e;
+				t.z = from[k].z + (mz - from[k].z) * e;
+				t.y = from[k].y + (1.25 - from[k].y) * e;
+				sync(t);
+			});
+			tray?.glow.fade(lit * (1 - p));
+		});
+		if (mine !== generation) return;
+		sounds.pair(n);
+		if (!REDUCE)
+			void tween(420, (p) => {
+				if (mine === generation) tray?.burst(mx, mz, p);
+			});
+		await tween(REDUCE ? 1 : 200, (p) => {
+			if (mine !== generation) return;
+			for (const t of pair) {
+				t.s = 1 + Math.sin(p * Math.PI) * 0.07;
+				sync(t);
+			}
+		});
+		if (mine !== generation) return;
+		// The tray's fading for the treasure, so what stood on it goes too.
+		const stood = away ? tiles.filter((t) => t.gone && !pair.includes(t)) : [];
+		if (stood.length)
+			void tween(300, (p) => {
+				if (mine !== generation) return;
+				for (const t of stood) {
+					t.s = TRAY.rack.scale * Math.max(0.001, 1 - ease.inOut(p));
+					sync(t);
+					if (p === 1) t.g.visible = t.blob.visible = false;
+				}
+			});
+		await Promise.all(
+			pair.map((t, k) => {
+				const to = away ? { x: mx + sides[k] * 0.1, y: 4.5, z: mz, s: 0.1 } : onRack(n, Boolean(k));
+				const at = { x: t.x, y: t.y, z: t.z };
+				return tween(
+					380,
+					(p) => {
+						if (mine !== generation) return;
+						const e = ease.inOut(p);
+						t.x = at.x + (to.x - at.x) * e;
+						t.y = at.y + (to.y - at.y) * e + (away ? 0 : Math.sin(p * Math.PI) * 0.4);
+						t.z = at.z + (to.z - at.z) * e;
+						t.s = 1 + (to.s - 1) * e;
+						sync(t);
+					},
+					k * 50
+				);
+			})
+		);
+		if (mine !== generation) return;
+		if (!away) sounds.rack();
+		else for (const t of pair) t.g.visible = t.blob.visible = false;
 	}
 	async function roundDone() {
 		round++;
@@ -1871,14 +2020,18 @@ export async function createTable(
 		gone.clear();
 		keep();
 		changed();
-		await wait(350);
+		// A moment to see the rack full.
+		await wait(700);
 		return newRound();
 	}
 
 	// The treasure ------------------------------------------------------------------------------------
 	let treasure: Tile | null = null;
 	let treasureFace: string | null = null;
-	/** The treasure settling in; turning it waits for this. */
+	/**
+	 * The treasure's whole arrival, from the last pair's flash until it's at rest; turning it waits
+	 * for this. The page can offer the turn sooner: the draw often comes back first.
+	 */
 	let settling: Promise<void> = Promise.resolve();
 	const TREASURE_REST = REST * TREASURE_SCALE;
 	const inspect = {
@@ -1895,7 +2048,10 @@ export async function createTable(
 		lastT: 0
 	};
 
-	async function presentTreasure(opts: { instant?: boolean } = {}) {
+	function presentTreasure(opts: { instant?: boolean } = {}) {
+		return (settling = arrive(opts));
+	}
+	async function arrive(opts: { instant?: boolean } = {}) {
 		const mine = ++generation;
 		const instant = Boolean(opts.instant) || REDUCE;
 		clearTable();
@@ -1926,7 +2082,7 @@ export async function createTable(
 		void shot({ dist: 1, pitch: 0.12, yaw: 0 }, 1000);
 		// It settles in from above, turning a little as it comes, so the light runs over its bevel.
 		t.busy = true;
-		settling = tween(1050, (p) => {
+		await tween(1050, (p) => {
 			const e = ease.out(p);
 			t.s = TREASURE_SCALE * (0.82 + 0.18 * e);
 			t.y = REST * t.s + (1 - e) * 2.4;
@@ -1934,7 +2090,6 @@ export async function createTable(
 			t.tilt = (1 - e) * 0.32;
 			sync(t);
 		});
-		await settling;
 		t.busy = false;
 		if (mine !== generation) return;
 		t.s = TREASURE_SCALE;
@@ -1951,6 +2106,7 @@ export async function createTable(
 	}
 
 	async function turnTreasure() {
+		sounds.wake();
 		await settling;
 		const t = treasure;
 		if (!t || t.up || t.busy || !t.face) return;
@@ -1966,6 +2122,7 @@ export async function createTable(
 			t.tilt = tilt0 * (1 - e);
 			sync(t);
 		});
+		sounds.treasure();
 		t.flip = 0;
 		t.y = TREASURE_REST;
 		t.up = true;
@@ -2042,6 +2199,7 @@ export async function createTable(
 		flips = savedFlips;
 		deck = saved?.deck ?? newDeck();
 		round = saved?.round ?? 1;
+		landings = landingsFor();
 		layout = saved?.layout ?? null;
 		gone.clear();
 		for (const slot of saved?.gone ?? []) gone.add(slot);
@@ -2068,6 +2226,7 @@ export async function createTable(
 	}
 
 	function shuffle() {
+		sounds.wake();
 		if (phase === 'drop') {
 			// Still falling: shuffle as soon as they land.
 			later(shuffle, 200);
@@ -2081,19 +2240,21 @@ export async function createTable(
 		}
 		auto.on = true;
 		const way = Math.random() < 0.5 ? -1 : 1;
-		void tween(1100, (p) => {
-			auto.omega = Math.sin(p * Math.PI) * 3.6 * way;
+		void tween(1700, (p) => {
+			auto.omega = Math.sin(p * Math.PI) * 7 * way;
 		}).then(() => {
 			auto.on = false;
 			if (phase === 'wash') void settle();
 		});
 	}
 	function deal() {
+		sounds.wake();
 		if (phase !== 'wash' && phase !== 'drop') return;
 		touch();
 		void settle();
 	}
 	function pickSlot(slot: number) {
+		sounds.wake();
 		const t = tiles.find((x) => x.slot === slot && !x.gone);
 		if (t) void pick(t);
 	}
@@ -2139,6 +2300,7 @@ export async function createTable(
 	function down(e: PointerEvent) {
 		if (paused || finger.id !== null) return;
 		finger.id = e.pointerId;
+		if (!SHOWCASE) sounds.wake();
 		canvas.setPointerCapture(e.pointerId);
 		finger.moved = 0;
 		finger.sx = e.clientX;
@@ -2311,7 +2473,7 @@ export async function createTable(
 	function updateAO() {
 		let n = 0;
 		for (const t of tiles) {
-			if (!t.g.visible || n >= 20) continue;
+			if (!t.g.visible || t.gone || n >= 20) continue;
 			UPV.set(0, 1, 0).applyQuaternion(t.g.quaternion);
 			if (Math.abs(UPV.y) < 0.97 || t.g.position.y > REST + 0.08) continue;
 			PE.setFromQuaternion(t.g.quaternion, 'YXZ');
@@ -2484,11 +2646,14 @@ export async function createTable(
 				m[k]?.dispose();
 			m.dispose();
 		}
-		for (const t of [feltMap, feltBump, jadeDetail, blobTex]) t.dispose();
+		for (const t of [jadeDetail, blobTex]) t.dispose();
+		tray?.dispose();
+		sounds.close();
 		table.material.dispose();
 		blobBase.dispose();
 		envTex?.dispose();
 		pmrem.dispose();
+		heard.free();
 		world.free();
 		renderer.dispose();
 		renderer.forceContextLoss();
@@ -2502,6 +2667,7 @@ export async function createTable(
 		load,
 		shuffle,
 		deal,
+		sound: sounds.set,
 		pickSlot,
 		presentTreasure,
 		setTreasureFace,

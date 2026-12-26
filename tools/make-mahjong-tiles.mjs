@@ -21,6 +21,8 @@ const out = `${root}static/mahjong/tiles/`;
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({
+	// Without Playwright's own browser, PLAYWRIGHT_CHANNEL=chrome uses Chrome.
+	channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
 	// Software WebGL works everywhere (and gives the same picture on every machine).
 	args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 });
