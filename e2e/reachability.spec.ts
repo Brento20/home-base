@@ -87,6 +87,8 @@ async function connectHevy(page: Page) {
 
 async function buildPlan(page: Page) {
 	await page.goto('/training/setup');
+	// Until the page wakes up, every question shows at once, Build my plan included.
+	await page.waitForLoadState('networkidle');
 	for (let step = 0; step < 8; step++) {
 		if (await page.getByRole('button', { name: 'Build my plan' }).isVisible()) break;
 		await page.getByRole('button', { name: 'Next' }).click();
