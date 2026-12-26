@@ -228,7 +228,14 @@ export async function createTable(
 	key.shadow.radius = 5;
 	key.shadow.bias = -0.0003;
 	key.shadow.normalBias = 0.02;
-	Object.assign(key.shadow.camera, { left: -4, right: 4, top: 5, bottom: -5, near: 4, far: 20 });
+	Object.assign(key.shadow.camera, {
+		left: -4.4,
+		right: 4.4,
+		top: 5.4,
+		bottom: -5.4,
+		near: 4,
+		far: 21
+	});
 	key.shadow.intensity = 0.85;
 	scene.add(key);
 	const pool = new THREE.SpotLight('#ffeed6', 2.1, 0, 0.46, 1, 0);
@@ -438,7 +445,7 @@ export async function createTable(
 	table.visible = !SHOWCASE;
 	table.receiveShadow = true;
 	scene.add(table);
-	const tray = SHOWCASE ? null : createTray(scene, rng(4242));
+	const tray = SHOWCASE ? null : createTray(scene, rng(4242), renderer);
 	await breathe();
 
 	// The tile: 38 × 28 × 20 mm, a quarter of it green ---------------------------------------------
@@ -449,7 +456,7 @@ export async function createTable(
 	const T = 20 * MM;
 	const JDT = T * 0.25;
 	const IVT = T - JDT;
-	const GAP = 0.16;
+	const GAP = 0.22;
 	const CORNER = 2.5 * MM;
 	const BEV = 1.1 * MM;
 	const REST = T / 2;
@@ -704,7 +711,9 @@ export async function createTable(
 		roughness: 1,
 		metalness: 0,
 		clearcoat: 0.5,
-		clearcoatRoughness: 0.06,
+		clearcoatRoughness: 0.26,
+		// A leaning tile caught the whole lamp and went grey.
+		specularIntensity: 0.5,
 		ior: 1.65
 	});
 
@@ -888,6 +897,8 @@ export async function createTable(
 		blob: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 		jade: THREE.MeshPhysicalMaterial;
 		body: RAPIER.RigidBody | null;
+		/** Where the physics had it a step ago. */
+		was?: { p: RAPIER.Vector; q: RAPIER.Rotation };
 		face: string | null;
 		slot: number;
 		up: boolean;
@@ -989,11 +1000,12 @@ export async function createTable(
 
 	// Physics: Rapier -------------------------------------------------------------------------------
 	// Each tile is a solid block with the tile's own rounded edges, sliding on felt. In the wash
-	// they're pushed only while you swirl, free to tumble over each other, and righted jade side up
-	// (kept flat instead, they jammed solid inside the timber).
+	// they're pushed only while you swirl. They can lean and ride up over each other, but never far
+	// enough to go over: a blank tile lying face up gave the game away. (Kept dead flat they jammed;
+	// free to roll and pushed upright again, they twitched.)
 	await RAPIER.init();
 	if (destroyed) throw new Error('closed');
-	const world = new RAPIER.World({ x: 0, y: -200, z: 0 });
+	const world = new RAPIER.World({ x: 0, y: -130, z: 0 });
 	world.timestep = 1 / 120;
 	world.numSolverIterations = 8;
 	/** What each collider is, for the sound it makes. */
@@ -1029,8 +1041,8 @@ export async function createTable(
 	const tileCollider = () =>
 		RAPIER.ColliderDesc.roundCuboid(W / 2 - BEV, T / 2 - BEV, L / 2 - BEV, BEV)
 			.setDensity(1 / (W * T * L))
-			.setFriction(0.32)
-			.setRestitution(0.08)
+			.setFriction(0.36)
+			.setRestitution(0.02)
 			.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
 	function addBody(t: Tile, pos: { x: number; y: number; z: number }, quat: THREE.Quaternion) {
 		const b = world.createRigidBody(
@@ -1053,14 +1065,69 @@ export async function createTable(
 	}
 	let physicsOn = false;
 	let physAcc = 0;
+	const GRAVITY = { x: 0, y: -130, z: 0 };
+	/** As far as a tile can lean (the cosine of it): about 35 degrees. */
+	const LEAN = 0.82;
+	const JADE = new THREE.Vector3();
+	const AXIS = new THREE.Vector3();
+	const STRAIGHTER = new THREE.Quaternion();
+	const SKY = new THREE.Vector3(0, 1, 0);
+	/** Keeps a tile jade side up: one leaning too far is held there, and its roll taken away. */
+	function holdUpright(b: RAPIER.RigidBody) {
+		const r = b.rotation();
+		PQ.set(r.x, r.y, r.z, r.w);
+		JADE.set(0, -1, 0).applyQuaternion(PQ);
+		if (JADE.y >= LEAN) return;
+		AXIS.crossVectors(JADE, SKY);
+		if (AXIS.lengthSq() < 1e-8) AXIS.set(1, 0, 0);
+		AXIS.normalize();
+		const over = Math.acos(THREE.MathUtils.clamp(JADE.y, -1, 1)) - Math.acos(LEAN);
+		b.setRotation(STRAIGHTER.setFromAxisAngle(AXIS, over).multiply(PQ), false);
+		const w = b.angvel();
+		const rolling = w.x * AXIS.x + w.y * AXIS.y + w.z * AXIS.z;
+		if (rolling < 0)
+			b.setAngvel(
+				{ x: w.x - AXIS.x * rolling, y: w.y - AXIS.y * rolling, z: w.z - AXIS.z * rolling },
+				false
+			);
+	}
+	/**
+	 * Tiles that can't go over would stand in towers, so one more than two high slides off toward
+	 * the open middle of the felt (or, already there, its own way).
+	 */
+	const slideOff = (b: RAPIER.RigidBody, i: number) => {
+		const p = b.translation();
+		const v = b.linvel();
+		if (p.y < REST + T * 1.55 || v.y < -6) return;
+		let dx = -p.x;
+		let dz = (TRAY.z - p.z) / 1.8;
+		const far = Math.hypot(dx, dz);
+		if (far < 0.45) {
+			dx = Math.cos(i * 2.4);
+			dz = Math.sin(i * 2.4);
+		} else {
+			dx /= far;
+			dz /= far;
+		}
+		// Enough to beat the friction beneath it, up to a slow walk.
+		if (v.x * dx + v.z * dz > 4.5) return;
+		const push = b.mass() * 0.85;
+		b.applyImpulse({ x: dx * push, y: 0, z: dz * push }, true);
+	};
 	function stepPhysics(dt: number) {
 		physAcc = Math.min(physAcc + dt, 4 / 120);
 		while (physAcc >= 1 / 120) {
+			for (const t of tiles) if (t.body) t.was = { p: t.body.translation(), q: t.body.rotation() };
 			// How fast each is going just before they meet is how hard they knock.
 			const before = new Map<number, { x: number; y: number; z: number }>();
 			for (const t of tiles)
 				if (t.body && !t.body.isSleeping()) before.set(t.body.collider(0).handle, t.body.linvel());
 			world.step(heard);
+			tiles.forEach((t, i) => {
+				if (!t.body || t.body.isSleeping()) return;
+				holdUpright(t.body);
+				slideOff(t.body, i);
+			});
 			heard.drainCollisionEvents((one, two, started) => {
 				if (!started) return;
 				const still = { x: 0, y: 0, z: 0 };
@@ -1086,6 +1153,12 @@ export async function createTable(
 			}
 			t.g.position.set(p.x, p.y, p.z);
 			t.g.quaternion.set(q.x, q.y, q.z, q.w);
+			// Steps and frames don't line up, so draw the moment between two steps, or it judders.
+			if (t.was && !b.isSleeping()) {
+				const part = physAcc * 120;
+				t.g.position.lerpVectors(WAS_AT.copy(t.was.p), t.g.position, part);
+				t.g.quaternion.slerpQuaternions(WAS_TURN.copy(t.was.q), t.g.quaternion.clone(), part);
+			}
 			shadowFor(t);
 			if (!b.isSleeping()) awake = true;
 		}
@@ -1093,20 +1166,22 @@ export async function createTable(
 	}
 	const PQ = new THREE.Quaternion();
 	const PE = new THREE.Euler();
+	const WAS_AT = new THREE.Vector3();
+	const WAS_TURN = new THREE.Quaternion();
 
 	// The wash: a guided swirl, as pushes on real blocks ---------------------------------------------
 	// Tiles flow around a vortex that follows the circles your finger draws, and are dragged the way
 	// you swipe near your finger. Lift a still finger and they stop at once; lift during a quick
 	// flick and they glide on for a third of a second.
 	const K_SWIRL = 2;
-	const RING_IN = 0.52;
-	const RING_OUT = 1.22;
-	const GLIDE_MS = 330;
+	const RING_IN = 0.6;
+	const RING_OUT = 1.42;
+	const GLIDE_MS = 480;
 	const swirl = { omega: 0, fa: null as number | null };
 	const auto = { on: false, omega: 0 };
 	let glideUntil = 0;
-	/** Tiles are helped upright until then; after it a stuck one is left be, so the table can rest. */
-	let rightUntil = 0;
+	/** When they were last pushed. */
+	let pushedAt = 0;
 	const finger = {
 		down: false,
 		id: null as number | null,
@@ -1134,8 +1209,8 @@ export async function createTable(
 			if (swirl.fa !== null && r > 0.2) {
 				let da = a - swirl.fa;
 				da = Math.atan2(Math.sin(da), Math.cos(da));
-				const fo = Math.max(-5, Math.min(5, da / dt));
-				swirl.omega += (fo - swirl.omega) * (1 - Math.exp(-dt * 28));
+				const fo = Math.max(-4.2, Math.min(4.2, da / dt));
+				swirl.omega += (fo - swirl.omega) * (1 - Math.exp(-dt * 11));
 			}
 			swirl.fa = a;
 			// A still finger means still tiles.
@@ -1152,17 +1227,15 @@ export async function createTable(
 		if (phase === 'wash' && finger.down)
 			wash += (Math.abs(swirl.omega) + Math.hypot(finger.vx, finger.vz) * 0.18) * dt;
 	}
-	const RIGHT_MS = 3000;
 	function swirlPush(dt: number) {
 		updateSwirl(dt);
 		const fsp = finger.down ? Math.hypot(finger.vx, finger.vz) : 0;
 		const active = swirl.omega !== 0 || fsp > 0.3;
 		const gliding = !active && performance.now() < glideUntil;
 		const moving = active || gliding;
-		if (moving) rightUntil = performance.now() + RIGHT_MS;
-		const righting = performance.now() < rightUntil;
+		if (moving) pushedAt = performance.now();
 		// A heap can tremble for ages without going anywhere: past this it's put to sleep.
-		const settled = !moving && performance.now() > rightUntil + 1500;
+		const settled = !moving && performance.now() > pushedAt + 2500;
 		for (const t of tiles) {
 			const b = t.body;
 			if (!b) continue;
@@ -1174,12 +1247,6 @@ export async function createTable(
 			}
 			const r = b.rotation();
 			UP.set(0, 1, 0).applyQuaternion(PQ.set(r.x, r.y, r.z, r.w));
-			// A weighted back: however a tile tumbles, it wants to end up jade side up.
-			if (righting && UP.y > -0.995) {
-				const g = (active ? 4 : 5) * b.mass() * Math.min(2, dt * 60);
-				// Dead flat on its back there's no way to turn, so it gets a nudge.
-				b.applyTorqueImpulse({ x: (UP.y > 0.9 ? 0.4 : UP.z) * g, y: 0, z: -UP.x * g }, true);
-			}
 			const lying = p.y < REST + 0.12 && UP.y < -0.95;
 			if (active) {
 				const cx = p.x;
@@ -1202,32 +1269,23 @@ export async function createTable(
 					dz += finger.vz * wgt;
 				}
 				b.setLinearDamping(0.3);
-				b.setAngularDamping(1.2);
-				const k = 1 - Math.exp(-dt * 24);
+				b.setAngularDamping(3);
+				// They're heavy: it takes them a moment to get going.
+				const k = 1 - Math.exp(-dt * 14);
 				const m = b.mass();
 				b.applyImpulse({ x: (dx - v.x) * k * m, y: 0, z: (dz - v.z) * k * m }, true);
-				// A light turn toward the way it travels.
-				const sp = Math.hypot(v.x, v.z);
-				if (sp > 0.2) {
-					PE.setFromQuaternion(PQ, 'YXZ');
-					let diff = Math.atan2(v.x, v.z) - PE.y;
-					diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-					if (diff > Math.PI / 2) diff -= Math.PI;
-					if (diff < -Math.PI / 2) diff += Math.PI;
-					b.applyTorqueImpulse({ x: 0, y: diff * 0.025 * Math.min(1, sp / 2), z: 0 }, true);
-				}
 			} else if (gliding) {
-				// A flick's glide: the felt slows them over a third of a second.
-				b.setLinearDamping(7);
-				b.setAngularDamping(7);
+				// A flick's glide: the felt slows them over half a second.
+				b.setLinearDamping(4.5);
+				b.setAngularDamping(4.5);
 			} else if (!lying) {
 				// Still in the air, leaning or on its edge: let it finish falling.
 				b.setLinearDamping(1.5);
-				b.setAngularDamping(1.5);
+				b.setAngularDamping(3);
 			} else {
-				// No swirl, no drift: the felt stops them at once.
-				b.setLinearDamping(14);
-				b.setAngularDamping(14);
+				// No swirl, no drift: the felt soon stops them.
+				b.setLinearDamping(9);
+				b.setAngularDamping(9);
 			}
 		}
 		return moving;
@@ -1279,7 +1337,7 @@ export async function createTable(
 	}
 	const target = new THREE.Vector3(0, 0, 0.08);
 	/** Rows sit a little further apart than columns, so each tile's foot shows. */
-	const ROW_GAP = 0.31;
+	const ROW_GAP = 0.36;
 	const COLS = 3;
 	const ROWS = 4;
 	const slots: { x: number; z: number }[] = [];
@@ -1287,13 +1345,13 @@ export async function createTable(
 		for (let c = 0; c < COLS; c++)
 			slots.push({
 				x: (c - (COLS - 1) / 2) * (W + GAP),
-				z: (r - (ROWS - 1) / 2) * (L + ROW_GAP) - 0.46
+				z: (r - (ROWS - 1) / 2) * (L + ROW_GAP) + TRAY.z
 			});
 	const EL = THREE.MathUtils.degToRad(65);
 	const sway = { yaw: 0, pitch: 0, vy: 0, vp: 0 };
 	// What the camera frames: the tray, or the treasure alone (a tile at twice its size), kept in
 	// the band between the page's bar and footer. Changes ease, so the camera never jumps.
-	const GRID_BOX = { hx: 1.8, hz: 3.72, z: TRAY.middle };
+	const GRID_BOX = { hx: 2.06, hz: 4.05, z: TRAY.middle };
 	const TREASURE_SCALE = 2;
 	// Framed with room around it, so it reads at about two and a half times a tile on the board.
 	const TILE_BOX = { hx: W * 1.45 + 0.3, hz: L * 1.45 + 0.3, z: 0.08 };
@@ -1390,7 +1448,7 @@ export async function createTable(
 	// Gentler in light mode, where a deep dim turns the felt muddy.
 	let dimDepth = 0.72;
 	/** The light under a chosen tile: less in light mode, where it washed the felt out. */
-	let glowDepth = 0.6;
+	let glowDepth = 0.2;
 	function applyDim() {
 		table.material.color.copy(feltBase).multiplyScalar(1 - dimDepth * dim);
 		table.material.sheenColor.copy(sheenBase).multiplyScalar(1 - dimDepth * 0.85 * dim);
@@ -1424,7 +1482,7 @@ export async function createTable(
 			srgb(mixRGB(dark ? [20, 70, 62] : [58, 116, 90], g[0], dark ? 0.08 : 0.05)),
 			srgb(dark ? [70, 130, 112] : [120, 170, 140])
 		);
-		glowDepth = dark ? 0.6 : 0.32;
+		glowDepth = dark ? 0.2 : 0.12;
 		dimDepth = dark ? 0.72 : 0.3;
 		feltBase.copy(srgb(felt));
 		sheenBase.copy(srgb(mixRGB(felt, [255, 255, 255], dark ? 0.22 : 0.45)));
@@ -1572,8 +1630,8 @@ export async function createTable(
 	let generation = 0;
 	/** How this game's three rounds land. */
 	let landings: Landing[] = landingsFor();
-	const WASH_NEED = 6;
-	const WASH_VIEW = 1.1;
+	const WASH_NEED = 4.4;
+	const WASH_VIEW = 1.03;
 
 	function state(): TableState {
 		const bySlot = new Map(tiles.filter((t) => t.slot >= 0).map((t) => [t.slot, t]));
@@ -1646,12 +1704,12 @@ export async function createTable(
 		if (round === 1) {
 			Object.assign(cine, { dist: 0.48, pitch: -0.62, yaw: 0.6 });
 			placeCamera();
-			void shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 2600, 150);
+			void shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 3300, 150);
 		} else {
 			const s = round === 2 ? -1 : 1;
 			Object.assign(cine, { dist: 0.78, pitch: -0.3, yaw: 0.4 * s });
 			placeCamera();
-			void shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 1900, 100);
+			void shot({ dist: WASH_VIEW, pitch: 0, yaw: 0 }, 2700, 100);
 		}
 		// Four belong to the inner ring of the swirl and eight to the outer, wherever they land.
 		const drops: Drop[] = land(REDUCE ? 'scatter' : landings[round - 1]);
@@ -1668,7 +1726,7 @@ export async function createTable(
 		});
 		physicsOn = true;
 		physAcc = 0;
-		world.gravity = { x: 0, y: -200, z: 0 };
+		world.gravity = GRAVITY;
 		tiles.forEach((t, i) => {
 			const drop = drops[i];
 			later(
@@ -1689,10 +1747,10 @@ export async function createTable(
 			);
 		});
 		kick();
-		await wait(REDUCE ? 300 : round === 1 ? 2300 : 1500);
+		await wait(REDUCE ? 300 : round === 1 ? 2900 : 2300);
 		if (mine !== generation) return;
 		phase = 'wash';
-		rightUntil = performance.now() + RIGHT_MS;
+		pushedAt = performance.now();
 		changed();
 		kick();
 	}
@@ -1706,7 +1764,7 @@ export async function createTable(
 		swirl.omega = 0;
 		glideUntil = 0;
 		say('');
-		void shot({ dist: 1 }, 700);
+		void shot({ dist: 1 }, 1100);
 		physicsOn = false;
 		const free = slots.map((_, i) => i);
 		const placed: [Tile, number][] = [];
@@ -1750,12 +1808,12 @@ export async function createTable(
 				const q0 = t.g.quaternion.clone();
 				const q = new THREE.Quaternion();
 				return tween(
-					600,
+					900,
 					(p) => {
-						const e = ease.inOut(p);
+						const e = ease.sine(p);
 						t.g.position.set(
 							p0.x + (s.x - p0.x) * e,
-							p0.y + (REST - p0.y) * e + Math.sin(p * Math.PI) * 0.45,
+							p0.y + (REST - p0.y) * e + liftAt(p, 0.45),
 							p0.z + (s.z - p0.z) * e
 						);
 						q.slerpQuaternions(q0, qEnd, e);
@@ -1771,7 +1829,7 @@ export async function createTable(
 							sync(t);
 						}
 					},
-					i * 40
+					i * 65
 				);
 			})
 		);
@@ -1814,7 +1872,6 @@ export async function createTable(
 			if (slot === selectedSaved) {
 				t.flip = 0;
 				t.up = true;
-				t.y = REST + CHOSEN;
 				upTiles = [t];
 				glowUnder(t, 1);
 			}
@@ -1836,18 +1893,17 @@ export async function createTable(
 		rot: 0,
 		s: TRAY.rack.scale
 	});
-	/** A chosen tile stays this far up, lit from beneath, until its partner's found. */
-	const CHOSEN = 0.2;
 	const glowUnder = (t: Tile, amount: number) =>
-		tray?.glow.at(t.x, 0.02, t.z, 2.1, 2.5, glowDepth * amount);
+		tray?.glow.at(t.x, 0.02, t.z, 1.9, 2.3, glowDepth * amount);
 
-	// A graceful turn: the tile lifts first, turns in the air with a soft start and finish, and
-	// settles back down, a touch slower going up than coming back.
-	const FLIP_UP_MS = 440;
-	const FLIP_DOWN_MS = 380;
+	// A turn with weight in it: the tile is slow to leave the felt, turns over at the top, and comes
+	// down gathering speed.
+	const FLIP_UP_MS = 700;
+	const FLIP_DOWN_MS = 620;
 	/** How far through the turn, given how far through the move: it waits for the lift a moment. */
-	const turnAt = (p: number) => ease.sine(Math.min(1, Math.max(0, (p - 0.08) / 0.84)));
-	const liftAt = (p: number, height: number) => Math.pow(Math.sin(p * Math.PI), 0.85) * height;
+	const turnAt = (p: number) => ease.sine(Math.min(1, Math.max(0, (p - 0.12) / 0.8)));
+	const liftAt = (p: number, height: number) =>
+		height * (p < 0.55 ? ease.sine(p / 0.55) : 1 - Math.pow((p - 0.55) / 0.45, 2.2));
 	async function flipUp(t: Tile) {
 		t.busy = true;
 		flips++;
@@ -1855,7 +1911,7 @@ export async function createTable(
 		const f0 = t.flip;
 		await tween(FLIP_UP_MS, (p) => {
 			t.flip = f0 - Math.PI * turnAt(p);
-			t.y = REST + liftAt(p, 0.5) + CHOSEN * turnAt(p);
+			t.y = REST + liftAt(p, 0.62);
 			if (upTiles[0] === t) glowUnder(t, turnAt(p));
 			sync(t);
 		});
@@ -1872,7 +1928,7 @@ export async function createTable(
 			FLIP_DOWN_MS,
 			(p) => {
 				t.flip = Math.PI * turnAt(p);
-				t.y = REST + liftAt(p, 0.38) + CHOSEN * (1 - turnAt(p));
+				t.y = REST + liftAt(p, 0.56);
 				sync(t);
 			},
 			delay
@@ -1911,7 +1967,7 @@ export async function createTable(
 				events.announce(`All three rounds done, in ${flips} flips.`);
 				events.finished(flips);
 				if (rewarding) void dimTo(1, 1100);
-			} else void shot({ dist: 0.93 }, 380).then(() => shot({ dist: 1 }, 900));
+			} else void shot({ dist: 0.96 }, 640).then(() => shot({ dist: 1 }, 1300));
 			const n = gone.size / 2 - 1;
 			if (last && rewarding) {
 				settling = celebrate(a, b, n, true).then(() => {
@@ -1932,17 +1988,17 @@ export async function createTable(
 		} else {
 			events.announce('Not a pair.');
 			keep();
-			await wait(REDUCE ? 500 : 700);
+			await wait(REDUCE ? 500 : 850);
 			if (mine !== generation) return;
 			upTiles = [];
 			const lit = tray?.glow.opacity ?? 0;
 			void tween(FLIP_DOWN_MS, (p) => tray?.glow.fade(lit * (1 - p)));
-			await Promise.all([flipDown(a, 0), flipDown(b, 70)]);
+			await Promise.all([flipDown(a, 0), flipDown(b, 110)]);
 		}
 	}
 	/**
 	 * A pair: they meet over the felt with a flash and a clack, then stand on the rack. The last
-	 * pair of a game lifts away instead, making room for the treasure. Under a second in all, and
+	 * pair of a game lifts away instead, making room for the treasure. About a second and a half in all, and
 	 * you can turn the next tile while it happens.
 	 */
 	async function celebrate(a: Tile, b: Tile, n: number, away: boolean) {
@@ -1950,12 +2006,12 @@ export async function createTable(
 		const pair = [a, b];
 		// Whichever is further left stays on the left, and both stay inside the tray.
 		const sides = a.x === b.x ? [-1, 1] : [Math.sign(a.x - b.x), Math.sign(b.x - a.x)];
-		const mx = THREE.MathUtils.clamp((a.x + b.x) / 2, -0.78, 0.78);
+		const mx = THREE.MathUtils.clamp((a.x + b.x) / 2, -1, 1);
 		// Clear of the words above the table, too.
 		const mz = Math.max((a.z + b.z) / 2, slots[0].z + 0.45);
 		const from = pair.map(({ x, y, z }) => ({ x, y, z }));
 		const lit = tray?.glow.opacity ?? 0;
-		await tween(REDUCE ? 1 : 240, (p) => {
+		await tween(REDUCE ? 1 : 420, (p) => {
 			if (mine !== generation) return;
 			const e = ease.sine(p);
 			pair.forEach((t, k) => {
@@ -1969,13 +2025,13 @@ export async function createTable(
 		if (mine !== generation) return;
 		sounds.pair(n);
 		if (!REDUCE)
-			void tween(420, (p) => {
+			void tween(700, (p) => {
 				if (mine === generation) tray?.burst(mx, mz, p);
 			});
-		await tween(REDUCE ? 1 : 200, (p) => {
+		await tween(REDUCE ? 1 : 260, (p) => {
 			if (mine !== generation) return;
 			for (const t of pair) {
-				t.s = 1 + Math.sin(p * Math.PI) * 0.07;
+				t.s = 1 + Math.sin(p * Math.PI) * 0.04;
 				sync(t);
 			}
 		});
@@ -1983,7 +2039,7 @@ export async function createTable(
 		// The tray's fading for the treasure, so what stood on it goes too.
 		const stood = away ? tiles.filter((t) => t.gone && !pair.includes(t)) : [];
 		if (stood.length)
-			void tween(300, (p) => {
+			void tween(480, (p) => {
 				if (mine !== generation) return;
 				for (const t of stood) {
 					t.s = TRAY.rack.scale * Math.max(0.001, 1 - ease.inOut(p));
@@ -1996,7 +2052,7 @@ export async function createTable(
 				const to = away ? { x: mx + sides[k] * 0.1, y: 4.5, z: mz, s: 0.1 } : onRack(n, Boolean(k));
 				const at = { x: t.x, y: t.y, z: t.z };
 				return tween(
-					380,
+					640,
 					(p) => {
 						if (mine !== generation) return;
 						const e = ease.inOut(p);
@@ -2006,7 +2062,7 @@ export async function createTable(
 						t.s = 1 + (to.s - 1) * e;
 						sync(t);
 					},
-					k * 50
+					k * 90
 				);
 			})
 		);
@@ -2021,7 +2077,7 @@ export async function createTable(
 		keep();
 		changed();
 		// A moment to see the rack full.
-		await wait(700);
+		await wait(900);
 		return newRound();
 	}
 
@@ -2079,10 +2135,10 @@ export async function createTable(
 			kick();
 			return;
 		}
-		void shot({ dist: 1, pitch: 0.12, yaw: 0 }, 1000);
+		void shot({ dist: 1, pitch: 0.12, yaw: 0 }, 1500);
 		// It settles in from above, turning a little as it comes, so the light runs over its bevel.
 		t.busy = true;
-		await tween(1050, (p) => {
+		await tween(1500, (p) => {
 			const e = ease.out(p);
 			t.s = TREASURE_SCALE * (0.82 + 0.18 * e);
 			t.y = REST * t.s + (1 - e) * 2.4;
@@ -2114,7 +2170,7 @@ export async function createTable(
 		inspect.active = false;
 		const rot0 = t.rot;
 		const tilt0 = t.tilt;
-		await tween(420, (p) => {
+		await tween(760, (p) => {
 			const e = ease.inOut(p);
 			t.flip = Math.PI * (1 - e);
 			t.y = TREASURE_REST + Math.sin(p * Math.PI) * 0.6;
@@ -2149,7 +2205,7 @@ export async function createTable(
 		t.busy = true;
 		const from = t.flip;
 		const to = t.up ? Math.PI : 0;
-		await tween(420, (p) => {
+		await tween(760, (p) => {
 			t.flip = from + (to - from) * ease.inOut(p);
 			t.y = TREASURE_REST + Math.sin(p * Math.PI) * 0.4;
 			sync(t);
@@ -2240,8 +2296,8 @@ export async function createTable(
 		}
 		auto.on = true;
 		const way = Math.random() < 0.5 ? -1 : 1;
-		void tween(1700, (p) => {
-			auto.omega = Math.sin(p * Math.PI) * 7 * way;
+		void tween(2600, (p) => {
+			auto.omega = Math.sin(p * Math.PI) * 4.2 * way;
 		}).then(() => {
 			auto.on = false;
 			if (phase === 'wash') void settle();

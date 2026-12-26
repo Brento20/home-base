@@ -7,11 +7,12 @@
 
 export const LOOK = {
 	jade: {
-		roughness: 0.11,
-		clearcoat: 1,
-		clearcoatRoughness: 0.06,
+		// Polished by hands, not glazed: any glossier and a tile flashes white as it turns.
+		roughness: 0.26,
+		clearcoat: 0.5,
+		clearcoatRoughness: 0.26,
 		ior: 1.66,
-		env: 1.9,
+		env: 1.7,
 		sss: 0.2,
 		sssColor: '#2fae78',
 		wrap: 0.5,
@@ -31,8 +32,8 @@ export const LOOK = {
 	},
 	bone: {
 		roughness: 0.42,
-		clearcoat: 0.45,
-		clearcoatRoughness: 0.22,
+		clearcoat: 0.25,
+		clearcoatRoughness: 0.36,
 		ior: 1.5,
 		env: 1.5,
 		grain: 0.3,

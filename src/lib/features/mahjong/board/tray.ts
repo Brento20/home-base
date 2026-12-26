@@ -28,24 +28,87 @@ function rounded(
 	return shape;
 }
 
+/** The timber's planks: four sides of the rail and the rack, one row each in the pictures below. */
+const PLANKS = 5;
+const PLANK = { long: 10, wide: 0.95 };
+
 /**
- * Polished mahogany. The grain follows each side of the rail and meets in a mitre at the corners
- * (`rail`), or runs straight across (the rack). Light sinks into the fibres and comes back amber
- * under a clear coat: a cheap stand-in for real subsurface scattering, which is too heavy here.
+ * The mahogany, worked out once into two pictures (its colour; its height and which way the fibres
+ * lean) rather than for every pixel of every frame. The grain is finer than a pixel, so worked out
+ * live it shimmered whenever the camera moved; a picture has smaller copies of itself to draw from
+ * far away. It's also far less for a phone to do.
  */
-function mahoganyMaterial(rail: boolean) {
+function planePlanks(renderer: THREE.WebGLRenderer) {
+	const picture = (width: number, height: number, body: string) => {
+		const target = new THREE.WebGLRenderTarget(width, height, {
+			depthBuffer: false,
+			generateMipmaps: true,
+			minFilter: THREE.LinearMipmapLinearFilter,
+			magFilter: THREE.LinearFilter
+		});
+		target.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+		const material = new THREE.ShaderMaterial({
+			depthTest: false,
+			depthWrite: false,
+			toneMapped: false,
+			vertexShader:
+				'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+			fragmentShader: `varying vec2 at;
+				${MAHOGANY}
+				void main() {
+					float row = at.y * ${PLANKS}.0;
+					vec3 colour; float height, tilt;
+					mahogany(
+						vec2((at.x - 0.5) * ${PLANK.long.toFixed(1)}, fract(row) * ${PLANK.wide}),
+						floor(row) + 1.0, colour, height, tilt
+					);
+					${body}
+				}`
+		});
+		const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+		quad.frustumCulled = false;
+		const scene = new THREE.Scene();
+		scene.add(quad);
+		const before = renderer.getRenderTarget();
+		renderer.setRenderTarget(target);
+		renderer.render(scene, new THREE.Camera());
+		renderer.setRenderTarget(before);
+		quad.geometry.dispose();
+		material.dispose();
+		return target;
+	};
+	return {
+		// Kept as square roots: it's a dark wood, and eight bits would band.
+		colour: picture(2048, 1024, 'gl_FragColor = vec4(sqrt(colour), 1.0);'),
+		relief: picture(
+			1024,
+			512,
+			'gl_FragColor = vec4(height * 0.5 + 0.6, tilt * 0.25 + 0.5, 0.0, 1.0);'
+		)
+	};
+}
+
+/**
+ * Oiled, hand-rubbed mahogany: a satin sheen rather than a glassy one. The grain follows each side
+ * of the rail and meets in a mitre at the corners (`rail`), or runs straight across (the rack).
+ * Light sinks into the fibres and comes back amber: a cheap stand-in for real subsurface
+ * scattering, which is too heavy here.
+ */
+function mahoganyMaterial(rail: boolean, planks: ReturnType<typeof planePlanks>) {
 	const material = new THREE.MeshPhysicalMaterial({
 		color: '#ffffff',
-		roughness: 0.5,
-		clearcoat: 1,
-		clearcoatRoughness: 0.09,
-		ior: 1.5,
-		envMapIntensity: 1.1,
+		roughness: 0.62,
+		clearcoat: 0.28,
+		clearcoatRoughness: 0.46,
+		ior: 1.45,
+		envMapIntensity: 0.75,
 		// Always see-through capable, so fading for the treasure never recompiles it mid-move.
 		transparent: true
 	});
-	material.customProgramCacheKey = () => `mahogany-${rail ? 'rail' : 'rack'}`;
+	material.customProgramCacheKey = () => `mahogany-2-${rail ? 'rail' : 'rack'}`;
 	material.onBeforeCompile = (shader) => {
+		shader.uniforms.plankColour = { value: planks.colour.texture };
+		shader.uniforms.plankRelief = { value: planks.relief.texture };
 		shader.vertexShader = shader.vertexShader
 			.replace(
 				'#include <common>',
@@ -55,50 +118,63 @@ function mahoganyMaterial(rail: boolean) {
 				'#include <begin_vertex>',
 				'#include <begin_vertex>\nvWoodAt = position; vWoodUp = normal;'
 			);
+		const outer = `vec2(${(TRAY.halfWidth + 0.31).toFixed(3)}, ${OUTER_LONG.toFixed(3)})`;
 		const plank = rail
 			? `vec2 at = vec2(vWoodAt.x, vWoodAt.z + ${(-TRAY.middle).toFixed(3)});
-				vec2 toEdge = vec2(2.12, 4.0) - abs(at);
+				vec2 toEdge = ${outer} - abs(at);
 				bool upright = toEdge.x <= toEdge.y;
-				float mitre = 1.0 - smoothstep(0.004, 0.014, abs(toEdge.x - toEdge.y));
+				float gap = abs(toEdge.x - toEdge.y);
+				float mitre = 1.0 - smoothstep(0.004, 0.014 + fwidth(gap), gap);
 				vec2 grainAt = upright
-					? vec2(vWoodAt.z, vWoodAt.x + vWoodAt.y * sign(at.x))
-					: vec2(vWoodAt.x, vWoodAt.z + vWoodAt.y * sign(at.y));
-				float plankNo = upright ? (at.x > 0.0 ? 1.0 : 2.0) : (at.y > 0.0 ? 3.0 : 4.0);
+					? vec2(at.y, 0.45 - toEdge.x + vWoodAt.y)
+					: vec2(at.x, 0.45 - toEdge.y + vWoodAt.y);
+				float plankNo = upright ? (at.x > 0.0 ? 0.0 : 1.0) : (at.y > 0.0 ? 2.0 : 3.0);
 				float foot = vWoodAt.y;`
 			: `bool upright = false;
 				float mitre = 0.0;
-				vec2 grainAt = vec2(vWoodAt.x, vWoodAt.z + vWoodAt.y);
-				float plankNo = 5.0;
+				vec2 grainAt = vec2(vWoodAt.x, vWoodAt.z + vWoodAt.y + 0.42);
+				float plankNo = 4.0;
 				float foot = vWoodAt.y + 0.12;`;
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
 				'#include <common>',
 				`#include <common>
 				varying vec3 vWoodAt; varying vec3 vWoodUp;
-				float woodHeight, woodTilt; vec3 woodAlong;
-				${MAHOGANY}`
+				uniform sampler2D plankColour, plankRelief;
+				float woodHeight, woodTilt; vec3 woodAlong;`
 			)
 			.replace(
 				'#include <map_fragment>',
 				`${plank}
 				woodAlong = upright ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-				vec3 wood;
-				mahogany(grainAt, plankNo, wood, woodHeight, woodTilt);
+				vec2 inPlank = vec2(
+					grainAt.x / ${PLANK.long.toFixed(1)} + 0.5,
+					(plankNo + clamp(grainAt.y / ${PLANK.wide}, 0.02, 0.98)) / ${PLANKS}.0
+				);
+				// How far the grain moves in a pixel, taken before the mitre splits it: across the
+				// join it would jump, and draw a blurred line.
+				vec2 perX = dFdx(at0), perY = dFdy(at0);
+				vec2 scale = vec2(1.0 / ${PLANK.long.toFixed(1)}, 1.0 / ${(PLANK.wide * PLANKS).toFixed(3)});
+				vec2 gx = (upright ? perX.yx : perX) * scale, gy = (upright ? perY.yx : perY) * scale;
+				vec3 wood = textureGrad(plankColour, inPlank, gx, gy).rgb;
+				wood *= wood;
+				vec2 relief = textureGrad(plankRelief, inPlank, gx, gy).rg;
+				woodHeight = (relief.r - 0.6) * 2.0;
+				woodTilt = (relief.g - 0.5) * 4.0;
 				// Handled for years: the edges have worn paler, and it stays dark down by the felt.
 				float worn = smoothstep(0.45, 0.8, vWoodUp.y) * (1.0 - smoothstep(0.9, 0.995, vWoodUp.y));
-				wood = mix(wood, wood * 1.5 + vec3(0.03, 0.008, 0.002), worn * 0.5);
+				wood = mix(wood, wood * 1.5 + vec3(0.03, 0.008, 0.002), worn * 0.4);
 				wood *= mix(0.45, 1.0, smoothstep(0.0, 0.2, foot));
-				diffuseColor.rgb = wood * (1.0 - mitre * 0.6) * 1.5;`
+				diffuseColor.rgb = wood * (1.0 - mitre * 0.6) * 1.38;`.replace(
+					'vec2 perX',
+					'vec2 at0 = vec2(vWoodAt.x + vWoodAt.y, vWoodAt.z + vWoodAt.y);\n				vec2 perX'
+				)
 			)
 			.replace(
-				'#include <normal_fragment_maps>',
-				`{
-					vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-					vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
-					float det = dot(sx, r1);
-					vec3 slope = sign(det) * (dFdx(woodHeight) * r1 + dFdy(woodHeight) * r2);
-					normal = normalize(abs(det) * normal - 0.0028 * slope);
-				}`
+				'#include <roughnessmap_fragment>',
+				`#include <roughnessmap_fragment>
+				// The open grain is drier than the wood around it.
+				roughnessFactor = clamp(roughnessFactor - woodHeight * 0.1, 0.4, 0.9);`
 			)
 			.replace(
 				'#include <lights_fragment_end>',
@@ -110,11 +186,11 @@ function mahoganyMaterial(rail: boolean) {
 					vec3 toLight = directionalLights[0].direction;
 					vec3 halfway = normalize(toLight + normalize(vViewPosition));
 					float along = dot(fibre, halfway);
-					float shimmer = pow(max(1.0 - along * along, 0.0), 9.0);
+					float shimmer = pow(max(1.0 - along * along, 0.0), 6.0);
 					float facing = dot(up, toLight);
 					float lit = clamp(dot(reflectedLight.directDiffuse, vec3(0.4)) / max(dot(diffuseColor.rgb, vec3(0.4)), 0.001), 0.0, 2.0);
 					vec3 amber = pow(max(diffuseColor.rgb, 0.0), vec3(0.62)) * vec3(1.0, 0.40, 0.15);
-					reflectedLight.directDiffuse += amber * shimmer * lit * 0.5;
+					reflectedLight.directDiffuse += amber * shimmer * lit * 0.34;
 					float wrap = clamp((facing + 0.55) / 1.55, 0.0, 1.0) - clamp(facing, 0.0, 1.0);
 					reflectedLight.indirectDiffuse += amber * vec3(1.0, 0.5, 0.35) * wrap * 0.4;
 				}
@@ -124,9 +200,17 @@ function mahoganyMaterial(rail: boolean) {
 	return material;
 }
 
+/** From the middle of the tray to its outside edge, along (the rack takes the front). */
+const OUTER_LONG = TRAY.halfLength + 0.655;
+
 const DUST = 70;
 
-export function createTray(scene: THREE.Scene, random: () => number) {
+export function createTray(
+	scene: THREE.Scene,
+	random: () => number,
+	renderer: THREE.WebGLRenderer
+) {
+	const planks = planePlanks(renderer);
 	const group = new THREE.Group();
 	const flat = (mesh: THREE.Mesh, x: number, y: number, z: number) => {
 		mesh.rotation.x = -Math.PI / 2;
@@ -142,7 +226,7 @@ export function createTray(scene: THREE.Scene, random: () => number) {
 	nap.wrapS = nap.wrapT = THREE.RepeatWrapping;
 	nap.colorSpace = THREE.SRGBColorSpace;
 	nap.anisotropy = 8;
-	nap.repeat.set(1.3, 2.633);
+	nap.repeat.set((TRAY.halfWidth * 2 + 0.34) / 3.05, (OUTER_LONG * 2 - 0.26) / 2.94);
 	const felt = new THREE.MeshPhysicalMaterial({
 		map: nap,
 		bumpMap: nap,
@@ -153,15 +237,26 @@ export function createTray(scene: THREE.Scene, random: () => number) {
 		transparent: true
 	});
 	const feltMesh = flat(
-		new THREE.Mesh(new THREE.PlaneGeometry(3.96, 7.74), felt),
+		new THREE.Mesh(new THREE.PlaneGeometry(TRAY.halfWidth * 2 + 0.34, OUTER_LONG * 2 - 0.26), felt),
 		0,
 		0,
 		TRAY.middle
 	);
 	feltMesh.receiveShadow = true;
 
-	const rail = rounded(new THREE.Shape(), 2.08, -3.7, 4.22, 0.4) as THREE.Shape;
-	rail.holes.push(rounded(new THREE.Path(), 1.9, -3.52, 4.04, 0.28));
+	const wide = TRAY.halfWidth;
+	const long = OUTER_LONG - 0.04;
+	const middle = -TRAY.middle;
+	const rail = rounded(
+		new THREE.Shape(),
+		wide + 0.27,
+		middle - long,
+		middle + long,
+		0.4
+	) as THREE.Shape;
+	rail.holes.push(
+		rounded(new THREE.Path(), wide + 0.09, middle - long + 0.18, middle + long - 0.18, 0.28)
+	);
 	const railShape = new THREE.ExtrudeGeometry(rail, {
 		depth: 0.18,
 		bevelEnabled: true,
@@ -171,14 +266,14 @@ export function createTray(scene: THREE.Scene, random: () => number) {
 		curveSegments: 14
 	});
 	railShape.rotateX(-Math.PI / 2);
-	const railMesh = new THREE.Mesh(railShape, mahoganyMaterial(true));
+	const railMesh = new THREE.Mesh(railShape, mahoganyMaterial(true, planks));
 
 	const bar = new THREE.ExtrudeGeometry(
-		rounded(new THREE.Shape(), 1.68, -0.34, 0.34, 0.12) as THREE.Shape,
+		rounded(new THREE.Shape(), wide - 0.13, -0.37, 0.37, 0.12) as THREE.Shape,
 		{ depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 }
 	);
 	bar.rotateX(-Math.PI / 2);
-	const rack = new THREE.Mesh(bar, mahoganyMaterial(false));
+	const rack = new THREE.Mesh(bar, mahoganyMaterial(false, planks));
 	rack.position.z = TRAY.rack.z;
 	for (const mesh of [railMesh, rack]) mesh.castShadow = mesh.receiveShadow = true;
 	group.add(feltMesh, railMesh, rack);
@@ -189,7 +284,7 @@ export function createTray(scene: THREE.Scene, random: () => number) {
 		roughness: 1,
 		transparent: true
 	});
-	const wellShape = new THREE.PlaneGeometry(0.4, 0.5);
+	const wellShape = new THREE.PlaneGeometry(0.45, 0.56);
 	for (let i = 0; i < 6; i++) {
 		const mesh = flat(new THREE.Mesh(wellShape, well), rackX(i), 0.072, TRAY.rack.z);
 		mesh.renderOrder = 1;
@@ -273,7 +368,7 @@ export function createTray(scene: THREE.Scene, random: () => number) {
 		/** A pair meeting at x, z: a flash that spreads and a little dust. p runs 0 to 1. */
 		burst(x: number, z: number, p: number) {
 			const e = 1 - Math.pow(1 - p, 3);
-			flash.at(x, 0.9, z, 3.4 + e * 1.6, 3 + e * 1.6, 0.85 * (1 - p));
+			flash.at(x, 0.9, z, 3.4 + e * 1.6, 3 + e * 1.6, 0.34 * (1 - p));
 			ways.forEach(([angle, speed, up], i) =>
 				places.setXYZ(
 					i,
@@ -283,7 +378,7 @@ export function createTray(scene: THREE.Scene, random: () => number) {
 				)
 			);
 			places.needsUpdate = true;
-			dustMaterial.opacity = 1 - p * p;
+			dustMaterial.opacity = 0.55 * (1 - p * p);
 			dust.visible = p < 1;
 		},
 		/** Puts every light out (the table being cleared mid-move). */
@@ -301,7 +396,7 @@ export function createTray(scene: THREE.Scene, random: () => number) {
 			railMesh.castShadow = rack.castShadow = opacity > 0.5;
 		},
 		dispose() {
-			for (const texture of [nap, light]) texture.dispose();
+			for (const texture of [nap, light, planks.colour, planks.relief]) texture.dispose();
 			for (const material of [...fading, well, dustMaterial]) material.dispose();
 		}
 	};

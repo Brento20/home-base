@@ -72,8 +72,9 @@ void main() {
 	vec3 c = wood * 1.5 * (1.0 + worn * 0.35) * (0.3 + 1.7 * facing)
 		+ amber * shimmer * facing * 0.55 + amber * vec3(1.0, 0.5, 0.35) * wrap * 0.5;
 	vec3 mirrored = reflect(-eye, normalize(mix(shape, normal, 0.35)));
-	float window = smoothstep(0.8, 0.94, dot(mirrored, normalize(vec3(-0.3, -0.85, 0.55))));
-	c += vec3(1.0, 0.93, 0.82) * window * (0.24 + (0.04 + 0.5 * pow(1.0 - shape.z, 3.0)) * 0.8);
+	// Satin, not glass: a wide soft light, as on the game's tray.
+	float window = smoothstep(0.55, 1.0, dot(mirrored, normalize(vec3(-0.3, -0.85, 0.55))));
+	c += vec3(1.0, 0.93, 0.82) * window * (0.07 + 0.12 * pow(1.0 - shape.z, 3.0));
 	c *= (1.0 - mitre * 0.5) * mix(0.55, 1.0, smoothstep(0.0, 2.2, inner(p)));
 	c *= vec3(0.74, 0.72, 0.66);
 	c = c / (1.0 + c * 0.25);
