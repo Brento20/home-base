@@ -2364,18 +2364,36 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	await page.getByText('Break it down', { exact: true }).click();
 	await expect(page.getByLabel('Part 2')).toHaveValue('Save up for materials');
 	await expect(page.getByLabel('One small step')).toHaveValue('Watch one how-to');
+	// The phone's own back goes to the first screen, and leaving altogether keeps what's there.
+	await page.goBack();
+	await expect(page.locator('#goal-title')).toHaveValue('lear lead light glass making');
+	await page.getByRole('link', { name: 'Your goal' }).click();
+	await page.getByRole('link', { name: /^Set a \d{4} goal/ }).click();
+	await expect(page.locator('#goal-title')).toHaveValue('lear lead light glass making');
+	await next.click();
+	await expect(page.getByLabel('Part 2')).toHaveValue('Save up for materials');
 	await page.getByRole('button', { name: 'Back' }).click();
 	await page.locator('#goal-title').fill(`Swim a kilometre ${run}`);
 	await next.click();
 	await expect(heading).toHaveText(`Swim a kilometre ${run}`);
+	await expect(heading).toBeFocused();
+	// A blank step says so, until there's something in it.
+	await page.getByRole('button', { name: 'Paint the first eye' }).click();
+	await expect(page.getByText('Give it one small step.')).toBeVisible();
+	const breakDown = page.getByText('Break it down', { exact: true });
+	if (await breakDown.isVisible()) {
+		await breakDown.click();
+		await expect(page.getByText('Give it one small step.')).toHaveCount(0);
+	}
 	await page.getByLabel('One small step').fill('Swim ten laps');
+	await expect(page.getByText('Give it one small step.')).toHaveCount(0);
 	await page.locator('label.day', { hasText: '2' }).first().click();
 	await expect(page.getByLabel('Remind me at')).toBeHidden();
-	await page.getByText('Reminder', { exact: true }).click();
+	await page.getByText('Days and reminder', { exact: true }).click();
 	await page.getByLabel(/^Remind me at/).fill('07:00');
-	await page.getByText('First stop', { exact: true }).click();
+	await page.getByText('First milestone', { exact: true }).click();
 	await page.getByLabel(/^By the end of/).fill('Swim 500 metres');
-	await page.getByText('Why', { exact: true }).click();
+	await page.getByText('Why it matters', { exact: true }).click();
 	await page.getByLabel(/^Why it matters/).fill('For the lake at Easter');
 	await expect(page.getByText('Share with home')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Paint the first eye' }).click();
@@ -2481,6 +2499,10 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await page.getByLabel('Rough price of Rail pass').fill('520');
 	await expect(page.getByText('About $670 still to get')).toBeVisible();
 	await page.getByText('Got it').first().click();
+	await expect(page.getByText('About $520 still to get')).toBeVisible();
+	// Slipping out before saving doesn't lose it.
+	await page.getByRole('link', { name: 'Your goal' }).click();
+	await page.getByRole('link', { name: /^What you’ll need/ }).click();
 	await expect(page.getByText('About $520 still to get')).toBeVisible();
 	await expect(page.getByRole('switch', { name: /Change my savings pot/ })).not.toBeChecked();
 	await page.getByRole('button', { name: 'Save', exact: true }).click();

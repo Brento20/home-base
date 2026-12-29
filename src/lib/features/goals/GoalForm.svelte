@@ -6,9 +6,10 @@
 	 * where every goal starts out private. It's one form either way, so without JavaScript the two
 	 * screens simply stack.
 	 */
-	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { pick } from '#lib/copy/pick.js';
+	import { pushState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { GOALS } from '#lib/copy/voice.js';
 	import {
 		centsToInput,
@@ -22,6 +23,7 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
 	import SaveDock from '#lib/ui/SaveDock.svelte';
+	import { keepUnfinished, takeUnfinished } from '#lib/ui/unfinished.js';
 	import type { FieldErrors } from '#lib/types.js';
 	import Daruma from './Daruma.svelte';
 	import type { GoalField, GoalInput } from './form.js';
@@ -136,11 +138,11 @@
 		why: Boolean(start.why)
 	});
 	const EXTRAS = [
+		['reminder', 'Days and reminder'],
 		['parts', 'Break it down'],
-		['reminder', 'Reminder'],
 		['money', 'Savings'],
-		['stop', 'First stop'],
-		['why', 'Why']
+		['stop', 'First milestone'],
+		['why', 'Why it matters']
 	] as const;
 
 	let picked = $state.raw<Idea | null>(null);
@@ -161,7 +163,13 @@
 	);
 	const n = $derived(Number(times));
 
-	let onStep = $state(false);
+	/** The second screen is a step in the phone's history, so its own back goes to the first. */
+	const onStep = $derived(Boolean(page.state.goalStep));
+	let heading2 = $state<HTMLElement>();
+	// A new screen, so that's where the keyboard and a screen reader should be.
+	$effect(() => {
+		if (onStep) heading2?.focus({ preventScroll: true });
+	});
 	let enhanced = $state(false);
 	onMount(() => {
 		enhanced = true;
@@ -211,20 +219,67 @@
 		why: 'why'
 	};
 	$effect(() => {
-		const wrong = Object.keys(errors) as GoalField[];
-		if (!wrong.length) return;
+		const bad = Object.keys(errors) as GoalField[];
+		if (!bad.length) return;
 		untrack(() => {
-			onStep = !wrong.includes('title');
-			for (const field of wrong) {
+			if (onStep && bad.includes('title')) history.back();
+			for (const field of bad) {
 				const extra = EXTRA_OF[field];
 				if (extra) open[extra] = true;
 			}
 		});
 	});
 
-	// One line, not a reel: a place to start fills this in, and a reel only clears for typing.
-	const titleHint = pick(GOALS.titles);
-	const saving = save();
+	const saving = save({
+		answered: (result) => {
+			if (result.type === 'redirect' || result.type === 'success') done = true;
+		}
+	});
+
+	// Leaving halfway keeps what's there for when they're back.
+	let done = false;
+	const KEPT = 'goal';
+	const answers = () => ({
+		title,
+		why,
+		step,
+		times,
+		counts,
+		weekdays,
+		remindAt,
+		milestone,
+		treat,
+		pot,
+		kept,
+		parts,
+		partsFor,
+		open,
+		picked
+	});
+	const left = untrack(() => (guided ? takeUnfinished<ReturnType<typeof answers>>(KEPT) : null));
+	function restore(left: ReturnType<typeof answers>) {
+		({ title, why, step, times, counts, weekdays, remindAt, milestone, treat } = left);
+		({ pot, kept, parts, partsFor, open, picked } = left);
+	}
+	if (left) restore(left);
+	onDestroy(() => {
+		if (guided && !done && title.trim())
+			keepUnfinished(KEPT, { ...$state.snapshot(answers()), picked });
+	});
+
+	/** An answer that's been changed isn't wrong any more, until it's sent again. */
+	let fixed = $state<GoalField[]>([]);
+	$effect(() => {
+		void errors;
+		fixed = [];
+	});
+	// The step can also be filled by a tap, a part or the AI.
+	const wrong = (field: GoalField) =>
+		fixed.includes(field) || (field === 'step' && step.trim()) ? undefined : errors[field];
+	function oninput(event: Event) {
+		const { name } = event.target as HTMLInputElement;
+		if (name in errors) fixed.push(name as GoalField);
+	}
 
 	function next() {
 		// Parts suggested for the last thing they typed.
@@ -242,7 +297,7 @@
 			if (picked.money === 'pot' && !pot) open.money = false;
 			picked = null;
 		}
-		onStep = true;
+		pushState('', { goalStep: true });
 		window.scrollTo({ top: 0 });
 	}
 
@@ -262,10 +317,10 @@
 </script>
 
 {#if stepping && onStep}
-	<PageHeader back={saving.busy ? back : { name: 'Back', onclick: () => (onStep = false) }} />
+	<PageHeader back={saving.busy ? back : { name: 'Back', onclick: () => history.back() }} />
 	<div class="set-out">
 		<Daruma eyes={0} size={96} tippable arrives />
-		<h1 class="page-title">{title}</h1>
+		<h1 class="page-title" tabindex="-1" bind:this={heading2}>{title}</h1>
 	</div>
 	{#if assist && title !== picked?.title}{@render assist(title)}{/if}
 {:else}
@@ -281,23 +336,23 @@
 	novalidate
 	use:enhance={saving.enhance}
 	{onkeydown}
+	{oninput}
 >
 	{#if goalId}<input type="hidden" name="goalId" value={goalId} />{/if}
 
 	<div class="fields" class:hidden={!showGoal}>
 		<label class="field">
-			<span class="field-label" class:visually-hidden={stepping}>The goal</span>
+			<span class="field-label">{stepping ? 'Type it, or tap one to start' : 'The goal'}</span>
 			<input
 				id="goal-title"
 				class="field-input"
 				name="title"
 				bind:value={title}
-				placeholder={titleHint}
 				maxlength={TITLE_MAX}
 				autocomplete="off"
-				aria-invalid={errors.title ? 'true' : undefined}
+				aria-invalid={wrong('title') ? 'true' : undefined}
 			/>
-			{#if errors.title}<span class="field-error">{errors.title}</span>{/if}
+			{#if wrong('title')}<span class="field-error">{wrong('title')}</span>{/if}
 		</label>
 		{#if stepping}
 			<div class="suggestions" role="group" aria-label="Or start from one of these">
@@ -320,22 +375,28 @@
 				class="field-input"
 				name="step"
 				bind:value={step}
-				placeholder={hints.step}
+				placeholder={guided ? undefined : hints.step}
 				maxlength={STEP_MAX}
 				autocomplete="off"
-				aria-invalid={errors.step ? 'true' : undefined}
+				aria-invalid={wrong('step') ? 'true' : undefined}
 			/>
-			{#if errors.step}<span class="field-error">{errors.step}</span>{/if}
+			{#if wrong('step')}<span class="field-error">{wrong('step')}</span>{/if}
 		</label>
 		{#if guided && suggested.length && !open.parts}
 			<div class="suggestions" role="group" aria-label="Or pick one">
 				{#each suggested as other (other)}
-					<button type="button" class="suggestion" onclick={() => (step = other)}>{other}</button>
+					<button
+						type="button"
+						class="suggestion"
+						onclick={() => {
+							step = other;
+						}}>{other}</button
+					>
 				{/each}
 			</div>
 		{/if}
 		<fieldset class="field">
-			<legend class="field-label">Times a week, even a bad week</legend>
+			<legend class="field-label">How many times a week, even in a bad one?</legend>
 			<div class="days">
 				{#each [1, 2, 3, 4, 5, 6, 7] as value (value)}
 					<label class="day" class:on={n === value}>
@@ -353,7 +414,7 @@
 			<span class="field-hint" aria-live="polite"
 				>{n > 5 ? 'That leaves no room for a bad day. You can always go over.' : ''}</span
 			>
-			{#if errors.times}<span class="field-error">{errors.times}</span>{/if}
+			{#if wrong('times')}<span class="field-error">{wrong('times')}</span>{/if}
 		</fieldset>
 
 		{#if guided}
@@ -442,10 +503,10 @@
 					type="time"
 					name="remindAt"
 					bind:value={remindAt}
-					aria-invalid={errors.remindAt ? 'true' : undefined}
+					aria-invalid={wrong('remindAt') ? 'true' : undefined}
 				/>
 				<span class="field-hint">Needs notifications on, in Preferences.</span>
-				{#if errors.remindAt}<span class="field-error">{errors.remindAt}</span>{/if}
+				{#if wrong('remindAt')}<span class="field-error">{wrong('remindAt')}</span>{/if}
 			</label>
 		</div>
 
@@ -461,7 +522,7 @@
 						bind:value={pot}
 						placeholder="0"
 						autocomplete="off"
-						aria-invalid={errors.pot ? 'true' : undefined}
+						aria-invalid={wrong('pot') ? 'true' : undefined}
 					/>
 				</span>
 				<span class="field-hint" aria-live="polite"
@@ -469,7 +530,7 @@
 						? `About ${formatMoneyShort(weekly)} a week by the end of December.`
 						: 'A pot in Money to fill as you go. Only you see it.'}</span
 				>
-				{#if errors.pot}<span class="field-error">{errors.pot}</span>{/if}
+				{#if wrong('pot')}<span class="field-error">{wrong('pot')}</span>{/if}
 			</label>
 			<label class="field" class:hidden={stepping && picked?.money === 'pot' && !kept}>
 				<span class="field-label">Each time saves me about</span>
@@ -482,11 +543,11 @@
 						bind:value={kept}
 						placeholder="0"
 						autocomplete="off"
-						aria-invalid={errors.kept ? 'true' : undefined}
+						aria-invalid={wrong('kept') ? 'true' : undefined}
 					/>
 				</span>
 				<span class="field-hint">What a usual night out costs, say. Only you see the tally.</span>
-				{#if errors.kept}<span class="field-error">{errors.kept}</span>{/if}
+				{#if wrong('kept')}<span class="field-error">{wrong('kept')}</span>{/if}
 			</label>
 		</div>
 
@@ -500,9 +561,9 @@
 					placeholder={hints.stop}
 					maxlength={MILESTONE_MAX}
 					autocomplete="off"
-					aria-invalid={errors.milestone ? 'true' : undefined}
+					aria-invalid={wrong('milestone') ? 'true' : undefined}
 				/>
-				{#if errors.milestone}<span class="field-error">{errors.milestone}</span>{/if}
+				{#if wrong('milestone')}<span class="field-error">{wrong('milestone')}</span>{/if}
 			</label>
 			<label class="field">
 				<span class="field-label">And to celebrate, I’ll</span>
@@ -513,9 +574,9 @@
 					placeholder={GOALS.treat}
 					maxlength={TREAT_MAX}
 					autocomplete="off"
-					aria-invalid={errors.treat ? 'true' : undefined}
+					aria-invalid={wrong('treat') ? 'true' : undefined}
 				/>
-				{#if errors.treat}<span class="field-error">{errors.treat}</span>{/if}
+				{#if wrong('treat')}<span class="field-error">{wrong('treat')}</span>{/if}
 			</label>
 		</div>
 
@@ -528,11 +589,15 @@
 				placeholder={GOALS.why}
 				maxlength={WHY_MAX}
 				autocomplete="off"
-				aria-invalid={errors.why ? 'true' : undefined}
+				aria-invalid={wrong('why') ? 'true' : undefined}
 			/>
-			{#if errors.why}<span class="field-error">{errors.why}</span>{/if}
+			{#if wrong('why')}<span class="field-error">{wrong('why')}</span>{/if}
 		</label>
 
+		<!-- Days first: deciding when is the extra most likely to help. -->
+		<p class="field-label optional" class:hidden={Object.values(open).every(Boolean)}>
+			{guided ? 'Optional, now or later' : 'Optional'}
+		</p>
 		<div class="extras" class:hidden={Object.values(open).every(Boolean)}>
 			{#each EXTRAS.filter(([name]) => name !== 'parts' || open.parts || suggestions.length) as [name, label] (name)}
 				<input
@@ -577,7 +642,7 @@
 {#if stepping && !onStep}
 	<ActionDock>
 		<button type="button" class="button-primary act next" disabled={!title.trim()} onclick={next}
-			>Next</button
+			>Next: one small step</button
 		>
 	</ActionDock>
 {:else}
@@ -601,6 +666,7 @@
 
 	.fields.hidden,
 	.field.hidden,
+	.optional.hidden,
 	.extras.hidden {
 		display: none;
 	}
@@ -679,6 +745,15 @@
 		background: var(--colour-accent-soft);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
 		color: var(--colour-accent);
+	}
+
+	/* The label belongs to the chips under it. */
+	.optional {
+		margin: 0 0 calc(var(--space-s) - var(--space-l));
+	}
+
+	.set-out h1:focus {
+		outline: none;
 	}
 
 	.days {

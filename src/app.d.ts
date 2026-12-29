@@ -29,7 +29,10 @@ declare global {
 		}
 		// interface Error {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** On a goal's second screen, so the phone's own back goes to the first (GoalForm). */
+			goalStep?: boolean;
+		}
 		// The Worker's bindings (the AI rate limiter) come from 'cloudflare:workers'
 		// (src/lib/server/background.ts): the adapter doesn't pass `platform` here.
 	}

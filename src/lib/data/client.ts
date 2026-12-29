@@ -1,4 +1,5 @@
 import { browser, version } from '$app/env';
+import { forgetUnfinished } from '#lib/ui/unfinished.js';
 import { QueryClient } from '@tanstack/svelte-query';
 import { persistQueryClient } from '@tanstack/query-persist-client-core';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
@@ -242,6 +243,7 @@ export async function keepOnPhone(personId: string) {
 export async function forgetData({ onPhone = false } = {}) {
 	queryClient.removeQueries();
 	if (!onPhone || !browser) return;
+	forgetUnfinished();
 	stopSaving?.();
 	stopSaving = null;
 	try {

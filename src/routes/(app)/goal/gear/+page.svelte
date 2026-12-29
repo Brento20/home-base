@@ -4,7 +4,7 @@
 	 * it's got, and turned into the goal's savings pot or put on a list if they'd like. Yours alone
 	 * until it's on a list.
 	 */
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import {
 		centsToInput,
@@ -19,6 +19,7 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
 	import SaveDock from '#lib/ui/SaveDock.svelte';
+	import { keepUnfinished, takeUnfinished } from '#lib/ui/unfinished.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -39,7 +40,15 @@
 	const toNeed = ({ name, price, got }: Row): Need => ({ name, cents: parseMoney(price), got });
 	const blank = () => toRow({ name: '', cents: null, got: false });
 
-	const start = untrack(() => data.goal.gear ?? []);
+	// Leaving without saving keeps the list for when they're back: the AI's took a while to find.
+	const KEPT = untrack(() => `gear:${data.goal.id}`);
+	const saved = untrack(() => data.goal.gear ?? []);
+	const start = takeUnfinished<Need[]>(KEPT) ?? saved;
+	let done = false;
+	onDestroy(() => {
+		const now = rows.filter((row) => row.name.trim()).map(toNeed);
+		if (!done && JSON.stringify(now) !== JSON.stringify(saved)) keepUnfinished(KEPT, now);
+	});
 	let rows = $state<Row[]>(start.length ? start.map(toRow) : [blank()]);
 
 	const found = $derived(form && 'found' in form ? form.found : null);
@@ -67,7 +76,11 @@
 	let toList = $state(false);
 	let listName = $state('Things to get');
 	const toGet = $derived(rows.filter((row) => row.name.trim() && !row.got).length);
-	const saving = save();
+	const saving = save({
+		answered: (result) => {
+			if (result.type === 'redirect' || result.type === 'success') done = true;
+		}
+	});
 	const from = $derived(
 		found?.sources.length
 			? `Added, with prices from ${new Intl.ListFormat('en-AU').format(found.sources)}.`

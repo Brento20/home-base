@@ -362,13 +362,6 @@ export const TRAINING = {
 
 /** Goals for the year (features/goals). About what's next; a missed week is never told off. */
 export const GOALS = {
-	titles: [
-		'Run the City2Surf without walking',
-		'Read more than the back of the cereal box',
-		'Learn to swim like I’m at Summer Bay',
-		'Cook more, Uber Eats less',
-		'Finally learn guitar'
-	],
 	why: 'Because I’ve wanted to for years',
 	note: 'What helped? What got in the way?',
 	treat: 'Go out for the good dumplings',
