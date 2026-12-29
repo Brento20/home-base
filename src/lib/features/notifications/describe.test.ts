@@ -151,6 +151,9 @@ describe('goal reminders', () => {
 			title: 'A nudge for your goal',
 			body: '1 done this week. Another, if today suits.'
 		});
+		expect(describeNotification(facts('goal_reminder', { detail: '3:24:year' }), 'UTC').body).toBe(
+			'3 done this year. Another, if today suits.'
+		);
 		expect(
 			describeNotification(facts('goal_reminder', { subject: 'Swim', detail: 'look_back' }), 'UTC')
 				.title

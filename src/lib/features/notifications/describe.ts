@@ -180,14 +180,15 @@ export function describeNotification(facts: NotificationFacts, timeZone: string)
 		case 'task_reminder':
 			return { title: `Reminder: ${said}`, body: `Due ${dueDay(facts.startsAt)}` };
 		case 'goal_reminder': {
-			// "look_back" on the 1st of the month, else "1:3", done and planned this week.
+			// "look_back" on the 1st of the month, else "1:3", done and planned this week, or "1:3:month".
 			if (facts.detail === 'look_back')
 				return { title: 'How did last month go?', body: 'A minute to look back on your goal.' };
-			const done = Number(facts.detail.split(':')[0]);
+			const [count, , per = 'week'] = facts.detail.split(':');
+			const done = Number(count);
 			// Never the goal or its step: phones light up on the kitchen table, and goals are private.
 			return {
 				title: 'A nudge for your goal',
-				body: done ? `${done} done this week. Another, if today suits.` : 'Only if today suits.'
+				body: done ? `${done} done this ${per}. Another, if today suits.` : 'Only if today suits.'
 			};
 		}
 	}

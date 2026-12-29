@@ -19,7 +19,8 @@
 		type Goal
 	} from './goal.js';
 	import { hintsFor } from './hints.js';
-	import { endOf, monthName, reviewLine, timesAWeek } from './words.js';
+	import { TIMES_MAX } from './pace.js';
+	import { endOf, monthName, reviewLine, howOften } from './words.js';
 
 	let { goal, month, today }: { goal: Goal; month: string; today: string } = $props();
 
@@ -27,17 +28,19 @@
 	let answer = $state<string>(untrack(() => review(goal, month, today).suggests));
 	const saving = save();
 	const pace = (to: 'easier' | 'more') => {
-		const text = timesAWeek(timesAfter(goal.times, to));
+		const text = howOften(timesAfter(goal.times, to, goal.per), goal.per);
 		return `${text[0].toUpperCase()}${text.slice(1)}`;
 	};
 	const options = $derived([
-		{ value: 'keep', label: 'Keep going', line: `Same step, ${timesAWeek(goal.times)}` },
+		{ value: 'keep', label: 'Keep going', line: `Same step, ${howOften(goal.times, goal.per)}` },
 		{
 			value: 'easier',
 			label: 'Make it easier',
 			line: goal.times > 1 ? `${pace('easier')} instead` : 'Shrink the step itself, next'
 		},
-		...(goal.times < 7 ? [{ value: 'more', label: 'Step it up', line: pace('more') }] : [])
+		...(goal.times < TIMES_MAX[goal.per ?? 'week']
+			? [{ value: 'more', label: 'Step it up', line: pace('more') }]
+			: [])
 	]);
 </script>
 

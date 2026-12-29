@@ -68,7 +68,7 @@ describe('a goal through the year', () => {
 		await updateGoal(locals, id, { ...input, shared: true });
 		const [seen] = await homeGoals(locals);
 		expect(Object.keys(seen).sort()).toEqual(
-			['done', 'profileId', 'reached', 'step', 'times', 'title', 'year'].sort()
+			['done', 'per', 'profileId', 'reached', 'step', 'times', 'title', 'year'].sort()
 		);
 
 		at('2027-02-02');

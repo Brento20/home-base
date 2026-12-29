@@ -5,14 +5,14 @@
  */
 import { formatMoneyShort, parseMoney } from '#lib/features/expenses/money.js';
 import { POT_MAX_CENTS, type Goal, type Need } from './goal.js';
-import { kindOf } from './hints.js';
+import { kindOf, type Kind } from './hints.js';
 
 export const GEAR_MAX = 20;
 export const NEED_MAX = 60;
 
-/** Goals that could take some buying. Reading, resting and drinking less don't need a shop. */
-export const needsGear = (title: string) =>
-	!['drinking', 'mind', 'read', 'save'].includes(kindOf(title) ?? '');
+/** Goals that could take some buying. Quitting, resting and seeing people don't need a shop. */
+const BUYS: (Kind | null)[] = [null, 'craft', 'learn', 'work', 'move', 'cook', 'trip'];
+export const needsGear = (title: string) => BUYS.includes(kindOf(title));
 
 /** What's still to get, in whole dollars (rounded up, because guesses run low). */
 export function costOf(gear: Need[]): number {

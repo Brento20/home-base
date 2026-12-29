@@ -66,6 +66,8 @@ export interface Goal {
 	moreSteps: string[];
 	/** How many times a week, now. */
 	times: number;
+	/** What that's counted over. */
+	per: Per;
 	/** Earlier paces, oldest first: `times` for weeks starting before `before`. */
 	earlierTimes: { before: string; times: number }[];
 	counts: Counts;
@@ -118,7 +120,8 @@ export interface SharedGoal {
 	title: string;
 	step: string;
 	times: number;
-	/** Done this week. */
+	per: Per;
+	/** Done this week, or month or year when that's how it's counted. */
 	done: number;
 	/** They got there: both eyes painted. */
 	reached: boolean;
@@ -135,6 +138,11 @@ export const TREAT_MAX = 120;
 /** The most a pot can hold, and the most a usual night can cost. The database holds the same. */
 export const POT_MAX_CENTS = 100_000_000;
 export const KEPT_MAX_CENTS = 1_000_000;
+
+/** What `times` is counted over. A copy an older version left on the phone only knew weeks. */
+export type Per = 'week' | 'month' | 'year';
+export const PERS: Per[] = ['week', 'month', 'year'];
+export const perOf = (goal: { per?: Per }): Per => goal.per ?? 'week';
 
 const yearOf = (date: string) => Number(date.slice(0, 4));
 const monthOf = (date: string) => Number(date.slice(5, 7));
@@ -168,18 +176,27 @@ export function inviteYear(goals: Goal[], declined: number | null, today: string
 	return declined === year || goals.some((goal) => goal.year === year) ? null : year;
 }
 
-/** How many times a week the goal asked for in the week starting `monday`. */
+/** The first day of the week, month or year `today` is in. */
+export function spanStart(per: Per, today: string): string {
+	if (per === 'week') return startOfWeekISO(today);
+	return per === 'month' ? `${today.slice(0, 7)}-01` : `${today.slice(0, 4)}-01-01`;
+}
+
+/** How many times the goal asked for in the week (or month) starting `monday`. */
 export function timesIn(goal: Pick<Goal, 'times' | 'earlierTimes'>, monday: string): number {
 	return goal.earlierTimes.find((pace) => monday < pace.before)?.times ?? goal.times;
 }
 
 /** The earlier paces once `times` changes from this week on. Weeks gone keep what they had. */
 export function withNewTimes(
-	goal: Pick<Goal, 'times' | 'earlierTimes' | 'startsOn'>,
+	goal: Pick<Goal, 'times' | 'earlierTimes' | 'startsOn'> & { per?: Per },
 	times: number,
-	today: string
-): Pick<Goal, 'times' | 'earlierTimes'> {
-	const monday = startOfWeekISO(today);
+	today: string,
+	per: Per = perOf(goal)
+): Pick<Goal, 'times' | 'earlierTimes' | 'per'> {
+	// Counted another way altogether: the old numbers mean nothing now. A year has only the one.
+	if (per !== perOf(goal) || per === 'year') return { per, times, earlierTimes: [] };
+	const monday = spanStart(per, today);
 	const last = goal.earlierTimes.at(-1);
 	if (
 		times === goal.times ||
@@ -188,8 +205,12 @@ export function withNewTimes(
 		// Changed twice in a week: the weeks before already have theirs.
 		last?.before === monday
 	)
-		return { times, earlierTimes: goal.earlierTimes };
-	return { times, earlierTimes: [...goal.earlierTimes, { before: monday, times: goal.times }] };
+		return { per, times, earlierTimes: goal.earlierTimes };
+	return {
+		per,
+		times,
+		earlierTimes: [...goal.earlierTimes, { before: monday, times: goal.times }]
+	};
 }
 
 export interface Week {
@@ -211,6 +232,9 @@ function weekFrom(goal: Goal, monday: string, today: string): Week {
 	const times = timesIn(goal, monday);
 	const state = (): Week['state'] => {
 		if (monday > today) return 'ahead';
+		// Counted by the month or year, a week isn't good or bad: only on, off or gone.
+		if (perOf(goal) !== 'week')
+			return goal.weeksOff.includes(monday) ? 'off' : sunday >= today ? 'now' : 'part';
 		if (done >= times) return 'good';
 		// They got there: nothing's asked of the weeks from then on.
 		if (goal.reachedOn && sunday >= goal.reachedOn)
@@ -225,6 +249,33 @@ function weekFrom(goal: Goal, monday: string, today: string): Week {
 
 export const thisWeek = (goal: Goal, today: string): Week =>
 	weekFrom(goal, startOfWeekISO(today), today);
+
+/** How it's going in the week, month or year it's counted by. */
+export function progress(goal: Goal, today: string) {
+	const per = perOf(goal);
+	const from = spanStart(per, today);
+	const until = per === 'week' ? addDays(from, 6) : today;
+	const done = goal.days.filter((day) => day >= from && day <= until).length;
+	const times = timesIn(goal, from);
+	return { per, done, times, met: done >= times };
+}
+
+/** Its months from the one it starts in, for a goal that isn't counted by the week. */
+export function monthsOf(goal: Goal, today: string) {
+	const months: { month: string; done: number; times: number; past: boolean; ahead: boolean }[] =
+		[];
+	for (let at = monthOf(goal.startsOn); at <= 12; at++) {
+		const month = `${goal.year}-${two(at)}-01`;
+		months.push({
+			month,
+			done: goal.days.filter((day) => day.slice(0, 7) === month.slice(0, 7)).length,
+			times: timesIn(goal, month),
+			past: month.slice(0, 7) < today.slice(0, 7),
+			ahead: month > today
+		});
+	}
+	return months;
+}
 
 /** Every week of the goal's year, from the one it starts in. */
 export function weeksOf(goal: Goal, today: string): Week[] {
@@ -261,13 +312,17 @@ export const hasStarted = (goal: Goal, today: string) =>
 	!gettingReady(goal) && goal.startsOn <= today;
 export const isOver = (goal: Goal, today: string) => yearOf(today) > goal.year;
 
-/** Whether today is a day for it: a usual day, or with none picked, any day it's still needed. */
+/**
+ * Whether today is a day for it: a usual day, or with none picked, any day it's still needed. By
+ * the month or year that would be every day for months, so it's Sundays (as claim_goal_reminders).
+ */
 export function isDayFor(goal: Goal, today: string): boolean {
 	const week = thisWeek(goal, today);
 	if (goal.reachedOn || !hasStarted(goal, today) || isOver(goal, today)) return false;
 	if (goal.skipped.includes(today)) return false;
-	if (goal.days.includes(today) || week.state === 'good' || week.state === 'off') return false;
+	if (goal.days.includes(today) || week.state === 'off' || progress(goal, today).met) return false;
 	const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+	if (!goal.weekdays.length && perOf(goal) !== 'week') return weekday === 0;
 	return !goal.weekdays.length || goal.weekdays.includes(weekday);
 }
 
@@ -286,10 +341,13 @@ export function feelsHeavy(goal: Goal, today: string): boolean {
 	if (goal.easedOn && today < addDays(goal.easedOn, QUIET_DAYS)) return false;
 	const now = thisWeek(goal, today);
 	if (now.state === 'off') return false;
-	const since = addDays(today, -13);
+	// Asked about once a week, it takes longer to say no three times.
+	const weekly = perOf(goal) === 'week';
+	const since = addDays(today, weekly ? -13 : -27);
 	const lately = (days: string[]) => days.filter((day) => day >= since && day <= today).length;
 	const skips = lately(goal.skipped);
 	if (skips >= 3 && skips > lately(goal.days)) return true;
+	if (!weekly) return false;
 	const last = weeksOf(goal, today)
 		.filter((week) => week.monday < now.monday)
 		.slice(-2);
@@ -318,6 +376,8 @@ export interface Review {
 	month: string;
 	good: number;
 	of: number;
+	/** How many were done, for a goal that isn't counted by the week. */
+	done?: number;
 	/** What we'd do. */
 	suggests: Answer;
 }
@@ -328,6 +388,16 @@ export interface Review {
  * not a person who's too slack.
  */
 export function review(goal: Goal, month: string, today: string): Review {
+	if (perOf(goal) !== 'week') {
+		const months = monthsOf(goal, today);
+		const { done = 0, times = 0 } = months.find((entry) => entry.month === month) ?? {};
+		// By the year it's the pace so far that says, and only once there should be one or two.
+		const part = Number(month.slice(5, 7)) / 12;
+		const sofar = goal.days.filter((day) => day.slice(0, 7) <= month.slice(0, 7)).length;
+		const behind =
+			perOf(goal) === 'month' ? done * 2 < times : sofar * 2 < Math.floor(goal.times * part);
+		return { month, good: 0, of: 0, done, suggests: behind ? 'easier' : 'keep' };
+	}
 	const { good, of } = tally(
 		weeksOf(goal, today).filter((week) => week.monday.slice(0, 7) === month.slice(0, 7))
 	);
@@ -335,7 +405,11 @@ export function review(goal: Goal, month: string, today: string): Review {
 }
 
 /** The pace an answer sets. */
-export function timesAfter(times: number, answer: Answer): number {
+export function timesAfter(times: number, answer: Answer, per: Per = 'week'): number {
+	if (per === 'year') {
+		if (answer === 'easier') return Math.max(1, Math.floor(times * 0.75));
+		return answer === 'more' ? Math.min(366, Math.ceil(times * 1.25)) : times;
+	}
 	if (answer === 'easier') return Math.max(1, times - 1);
 	if (answer === 'more') return Math.min(7, times + 1);
 	return times;

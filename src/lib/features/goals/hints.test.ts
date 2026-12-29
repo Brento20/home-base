@@ -15,7 +15,17 @@ describe('hints', () => {
 		expect(kindOf('Learn to cook')).toBe('cook');
 		expect(kindOf('Save $5000')).toBe('save');
 		expect(kindOf('Drink less')).toBe('drinking');
-		expect(kindOf('Go to more live music')).toBeNull();
+		expect(kindOf('Go to more live music')).toBe('out');
+		expect(kindOf('Write a book')).toBe('write');
+		expect(kindOf('Cook less')).toBeNull();
+		expect(kindOf('Quit smoking')).toBe('quit');
+		expect(kindOf('Quit my job')).toBe('job');
+		expect(kindOf('Stop buying clothes')).toBe('spend');
+		expect(kindOf('Pay off my credit card')).toBe('spend');
+		expect(kindOf('Lose 10 kilos')).toBe('eat');
+		expect(kindOf('Less screen time')).toBe('screen');
+		expect(kindOf('Visit Mum')).toBe('people');
+		expect(kindOf('Do a handstand')).toBeNull();
 	});
 
 	it('never offers exercise to a goal that is not about it', () => {

@@ -5,6 +5,7 @@
  */
 import type { Goal, Part } from './goal.js';
 import { kindOf, type Kind } from './hints.js';
+import { paceIn } from './pace.js';
 
 const part = ([title, step]: [string, string]): Part => ({ title, step, doneOn: null });
 
@@ -47,9 +48,44 @@ const PARTS: Record<Kind, [string, string][]> = {
 		['Make it a habit', 'Read ten pages'],
 		['Finish the list', 'Read ten pages']
 	],
+	write: [
+		['Work out the idea', 'Jot down one idea'],
+		['Write a rough first go', 'Write for 15 minutes'],
+		['Make it better', 'Fix up one page'],
+		['Show someone', 'Pick someone to read it']
+	],
+	job: [
+		['Work out what I want', 'Look at what’s out there'],
+		['Get my resume ready', 'Spend 20 minutes on my resume'],
+		['Talk to people', 'Message one person'],
+		['Put my hand up', 'Spend 30 minutes on one application']
+	],
+	spend: [
+		['See where it all goes', 'Look at one bill'],
+		['Pick what to cut back', 'Cancel or swap one thing'],
+		['Chip away at it', 'Put a bit towards it']
+	],
+	tidy: [
+		['Start somewhere small', 'Clear one drawer'],
+		['One room at a time', 'Tidy for 15 minutes'],
+		['Find a home for the rest', 'Take one bag to the op shop']
+	],
+	trip: [
+		['Pick where and when', 'Spend 20 minutes looking'],
+		['Save up for it', 'Put some money away'],
+		['Book the big things', 'Sort one booking'],
+		['Plan the fun bits', 'Find one thing to do there']
+	],
 	// Not projects with an end to them, and a list of stages would only be pressure.
 	drinking: [],
-	mind: []
+	mind: [],
+	quit: [],
+	eat: [],
+	sleep: [],
+	screen: [],
+	balance: [],
+	people: [],
+	out: []
 };
 
 const ANYTHING: [string, string][] = [
@@ -61,6 +97,9 @@ const ANYTHING: [string, string][] = [
 
 /** Parts to start from, to change or bin. None for goals that aren't something you finish. */
 export function suggestedParts(title: string): Part[] {
+	// "Read 24 books" is already in parts, and a part's step would change what's being counted.
+	const pace = paceIn(title);
+	if (pace && pace.per !== 'week') return [];
 	const kind = kindOf(title);
 	return (kind ? PARTS[kind] : ANYTHING).map(part);
 }

@@ -11,12 +11,15 @@ import {
 	POT_MAX_CENTS,
 	STEP_MAX,
 	STEPS_MAX,
+	PERS,
 	TITLE_MAX,
 	TREAT_MAX,
 	WHY_MAX,
 	type Counts,
-	type Goal
+	type Goal,
+	type Per
 } from './goal.js';
+import { TIMES_MAX } from './pace.js';
 
 export type GoalInput = Pick<
 	Goal,
@@ -25,6 +28,7 @@ export type GoalInput = Pick<
 	| 'step'
 	| 'moreSteps'
 	| 'times'
+	| 'per'
 	| 'counts'
 	| 'weekdays'
 	| 'remindAt'
@@ -44,6 +48,7 @@ export const EMPTY_GOAL: GoalInput = {
 	step: '',
 	moreSteps: [],
 	times: 2,
+	per: 'week',
 	counts: 'taps',
 	weekdays: [],
 	remindAt: null,
@@ -90,6 +95,8 @@ function partsIn(form: FormData): Goal['parts'] {
 export function parseGoalForm(form: FormData) {
 	const text = (name: string) => String(form.get(name) ?? '').trim();
 	const counts = text('counts') as Counts;
+	const said = text('per') as Per;
+	const per = PERS.includes(said) ? said : 'week';
 	const [step = '', ...moreSteps] = stepsIn(form);
 	const input: GoalInput = {
 		title: text('title'),
@@ -97,6 +104,7 @@ export function parseGoalForm(form: FormData) {
 		step,
 		moreSteps,
 		times: Number(text('times')),
+		per,
 		counts: COUNTS.includes(counts) ? counts : 'taps',
 		weekdays: [...new Set(form.getAll('weekdays').map(Number))]
 			.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
@@ -117,8 +125,9 @@ export function parseGoalForm(form: FormData) {
 	if (input.why.length > WHY_MAX) errors.why = long(WHY_MAX);
 	if (!input.step) errors.step = 'Give it one small step.';
 	else if (input.step.length > STEP_MAX) errors.step = long(STEP_MAX);
-	if (!Number.isInteger(input.times) || input.times < 1 || input.times > 7)
-		errors.times = 'Pick how many times a week.';
+	if (!Number.isInteger(input.times) || input.times < 1 || input.times > TIMES_MAX[per])
+		errors.times =
+			per === 'year' ? `Pick a number up to ${TIMES_MAX.year}.` : `Pick how many times a ${per}.`;
 	if (input.remindAt && !isValidTime(input.remindAt))
 		errors.remindAt = 'That time doesn’t look right.';
 	if (input.milestone.length > MILESTONE_MAX) errors.milestone = long(MILESTONE_MAX);

@@ -37,9 +37,11 @@
 		TREAT_MAX,
 		WHY_MAX,
 		type Counts,
-		type Part
+		type Part,
+		type Per
 	} from './goal.js';
 	import { potOf, themeOf } from './helpers.js';
+	import { paceIn, TIMES_MAX } from './pace.js';
 	import { suggestedParts } from './parts.js';
 	import { countsFor, hintsFor, suits } from './hints.js';
 	import { IDEAS, type Idea } from './ideas.js';
@@ -98,6 +100,7 @@
 	/** Other steps that would do as well. */
 	let more = $state([...(start.moreSteps ?? [])]);
 	let times = $state(String(start.times));
+	let per = $state<Per>(start.per ?? 'week');
 	let counts = $state<Counts>(start.counts);
 	let weekdays = $state([...start.weekdays]);
 	let remindAt = $state(start.remindAt ?? '');
@@ -196,6 +199,31 @@
 		(picked?.steps ?? hints.steps).filter((other) => other !== step && !more.includes(other))
 	);
 	const n = $derived(Number(times));
+	const PER_LABELS = $derived([
+		['week', 'A week'],
+		['month', 'A month'],
+		['year', `In ${year}`]
+	] as const);
+
+	/** The goal its own words last answered how often for, and the step that came with it. */
+	let paced = $state<{ title: string; step: string } | null>(null);
+	/** "Read 24 books" says how often already, so that's filled in. Typed over, it goes again. */
+	function setPace() {
+		if (paced?.title === title) return;
+		const found = paceIn(title);
+		if (step === paced?.step) step = '';
+		if (found) {
+			({ per } = found);
+			times = String(found.times);
+			// What leads up to a book isn't what's being counted.
+			if (per !== 'week' && step === picked?.step) step = '';
+			if (!step.trim()) step = found.step;
+		} else if (paced) {
+			({ per } = start);
+			times = String(start.times);
+		}
+		paced = found && { title, step: found.step };
+	}
 
 	/** The second screen is a step in the phone's history, so its own back goes to the first. */
 	const onStep = $derived(Boolean(page.state.goalStep));
@@ -228,6 +256,8 @@
 			step = idea.begins && !idea.steps ? '' : idea.step;
 			more = [];
 			times = String(idea.times);
+			per = 'week';
+			paced = null;
 			counts = idea.counts;
 			if (picked?.money === 'pot' && !pot) open.money = false;
 			if (idea.money === 'pot') open.money = true;
@@ -252,6 +282,10 @@
 			title = filled.title ?? title;
 			step = filled.step ?? step;
 			times = String(filled.times ?? times);
+			per = filled.per ?? per;
+			// Their own number, whatever the AI made of it.
+			const said = paceIn(title);
+			if (said) ({ per, times } = { per: said.per, times: String(said.times) });
 			pot = filled.potCents ? box(filled.potCents) : pot;
 			kept = filled.keptCents ? box(filled.keptCents) : kept;
 			if (pot || kept) open.money = true;
@@ -297,6 +331,8 @@
 		step,
 		more,
 		times,
+		per,
+		paced,
 		counts,
 		weekdays,
 		remindAt,
@@ -312,7 +348,7 @@
 	const left = untrack(() => (guided ? takeUnfinished<ReturnType<typeof answers>>(KEPT) : null));
 	function restore(left: ReturnType<typeof answers>) {
 		({ title, why, step, more, times, counts, weekdays, remindAt, milestone, treat } = left);
-		({ pot, kept, parts, partsFor, open, picked } = left);
+		({ pot, kept, parts, partsFor, open, picked, per, paced } = left);
 	}
 	if (left) restore(left);
 	onDestroy(() => {
@@ -347,10 +383,13 @@
 			if (step === picked.step) step = '';
 			more = [];
 			times = String(start.times);
+			({ per } = start);
+			paced = null;
 			counts = start.counts;
 			if (picked.money === 'pot' && !pot) open.money = false;
 			picked = null;
 		}
+		setPace();
 		pushState('', { goalStep: true });
 		window.scrollTo({ top: 0 });
 	}
@@ -442,7 +481,11 @@
 	<div class="fields" class:only={opens} class:hidden={!showStep}>
 		<div class="field" bind:this={stepBoxes}>
 			<label class="field-label" for="goal-step"
-				>{more.length ? 'Small steps' : 'One small step'}</label
+				>{per !== 'week'
+					? 'What counts as one?'
+					: more.length
+						? 'Small steps'
+						: 'One small step'}</label
 			>
 			<div class="part-list">
 				<div class="part">
@@ -472,7 +515,9 @@
 					</div>
 				{/each}
 			</div>
-			{#if more.length}<span class="field-hint">Any one of them counts for the day.</span>{/if}
+			{#if more.length}<span class="field-hint"
+					>Any one of them counts{per === 'week' ? ' for the day' : ''}.</span
+				>{/if}
 			{#if wrong('step')}<span class="field-error">{wrong('step')}</span>{/if}
 			{#if enhanced && more.length < STEPS_MAX - 1}
 				<button type="button" class="button-quiet add-step" onclick={() => addStep()}
@@ -490,23 +535,59 @@
 			</div>
 		{/if}
 		<fieldset class="field">
-			<legend class="field-label">How many times a week, even in a bad one?</legend>
-			<div class="days">
-				{#each [1, 2, 3, 4, 5, 6, 7] as value (value)}
-					<label class="day" class:on={n === value}>
-						<input
-							class="visually-hidden"
+			<legend class="field-label"
+				>{per === 'week'
+					? 'How many times a week, even in a bad one?'
+					: per === 'month'
+						? 'How many times a month?'
+						: `How many in ${year}?`}</legend
+			>
+			{#if per === 'year'}
+				<input
+					class="field-input how-many"
+					name="times"
+					aria-label="How many in {year}"
+					inputmode="numeric"
+					autocomplete="off"
+					maxlength="3"
+					bind:value={times}
+					aria-invalid={wrong('times') ? 'true' : undefined}
+				/>
+			{:else}<div class="days">
+					{#each [1, 2, 3, 4, 5, 6, 7] as value (value)}
+						<label class="day" class:on={n === value}>
+							<input
+								class="visually-hidden"
+								type="radio"
+								name="times"
+								value={String(value)}
+								bind:group={times}
+							/>
+							<span>{value}</span>
+						</label>
+					{/each}
+				</div>{/if}
+			<div class="choice-pills over" role="group" aria-label="Counted over">
+				{#each PER_LABELS as [value, label] (value)}
+					<label class="choice-pill"
+						><input
+							class="hidden-input"
 							type="radio"
-							name="times"
-							value={String(value)}
-							bind:group={times}
-						/>
-						<span>{value}</span>
-					</label>
+							name="per"
+							{value}
+							bind:group={per}
+							onchange={() => {
+								if (Number(times) > TIMES_MAX[per] || per === 'year')
+									times = per === 'year' ? '12' : '2';
+							}}
+						/>{label}</label
+					>
 				{/each}
 			</div>
 			<span class="field-hint" aria-live="polite"
-				>{n > 5 ? 'That leaves no room for a bad day. You can always go over.' : ''}</span
+				>{per === 'week' && n > 5
+					? 'That leaves no room for a bad day. You can always go over.'
+					: ''}</span
 			>
 			{#if wrong('times')}<span class="field-error">{wrong('times')}</span>{/if}
 		</fieldset>
@@ -534,7 +615,10 @@
 			</fieldset>
 		{/if}
 
-		<fieldset class="field extra parts" class:off={off('parts')}>
+		<fieldset
+			class="field extra parts"
+			class:off={off('parts') || !(open.parts || suggestions.length)}
+		>
 			<legend class="field-label">One part at a time</legend>
 			<div class="part-list">
 				{#each parts as part, index (part)}
@@ -595,7 +679,10 @@
 					bind:value={remindAt}
 					aria-invalid={wrong('remindAt') ? 'true' : undefined}
 				/>
-				<span class="field-hint">Needs notifications on, in Preferences.</span>
+				<span class="field-hint"
+					>{per !== 'week' && !weekdays.length ? 'With no days picked, that’s Sundays. ' : ''}Needs
+					notifications on, in Preferences.</span
+				>
 				{#if wrong('remindAt')}<span class="field-error">{wrong('remindAt')}</span>{/if}
 			</label>
 		</div>
@@ -710,8 +797,8 @@
 				<span>
 					Share with home
 					<span class="sub"
-						>Off, it’s just you. On, everyone at home sees the goal, the first step and your week,
-						but never money.</span
+						>Off, it’s just you. On, everyone at home sees the goal, the first step and how it’s
+						going, but never money.</span
 					>
 				</span>
 				<input
@@ -940,6 +1027,14 @@
 	.day:has(input:focus-visible) span {
 		outline: 2px solid var(--colour-accent);
 		outline-offset: 2px;
+	}
+
+	.how-many {
+		max-width: 120px;
+	}
+
+	.over {
+		margin-top: var(--space-s);
 	}
 
 	.remind-at {

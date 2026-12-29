@@ -18,6 +18,7 @@
 		reviewMonth,
 		thisWeek,
 		type Goal,
+		progress,
 		stepsOf
 	} from './goal.js';
 	import { countLine, monthName, weekLine } from './words.js';
@@ -38,6 +39,7 @@
 		done && !goal.days.includes(today) ? { ...goal, days: [...goal.days, today] } : goal
 	);
 	const week = $derived(thisWeek(live, today));
+	const now = $derived(progress(live, today));
 	const started = $derived(hasStarted(goal, today));
 	/** It's been hard to get to: it asks, instead of asking for more. */
 	const heavy = $derived(!done && feelsHeavy(goal, today));
@@ -57,7 +59,7 @@
 	const skipping = save();
 	const eyebrow = $derived(
 		started && !asking
-			? `Your goal · ${countLine(week.done, week.times)}`
+			? `Your goal · ${countLine(now.done, now.times, now.per)}`
 			: `Your ${goal.year} goal`
 	);
 	/** How many other steps would do, while the first is what the card says. */
@@ -95,12 +97,7 @@
 {#if compact}
 	<div class="row" class:done>
 		<a href="/goal">
-			<Daruma
-				eyes={eyesOf(goal)}
-				size={30}
-				rocks={live.days.length}
-				whole={week.state === 'good'}
-			/>
+			<Daruma eyes={eyesOf(goal)} size={30} rocks={live.days.length} whole={now.met} />
 			<span class="row-text">{title}<span class="row-line">{eyebrow}</span></span>
 		</a>
 		{@render skip()}
@@ -112,12 +109,7 @@
 		<a class="cover" href="/goal" aria-label="{label ?? 'Your goal'}: {title}"></a>
 		<div class="body">
 			<span class="doll"
-				><Daruma
-					eyes={eyesOf(goal)}
-					size={76}
-					rocks={live.days.length}
-					whole={week.state === 'good'}
-				/></span
+				><Daruma eyes={eyesOf(goal)} size={76} rocks={live.days.length} whole={now.met} /></span
 			>
 			<span class="when caption-label">{eyebrow}</span>
 			<span class="title"

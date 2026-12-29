@@ -7,8 +7,8 @@
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import { formatTimeOfDay } from '#lib/time.js';
 	import Daruma from './Daruma.svelte';
-	import { gettingReady, hasStarted, isOver, thisWeek, type Goal, stepsOf } from './goal.js';
-	import { daysLine, monthName, timesAWeek } from './words.js';
+	import { gettingReady, hasStarted, isOver, progress, type Goal, stepsOf } from './goal.js';
+	import { daysLine, monthName, howOften } from './words.js';
 
 	interface Props {
 		goal: Goal;
@@ -52,7 +52,7 @@
 			size={148}
 			tippable
 			rocks={goal.days.length}
-			whole={thisWeek(goal, today).state === 'good'}
+			whole={progress(goal, today).met}
 			onup={gotUp}
 		/>
 		<span class="caption-label eyebrow"
@@ -60,8 +60,8 @@
 		>
 		<h2 class="title">{goal.title}</h2>
 		<p class="sub">
-			{steps.length > 1 ? 'Any one of these' : goal.step}, {timesAWeek(goal.times)}{goal.weekdays
-				.length
+			{steps.length > 1 ? 'Any one of these' : goal.step}, {howOften(goal.times, goal.per)}{goal
+				.weekdays.length
 				? `, usually ${daysLine(goal.weekdays)}`
 				: ''}.{goal.remindAt ? ` Nudge at ${formatTimeOfDay(goal.remindAt)}.` : ''}
 		</p>

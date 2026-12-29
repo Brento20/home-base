@@ -13,6 +13,7 @@ import {
 	isOver,
 	milestoneDate,
 	milestoneDue,
+	progress,
 	reviewMonth,
 	SKIPS_KEPT_DAYS,
 	startFor,
@@ -41,6 +42,7 @@ interface GoalRow {
 	why: string;
 	step: string;
 	times: number;
+	per?: Goal['per'];
 	earlier_times: Goal['earlierTimes'];
 	counts: Goal['counts'];
 	weekdays: number[];
@@ -74,6 +76,7 @@ const toGoal = (row: GoalRow): Goal => ({
 	why: row.why,
 	step: row.step,
 	times: row.times,
+	per: row.per ?? 'week',
 	earlierTimes: row.earlier_times,
 	counts: row.counts,
 	weekdays: row.weekdays,
@@ -190,7 +193,8 @@ export async function homeGoals(locals: App.Locals): Promise<SharedGoal[]> {
 				title: goal.title,
 				step: goal.step,
 				times: goal.times,
-				done: thisWeek(goal, today).done,
+				per: goal.per,
+				done: progress(goal, today).done,
 				reached: Boolean(goal.reachedOn)
 			}));
 	}
@@ -212,6 +216,7 @@ const columns = (input: GoalInput) => ({
 	step: input.step,
 	more_steps: input.moreSteps,
 	times: input.times,
+	per: input.per,
 	counts: input.counts,
 	weekdays: input.weekdays,
 	remind_at: input.remindAt,
@@ -348,7 +353,7 @@ export async function updateGoal(locals: App.Locals, id: string, input: GoalInpu
 	const newStop = input.milestone !== goal.milestone && milestoneDue(goal, today);
 	await changeGoal(locals, id, {
 		...input,
-		...withNewTimes(goal, input.times, today),
+		...withNewTimes(goal, input.times, today, input.per),
 		milestoneBy: !input.milestone ? null : newStop ? milestoneDate(from) : goal.milestoneBy
 	});
 }
@@ -378,7 +383,7 @@ export async function setGear(
 /** Ticks a day (this week's, up to today), or takes the tick back. */
 export async function tickGoal(locals: App.Locals, id: string, day: string, done: boolean) {
 	const goal = await getGoal(locals, id);
-	if (!canTick(goal, day, todayISO())) error(400, 'Only this week’s days can be ticked.');
+	if (!canTick(goal, day, todayISO())) error(400, 'Only recent days can be ticked.');
 	// Did it after all.
 	if (done && goal.skipped.includes(day))
 		await changeGoal(locals, id, { skipped: goal.skipped.filter((entry) => entry !== day) });
@@ -463,7 +468,7 @@ export async function goEasy(locals: App.Locals, id: string, to: 'smaller' | 'br
 	const { monday } = thisWeek(goal, today);
 	const change: Change = { easedOn: today };
 	if (to === 'smaller')
-		Object.assign(change, withNewTimes(goal, timesAfter(goal.times, 'easier'), today));
+		Object.assign(change, withNewTimes(goal, timesAfter(goal.times, 'easier', goal.per), today));
 	if (to === 'break')
 		change.weeksOff = [...new Set([...goal.weeksOff, monday, addDays(monday, 7)])];
 	await changeGoal(locals, id, change);
@@ -505,7 +510,7 @@ export async function checkInGoal(
 	// Already answered (on another phone, or twice): once is enough, or the pace would drop twice.
 	if (reviewMonth(goal, today) !== month) return;
 
-	const change: Change = withNewTimes(goal, timesAfter(goal.times, answer), today);
+	const change: Change = withNewTimes(goal, timesAfter(goal.times, answer, goal.per), today);
 	if (milestone !== null && milestoneDue(goal, today)) {
 		change.milestone = milestone;
 		change.milestoneBy = milestone ? milestoneDate(today) : null;
@@ -548,6 +553,7 @@ export async function letGoalGo(locals: App.Locals, id: string): Promise<boolean
 			step: 'Put some money away',
 			moreSteps: [],
 			times: 1,
+			per: 'week',
 			earlierTimes: [],
 			counts: 'taps',
 			weekdays: [],

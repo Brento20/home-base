@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Goals people at home have chosen to share: the goal, the step and this week's count, and
+	 * Goals people at home have chosen to share: the goal, the step and how it's going, and
 	 * nothing else (no why, notes or days). Yours opens; theirs is just to cheer on.
 	 */
 	import Avatar from '#lib/ui/Avatar.svelte';
@@ -35,7 +35,7 @@
 				? 'got there'
 				: goal.year > year
 					? `starts in ${goal.year}`
-					: countLine(goal.done, goal.times)}</span
+					: countLine(goal.done, goal.times, goal.per)}</span
 		></span
 	>
 	<Daruma eyes={goal.reached ? 2 : 1} size={38} />

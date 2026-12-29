@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * This week's seven days, Monday first: tap one to say you did it, tap again to take it back.
+	 * This week's seven days, Monday first (last week's too when it's counted by the month or year): tap one to say you did it, tap again to take it back.
 	 * Days still to come can't be ticked, and a day the app counted by itself (a workout, a
 	 * dinner) stays counted. A week can be taken off, so a holiday or the flu isn't a miss.
 	 */
@@ -8,9 +8,17 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import { save, SaveEach } from '#lib/ui/save.svelte.js';
 	import { addDays, formatDayLabel } from '#lib/time.js';
-	import { isDayFor, thisWeek, type Goal, stepsOf } from './goal.js';
+	import { isDayFor, perOf, progress, stepsOf, thisWeek, type Goal } from './goal.js';
 	import { themeOf } from './helpers.js';
-	import { canTick, countLine, DAY_NAMES, monthLine, weekLine, WEEK_ORDER } from './words.js';
+	import {
+		canTick,
+		countLine,
+		DAY_NAMES,
+		monthLine,
+		tickableFrom,
+		weekLine,
+		WEEK_ORDER
+	} from './words.js';
 
 	let { goal, today }: { goal: Goal; today: string } = $props();
 
@@ -22,10 +30,11 @@
 	const resting = save();
 	const skipping = save();
 
-	const monday = $derived(thisWeek(goal, today).monday);
+	const first = $derived(tickableFrom(goal, today));
+	const weekly = $derived(perOf(goal) === 'week');
 	const days = $derived(
-		WEEK_ORDER.map((weekday, index) => {
-			const date = addDays(monday, index);
+		(weekly ? WEEK_ORDER : [...WEEK_ORDER, ...WEEK_ORDER]).map((weekday, index) => {
+			const date = addDays(first, index);
 			const done = ticks.pending(date) ?? goal.days.includes(date);
 			return {
 				date,
@@ -41,23 +50,28 @@
 	const live = $derived({
 		...goal,
 		days: [
-			...goal.days.filter((day) => day < monday),
+			...goal.days.filter((day) => day < first),
 			...days.filter((day) => day.done).map((day) => day.date)
 		]
 	});
 	const week = $derived(thisWeek(live, today));
+	const now = $derived(progress(live, today));
 	const skipped = $derived(goal.skipped.includes(today) && !live.days.includes(today));
 </script>
 
 <section aria-labelledby="week-heading">
 	<div class="section-heading-row">
-		<h2 id="week-heading" class="section-label section-heading">This week</h2>
-		<span class="count">{countLine(week.done, week.times)}</span>
+		<h2 id="week-heading" class="section-label section-heading">
+			{weekly ? 'This week' : 'Lately'}
+		</h2>
+		<span class="count">{countLine(now.done, now.times, now.per)}</span>
 	</div>
 	<ul class="days">
-		{#each days as day (day.date)}
+		{#each days as day, index (day.date)}
 			<li>
-				<span class="name" class:usual={day.usual} aria-hidden="true">{day.name}</span>
+				{#if index < 7}<span class="name" class:usual={day.usual} aria-hidden="true"
+						>{day.name}</span
+					>{/if}
 				{#if day.open && !day.counted}
 					<form method="POST" action="?/tick" use:enhance={ticks.for(day.date)}>
 						<input type="hidden" name="goalId" value={goal.id} />
@@ -104,7 +118,7 @@
 				>
 			</form>
 		{/if}
-		{#if week.state === 'now' || week.state === 'off'}
+		{#if week.state === 'off' || (weekly && week.state === 'now')}
 			<form method="POST" action="?/rest" use:enhance={resting.enhance}>
 				<input type="hidden" name="goalId" value={goal.id} />
 				<input type="hidden" name="off" value={week.state === 'off' ? 'no' : 'yes'} />

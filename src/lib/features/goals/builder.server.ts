@@ -4,13 +4,24 @@
  * Only the typed words are sent.
  */
 import { askForJson } from '#lib/server/ai.js';
-import { KEPT_MAX_CENTS, PART_MAX, POT_MAX_CENTS, STEP_MAX, TITLE_MAX, type Part } from './goal.js';
+import {
+	KEPT_MAX_CENTS,
+	PART_MAX,
+	PERS,
+	POT_MAX_CENTS,
+	STEP_MAX,
+	TITLE_MAX,
+	type Part,
+	type Per
+} from './goal.js';
 import { amountsIn } from './helpers.js';
+import { TIMES_MAX } from './pace.js';
 
 export interface GoalDraft {
 	title: string;
 	step: string;
 	times: number;
+	per: Per;
 	/** What they said they want to save, when they gave a figure. */
 	potCents: number | null;
 	/** What a usual night costs them, when they said. */
@@ -23,7 +34,8 @@ const SYSTEM = `You help someone turn a rough New Year's resolution into one the
 
 - title: the goal in their words, tidied up with any typos fixed ("lear lead light" is learning leadlight, the stained glass craft), under 60 characters, sentence case, no full stop. Don't make it grander than they did.
 - step: the smallest useful thing that moves it along, something they could do in 10 to 30 minutes on a bad day. Under 50 characters, starts with a verb, no full stop. One thing, not two. It has to be about their goal: for a craft it's making, sketching or learning the first technique, never exercise or general self-care unless that's the goal.
-- times: how many times a week, 1 to 7. Lean low: 2 or 3 for most things, never more than 5 unless they asked for it. Use what they say about their time.
+- per: what they're counting over. "week" for nearly everything. "month" or "year" only if that's what they said, or they gave a number of things to do in the year (24 books, 12 gigs): then the step is one of them ("Finish a book") and times is that number.
+- times: how many times in that week, month or year. By the week it's 1 to 7. Lean low: 2 or 3 for most things, never more than 5 unless they asked for it. Use what they say about their time.
 
 Rules:
 - Never set a target for weight, body size, calories or eating less. If that's what they typed, choose a step about moving, cooking or sleep.
@@ -41,6 +53,7 @@ interface Answer {
 	title: string;
 	step: string;
 	times: number;
+	per?: Per;
 	saving: number;
 	nightCost: number;
 	care: boolean;
@@ -55,11 +68,12 @@ export async function draftGoal(text: string): Promise<GoalDraft | 'care' | null
 		schema: {
 			type: 'object',
 			additionalProperties: false,
-			required: ['title', 'step', 'times', 'saving', 'nightCost', 'care', 'parts'],
+			required: ['title', 'step', 'times', 'per', 'saving', 'nightCost', 'care', 'parts'],
 			properties: {
 				title: { type: 'string' },
 				step: { type: 'string' },
 				times: { type: 'integer' },
+				per: { type: 'string', enum: PERS },
 				saving: { type: 'number' },
 				nightCost: { type: 'number' },
 				care: { type: 'boolean' },
@@ -87,6 +101,7 @@ export async function draftGoal(text: string): Promise<GoalDraft | 'care' | null
 	};
 	const potCents = said(answer.saving, POT_MAX_CENTS);
 	const keptCents = said(answer.nightCost, KEPT_MAX_CENTS);
+	const per = answer.per && PERS.includes(answer.per) ? answer.per : 'week';
 	return {
 		potCents,
 		keptCents,
@@ -100,6 +115,7 @@ export async function draftGoal(text: string): Promise<GoalDraft | 'care' | null
 			.slice(0, 5),
 		title: answer.title.trim().slice(0, TITLE_MAX),
 		step: answer.step.trim().slice(0, STEP_MAX),
-		times: Math.min(7, Math.max(1, Math.round(answer.times) || 2))
+		per,
+		times: Math.min(TIMES_MAX[per], Math.max(1, Math.round(answer.times) || 2))
 	};
 }

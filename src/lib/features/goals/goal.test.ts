@@ -8,6 +8,7 @@ import {
 	isDayFor,
 	mainGoal,
 	milestoneDate,
+	progress,
 	review,
 	reviewMonth,
 	startFor,
@@ -20,7 +21,7 @@ import {
 	type Goal
 } from './goal.js';
 import { IDEAS } from './ideas.js';
-import { canTick, countLine, daysLine, weekLine, yearLine } from './words.js';
+import { canTick, countLine, daysLine, howOften, weekLine, yearLine } from './words.js';
 
 const goal = (extra: Partial<Goal> = {}): Goal => ({
 	id: 'g',
@@ -30,6 +31,7 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	step: 'Swim ten laps',
 	moreSteps: [],
 	times: 2,
+	per: 'week',
 	earlierTimes: [],
 	counts: 'taps',
 	weekdays: [],
@@ -54,6 +56,66 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	ticked: [],
 	checkIns: [],
 	...extra
+});
+
+describe('counted by the month or year', () => {
+	const books = (extra: Partial<Goal> = {}) =>
+		goal({ per: 'year', times: 24, days: ['2027-01-09', '2027-02-10', '2027-03-02'], ...extra });
+	const mum = (extra: Partial<Goal> = {}) =>
+		goal({ per: 'month', times: 1, days: ['2027-01-09'], ...extra });
+
+	it('counts over its own span, and never says how far there is to go', () => {
+		expect(progress(books(), '2027-03-10')).toMatchObject({ done: 3, times: 24, met: false });
+		expect(countLine(3, 24, 'year')).toBe('3 of 24 this year');
+		expect(weekLine(books(), '2027-03-10')).toBe('3 so far. The next one’s whenever suits.');
+		expect(progress(mum(), '2027-01-20').met).toBe(true);
+		expect(progress(mum(), '2027-02-01').met).toBe(false);
+		expect(weekLine(mum(), '2027-02-01')).toBe('One this month, whenever suits.');
+		expect(howOften(24, 'year')).toBe('24 times in the year');
+		expect(howOften(1, 'month')).toBe('once a month');
+	});
+
+	it('asks on Sundays, or the days they picked, until it is met', () => {
+		expect(isDayFor(books(), '2027-03-14')).toBe(true);
+		expect(isDayFor(books(), '2027-03-10')).toBe(false);
+		expect(isDayFor(books({ weekdays: [3] }), '2027-03-10')).toBe(true);
+		expect(isDayFor(mum(), '2027-01-17')).toBe(false);
+		expect(isDayFor(mum({ weeksOff: ['2027-02-08'] }), '2027-02-14')).toBe(false);
+	});
+
+	it('takes no notice of quiet weeks, and can be ticked for last week', () => {
+		expect(feelsHeavy(books({ days: [] }), '2027-03-10')).toBe(false);
+		expect(canTick(books(), '2027-03-01', '2027-03-10')).toBe(true);
+		expect(canTick(books(), '2027-02-28', '2027-03-10')).toBe(false);
+		expect(canTick(goal(), '2027-03-01', '2027-03-10')).toBe(false);
+	});
+
+	it('looks back on what was done, and only suggests easier when it is well behind', () => {
+		expect(review(books(), '2027-02-01', '2027-03-01')).toMatchObject({
+			done: 1,
+			suggests: 'keep'
+		});
+		expect(review(books({ days: [] }), '2027-06-01', '2027-07-01').suggests).toBe('easier');
+		expect(review(mum(), '2027-02-01', '2027-03-01')).toMatchObject({
+			done: 0,
+			suggests: 'easier'
+		});
+		expect(timesAfter(24, 'easier', 'year')).toBe(18);
+		expect(timesAfter(1, 'easier', 'year')).toBe(1);
+	});
+
+	it('keeps an old pace for months gone, and starts over when counted another way', () => {
+		expect(withNewTimes(mum(), 2, '2027-03-10')).toEqual({
+			per: 'month',
+			times: 2,
+			earlierTimes: [{ before: '2027-03-01', times: 1 }]
+		});
+		expect(withNewTimes(mum(), 10, '2027-03-10', 'year')).toEqual({
+			per: 'year',
+			times: 10,
+			earlierTimes: []
+		});
+	});
 });
 
 describe('which year', () => {

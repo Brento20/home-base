@@ -2,20 +2,32 @@
 	/**
 	 * The year as a dot a week, by month: filled when it was done as often as planned, soft when
 	 * it was done at all, hollow when it wasn't, dashed for a week off. No streaks to break.
+	 * Counted by the month or year, it's a dot a time instead, so there's nothing hollow to look at.
 	 */
-	import { tally, weeksOf, type Goal } from './goal.js';
+	import { monthsOf, perOf, tally, weeksOf, type Goal } from './goal.js';
 	import { monthName, yearLine } from './words.js';
 
 	let { goal, today }: { goal: Goal; today: string } = $props();
 
-	const weeks = $derived(weeksOf(goal, today));
+	const weekly = $derived(perOf(goal) === 'week');
+	const weeks = $derived(weekly ? weeksOf(goal, today) : []);
 	const months = $derived.by(() => {
-		const list: { name: string; weeks: typeof weeks }[] = [];
+		const list: { name: string; dots: { key: string; state: string }[] }[] = [];
+		if (!weekly)
+			return monthsOf(goal, today).map(({ month, done }) => ({
+				name: monthName(month).slice(0, 3),
+				// One faint dot holds the place of a month with none, gone or to come.
+				dots: Array.from({ length: done || 1 }, (_, at) => ({
+					key: String(at),
+					state: done ? 'good' : 'ahead'
+				}))
+			}));
 		for (const week of weeks) {
 			// The first week can start in the old year (or before the goal did).
 			const name = monthName(week.monday < goal.startsOn ? goal.startsOn : week.monday).slice(0, 3);
-			if (list.at(-1)?.name === name) list.at(-1)!.weeks.push(week);
-			else list.push({ name, weeks: [week] });
+			if (list.at(-1)?.name === name)
+				list.at(-1)!.dots.push({ key: week.monday, state: week.state });
+			else list.push({ name, dots: [{ key: week.monday, state: week.state }] });
 		}
 		return list;
 	});
@@ -30,16 +42,16 @@
 			<div class="month">
 				<span class="name">{month.name}</span>
 				<span class="dots">
-					{#each month.weeks as week (week.monday)}<span class="dot {week.state}"></span>{/each}
+					{#each month.dots as dot (dot.key)}<span class="dot {dot.state}"></span>{/each}
 				</span>
 			</div>
 		{/each}
 	</div>
-	<p class="key" aria-hidden="true">
-		<span><span class="dot good"></span> As planned</span>
-		<span><span class="dot some"></span> Some</span>
-		<span><span class="dot off"></span> Week off</span>
-	</p>
+	{#if weekly}<p class="key" aria-hidden="true">
+			<span><span class="dot good"></span> As planned</span>
+			<span><span class="dot some"></span> Some</span>
+			<span><span class="dot off"></span> Week off</span>
+		</p>{/if}
 </section>
 
 <style>
@@ -68,6 +80,7 @@
 
 	.dots {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 5px;
 	}
 

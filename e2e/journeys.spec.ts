@@ -2476,6 +2476,34 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	expect(errors).toEqual([]);
 });
 
+test('A goal counted by the year says so, and is filled in from its own words', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/goal/new');
+	await page.waitForLoadState('networkidle');
+	await page.locator('#goal-title').fill('Read 24 books');
+	await page.getByRole('button', { name: 'Next' }).click();
+	await expect(page.getByLabel('What counts as one?')).toHaveValue('Finish a book');
+	await expect(page.getByLabel(/^How many in \d{4}$/)).toHaveValue('24');
+	// Already in parts of its own, so there are none to add.
+	await expect(page.getByRole('button', { name: 'Add a part' })).toBeHidden();
+	// Changed to by the month, it's asked again.
+	await page.getByText('A month', { exact: true }).click();
+	await expect(page.getByText('How many times a month?')).toBeVisible();
+	await page.getByText(/^In \d{4}$/).click();
+	await page.getByLabel(/^How many in \d{4}$/).fill('20');
+	await page.getByRole('button', { name: 'Next: get it ready' }).click();
+	await expect(page).toHaveURL(/\/goal$/);
+	await expect(page.getByText('Finish a book, 20 times in the year.')).toBeVisible();
+	await page.getByRole('button', { name: 'Paint the first eye' }).click();
+	await expect(page.getByText('Get it ready')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Let this goal go' }).click();
+	await page.getByRole('button', { name: 'Tap again to let it go' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	expect(errors).toEqual([]);
+});
+
 test('A goal with money: a savings pot only you can see, even once it’s shared', async ({
 	page
 }) => {
