@@ -63,6 +63,7 @@ describe('data domains', () => {
 		expect(domainsTouchedBy('https://x/lists/tasks/t1?/complete')).toEqual(
 			expect.arrayContaining(['tasks', 'scores'])
 		);
+		expect(domainsTouchedBy('https://x/goal/gear?/save')).toEqual(['goals', 'lists']);
 		expect(domainsTouchedBy('https://x/money/g1/expenses/new')).toEqual(['money']);
 		expect(domainsTouchedBy('https://x/profile/edit')).toBe('all');
 		expect(domainsTouchedBy(null)).toBe('all');

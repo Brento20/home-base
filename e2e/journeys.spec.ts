@@ -2484,7 +2484,20 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await expect(page.getByText('About $520 still to get')).toBeVisible();
 	await expect(page.getByRole('switch', { name: /Change my savings pot/ })).not.toBeChecked();
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('link', { name: /About \$520 still to get/ })).toBeVisible();
+	await page.getByRole('link', { name: /About \$520 still to get/ }).click();
+	// What's left can go on a list, only when they say so. Twice doesn't double it up.
+	for (let time = 0; time < 2; time++) {
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByRole('switch', { name: /Add to Lists/ })).not.toBeChecked();
+		await page.getByText('Add to Lists', { exact: false }).first().click();
+		await expect(page.getByLabel('Which list?')).toHaveValue('Things to get');
+		await page.getByLabel('Which list?').fill(`Trip ${run}`);
+		await page.getByRole('button', { name: 'Save and add to Lists' }).click();
+		await expect(page).toHaveURL(/\/lists\//);
+		await expect(page.getByText('Rail pass')).toHaveCount(1);
+		await expect(page.getByText('Suitcase')).toHaveCount(0);
+		await open(page, time ? '/goal' : '/goal/gear');
+	}
 
 	const amount = page.getByLabel('Put away, or took out');
 	await amount.fill('200');

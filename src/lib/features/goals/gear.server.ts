@@ -12,8 +12,9 @@ const SYSTEM = `You help a beginner work out what to buy to get started on a goa
 {"items": [{"name": "Glass cutter", "price": 35}]}
 
 Rules:
-- 3 to 8 things, only what's needed to make a start. No nice-to-haves, no brands, nothing most homes already have.
-- If a starter kit covers several of them, list the kit instead of its parts.
+- Itemise it, like a shopping list: every tool and every material on its own line, 5 to 15 of them. Only what's needed to finish a first small project. No nice-to-haves, no brands, nothing most homes already have.
+- Never a kit, set, bundle or pack that stands in for separate things, and never a catch-all like "materials", "tools" or "supplies". If shops only show a kit, list what's in it, each with its own price.
+- One thing to a line: "Solder" and "Flux", not "Solder and flux". Say how much when it matters ("Lead came, 2 metres").
 - Include basic safety gear when the hobby calls for it.
 - name: plain, sentence case, under 40 characters.
 - price: a typical beginner price in the currency given, as a number. Pick the middle of what you found, not the cheapest. If you found nothing to go on, use 0.
@@ -44,7 +45,7 @@ export async function findGear(
 	if (!answer) return null;
 	const items = jsonIn<{ items?: { name?: unknown; price?: unknown }[] }>(answer.text)?.items;
 	if (!Array.isArray(items)) return null;
-	const gear = items
+	const all = items
 		.map(({ name, price }): Need => {
 			const cents = Math.round(Number(price) * 100);
 			return {
@@ -55,8 +56,10 @@ export async function findGear(
 				got: false
 			};
 		})
-		.filter((need) => need.name)
-		.slice(0, 8);
+		.filter((need) => need.name);
+	// Asked not to, it still sometimes adds a kit beside its parts, which would count them twice.
+	const itemised = all.filter((need) => !/\b(kit|bundle)\b/i.test(need.name));
+	const gear = (itemised.length >= 3 ? itemised : all).slice(0, 15);
 	if (!gear.length) return null;
 	const sources = answer.sources.flatMap((url) => {
 		try {

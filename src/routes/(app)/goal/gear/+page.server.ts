@@ -3,6 +3,7 @@ import { canSetPot, costOf, parseGear } from '#lib/features/goals/gear.js';
 import { findGear } from '#lib/features/goals/gear.server.js';
 import { mainGoal } from '#lib/features/goals/goal.js';
 import { myGoals, setGear } from '#lib/features/goals/goals.server.js';
+import { addToListNamed, parseListName } from '#lib/features/lists/lists.server.js';
 import { aiConfigured } from '#lib/server/ai.js';
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -31,6 +32,15 @@ export const actions: Actions = {
 		// Only when they left the switch on: the pot's target is theirs to set.
 		const pot = form.get('pot') === 'on' && canSetPot(goal, cost) ? cost : null;
 		await setGear(locals, id, gear, pot);
+		// Everyone at home sees Lists, so only when they say so, under the name they gave it.
+		const things = gear.filter((need) => !need.got).map((need) => need.name);
+		if (form.get('toList') === 'on' && things.length) {
+			const { name, valid } = parseListName(form);
+			redirect(
+				303,
+				`/lists/${await addToListNamed(locals, valid ? name : 'Things to get', things)}`
+			);
+		}
 		redirect(303, `/goal?year=${goal.year}`);
 	},
 

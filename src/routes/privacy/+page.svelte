@@ -256,7 +256,8 @@
 			spending, your work marks and your goals are seen only by you. If you turn on Share with home
 			for a goal, the people you live with see the goal, its step, how many times you’ve done it
 			this week and whether you’ve got there, and never why, your notes, which days or any money.
-			Your notifications and your phones’ notification settings are yours alone.
+			What a goal needs goes in Lists, where your home can see it, only if you add it there. Your
+			notifications and your phones’ notification settings are yours alone.
 		</p>
 		<p>
 			Notes marked secret are hidden behind dots on screen and locked (encrypted) before they reach

@@ -292,6 +292,26 @@ export async function addListItems(locals: App.Locals, listId: string, names: st
 	if (insertError) dbError(insertError);
 }
 
+/**
+ * Puts things on the open list with this name, or a new one, leaving out what's already on it
+ * and not ticked. Returns the list, to go to.
+ */
+export async function addToListNamed(locals: App.Locals, name: string, things: string[]) {
+	const key = (text: string) => text.trim().toLowerCase();
+	const open = (await listActiveLists(locals)).find((list) => key(list.name) === key(name));
+	const id = open?.id ?? (await createList(locals, name));
+	const there = new Set(
+		open
+			? (await getList(locals, id)).items
+					.filter((item) => !item.checked)
+					.map((item) => key(item.name))
+			: []
+	);
+	const fresh = things.filter((thing) => !there.has(key(thing)));
+	if (fresh.length) await addListItems(locals, id, fresh);
+	return id;
+}
+
 export async function setListItemChecked(locals: App.Locals, itemId: string, checked: boolean) {
 	const { supabase } = locals;
 	if (!supabase) {

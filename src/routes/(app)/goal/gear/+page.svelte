@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * What a goal needs, with rough prices: filled in by the AI helper or by hand, ticked off as
-	 * it's got, and turned into the goal's savings pot if they'd like. Yours alone.
+	 * it's got, and turned into the goal's savings pot or put on a list if they'd like. Yours alone
+	 * until it's on a list.
 	 */
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -62,6 +63,10 @@
 	const potable = $derived(canSetPot(data.goal, cost));
 	/** On for a first pot. Changing one they've already set is for them to turn on. */
 	let pot = $state(untrack(() => !data.goal.potCents));
+	/** Always off to begin with: Lists are for everyone at home, and this isn't. */
+	let toList = $state(false);
+	let listName = $state('Things to get');
+	const toGet = $derived(rows.filter((row) => row.name.trim() && !row.got).length);
 	const saving = save();
 	const from = $derived(
 		found?.sources.length
@@ -174,8 +179,39 @@
 			bind:checked={pot}
 		/><span class="switch" aria-hidden="true"></span>
 	</label>
+	<label class="toggle-row switch-row" class:off={!toGet}>
+		<span>
+			Add to Lists
+			<span class="sub">What’s still to get, without prices. Everyone at home sees Lists.</span>
+		</span>
+		<input
+			class="hidden-input"
+			type="checkbox"
+			role="switch"
+			name="toList"
+			value="on"
+			bind:checked={toList}
+		/><span class="switch" aria-hidden="true"></span>
+	</label>
+	{#if toList && toGet}
+		<label class="field">
+			<span class="field-label">Which list?</span>
+			<input
+				class="field-input"
+				name="name"
+				bind:value={listName}
+				maxlength={60}
+				autocomplete="off"
+			/>
+			<span class="field-hint">A new one, or type the name of one you’ve got, like Shopping.</span>
+		</label>
+	{/if}
 </form>
-<SaveDock label="Save" saving={saving.busy} form="gear-form" />
+<SaveDock
+	label={toList && toGet ? 'Save and add to Lists' : 'Save'}
+	saving={saving.busy}
+	form="gear-form"
+/>
 
 <style>
 	.gear-form {

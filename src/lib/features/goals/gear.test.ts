@@ -58,6 +58,16 @@ describe('finding it with AI', () => {
 		});
 	});
 
+	it('lists things one by one, without a kit counted on top', async () => {
+		const items = ['Leadlight starter kit', 'Glass cutter', 'Solder', 'Flux'];
+		askWithSearch.mockResolvedValue({
+			text: JSON.stringify({ items: items.map((name) => ({ name, price: 20 })) }),
+			sources: []
+		});
+		const names = (await findGear('Leadlight', home))?.gear.map((entry) => entry.name);
+		expect(names).toEqual(['Glass cutter', 'Solder', 'Flux']);
+	});
+
 	it('gives up quietly', async () => {
 		askWithSearch.mockResolvedValue({ text: 'Sorry, no idea.', sources: [] });
 		expect(await findGear('Leadlight', home)).toBeNull();

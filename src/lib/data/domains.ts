@@ -269,7 +269,8 @@ const TOUCHES: [RegExp, Domain[]][] = [
 	[/^\/home\/notes/, ['notes']],
 	[/^\/notifications/, ['notifications']],
 	[/^\/points/, ['scores']],
-	// Letting one go takes its old nudges with it.
+	// Letting one go takes its old nudges with it, and what it needs can go on a list.
+	[/^\/goal\/gear/, ['goals', 'lists']],
 	[/^\/goal/, ['goals', 'notifications']],
 	[/^\/games\/baoyu/, ['mahjong']],
 	[/^\/games\/bin-chicken/, ['binchicken', 'feed']],
