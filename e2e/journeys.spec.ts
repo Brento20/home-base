@@ -2504,6 +2504,53 @@ test('A goal counted by the year says so, and is filled in from its own words', 
 	expect(errors).toEqual([]);
 });
 
+test('A goal can be measured, by people who want to', async ({ page }) => {
+	const errors = watchErrors(page);
+	await open(page, '/goal/new');
+	await page.waitForLoadState('networkidle');
+	await page.locator('#goal-title').fill('Run 5k');
+	await page.getByRole('button', { name: 'Next' }).click();
+	await page.getByRole('button', { name: 'Walk around the block' }).click();
+	await page.getByRole('button', { name: 'Next: get it ready' }).click();
+	await page.getByRole('link', { name: /^Measure it/ }).click();
+	await page.waitForLoadState('networkidle');
+	const start = page.getByRole('button', { name: 'Keep track of it' });
+	await start.click();
+	await expect(page.getByText('What are you keeping track of?')).toBeVisible();
+	await page.getByRole('button', { name: 'Km without stopping' }).click();
+	await page.getByLabel(/^Where I am now/).fill('1.5');
+	await page.getByLabel(/^Where I’d like to be/).fill('5');
+	await start.click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Km without stopping');
+	await expect(page.getByText('Your starting point')).toBeVisible();
+	await expect(page.getByText('Heading for 5.')).toBeVisible();
+	// Marked again the same day, it's changed rather than doubled.
+	await page.getByLabel('Where I’m at').fill('lots');
+	await page.getByRole('button', { name: 'Mark it' }).click();
+	await expect(page.getByText('That number doesn’t look right.')).toBeVisible();
+	await page.getByLabel('Where I’m at').fill('2');
+	await page.getByLabel(/^Anything to remember/).fill('Hot day');
+	await page.getByRole('button', { name: 'Mark it' }).click();
+	await expect(page.getByText(/· Hot day/)).toBeVisible();
+	await expect(page.getByText('Your starting point')).toBeVisible();
+	await page.getByRole('button', { name: 'Change what I’m counting' }).click();
+	await page.getByLabel(/^Where I’d like to be/).fill('10');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Heading for 10.')).toBeVisible();
+	await page.getByRole('link', { name: 'Your goal' }).click();
+	await expect(page.getByRole('link', { name: /^Measure it.*Km without stopping/ })).toBeVisible();
+	await open(page, '/goal/measure');
+	await page.getByRole('button', { name: 'Stop keeping track' }).click();
+	await page.getByRole('button', { name: 'Tap again to delete it all' }).click();
+	await expect(
+		page.getByRole('link', { name: /^Measure it.*A number or a feeling/ })
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Let this goal go' }).click();
+	await page.getByRole('button', { name: 'Tap again to let it go' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	expect(errors).toEqual([]);
+});
+
 test('A goal with money: a savings pot only you can see, even once it’s shared', async ({
 	page
 }) => {

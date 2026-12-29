@@ -19,6 +19,8 @@
 		type Goal
 	} from './goal.js';
 	import { hintsFor } from './hints.js';
+	import MarkField from './MarkField.svelte';
+	import { monthChange } from './measure.js';
 	import { TIMES_MAX } from './pace.js';
 	import { endOf, monthName, reviewLine, howOften } from './words.js';
 
@@ -48,7 +50,7 @@
 	<h2 id="look-back-heading" class="section-label section-heading">
 		How was {monthName(month)}?
 	</h2>
-	<p class="line">{reviewLine(found)}</p>
+	<p class="line">{reviewLine(found)} {monthChange(goal, month) ?? ''}</p>
 	<form method="POST" action="?/lookBack" class="form-stack" use:enhance={saving.enhance}>
 		<input type="hidden" name="goalId" value={goal.id} />
 		<input type="hidden" name="month" value={month} />
@@ -67,6 +69,13 @@
 				{/each}
 			</div>
 		</fieldset>
+		{#if goal.measure}
+			<MarkField
+				kind={goal.measure.kind}
+				name="value"
+				label="{goal.measure.what}, today (optional)"
+			/>
+		{/if}
 		<label class="field">
 			<span class="field-label">Note to self (optional)</span>
 			<textarea

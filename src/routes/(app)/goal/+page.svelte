@@ -23,6 +23,7 @@
 	import GetReady from '#lib/features/goals/GetReady.svelte';
 	import GoalHero from '#lib/features/goals/GoalHero.svelte';
 	import GoalParts from '#lib/features/goals/GoalParts.svelte';
+	import GoalMeasure from '#lib/features/goals/GoalMeasure.svelte';
 	import GoalMoney from '#lib/features/goals/GoalMoney.svelte';
 	import GoalStart from '#lib/features/goals/GoalStart.svelte';
 	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
@@ -56,6 +57,12 @@
 	/** Been hard to get to: that's asked first, and the look back waits. */
 	const heavy = $derived(Boolean(goal && feelsHeavy(goal, data.today)));
 	const due = $derived(goal ? reviewMonth(goal, data.today) : null);
+
+	const goes = $derived(
+		goal?.measure
+			? 'Reminders, ticks, look backs and what you’ve measured go too.'
+			: 'Reminders, ticks and look backs go too.'
+	);
 
 	/** The year a goal can be set for now, when there isn't one. */
 	const settable = $derived.by(() => {
@@ -106,6 +113,8 @@
 			{/if}
 
 			{#if !over && !reached && !heavy}<GoalParts {goal} />{/if}
+
+			{#if !heavy}<GoalMeasure {goal} />{/if}
 
 			<GoalMoney {goal} today={data.today} problem={form?.savings} />
 
@@ -207,8 +216,8 @@
 				{heavy ? `${GOALS.heavy.letGo} ` : ''}{ready
 					? 'What you’ve set up goes with it.'
 					: saved > 0
-						? `Reminders, ticks and look backs go too. The ${formatMoney(saved)} in your savings pot stays in Money${goal.gear?.length ? ', with your list of what you need' : ''}.`
-						: 'Reminders, ticks and look backs go too.'}
+						? `${goes} The ${formatMoney(saved)} in your savings pot stays in Money${goal.gear?.length ? ', with your list of what you need' : ''}.`
+						: goes}
 			</p>
 		{/key}
 	{/if}

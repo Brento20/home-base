@@ -23,6 +23,7 @@ import {
 	type Answer,
 	type CheckIn,
 	type Goal,
+	type Mark,
 	type Saving,
 	type SharedGoal
 } from './goal.js';
@@ -67,6 +68,8 @@ interface GoalRow {
 	days: string[];
 	ticked: string[];
 	check_ins: CheckIn[];
+	measure?: Goal['measure'];
+	marks?: Goal['marks'];
 }
 
 const toGoal = (row: GoalRow): Goal => ({
@@ -100,7 +103,9 @@ const toGoal = (row: GoalRow): Goal => ({
 	savings: row.savings,
 	days: row.days,
 	ticked: row.ticked,
-	checkIns: row.check_ins
+	checkIns: row.check_ins,
+	measure: row.measure ?? null,
+	marks: row.marks ?? []
 });
 
 /** Sample mode's goals (the first sample person's), without the days counted from elsewhere. */
@@ -257,7 +262,9 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 			savings: [],
 			days: [],
 			ticked: [],
-			checkIns: []
+			checkIns: [],
+			measure: null,
+			marks: []
 		});
 		return null;
 	}
@@ -288,6 +295,7 @@ type Change = Partial<
 			| 'skipped'
 			| 'easedOn'
 			| 'gear'
+			| 'measure'
 		> & {
 			/** Set to today, it holds back today's reminder (claim_goal_reminders). */
 			remindedOn: string | null;
@@ -378,6 +386,53 @@ export async function setGear(
 ) {
 	await getGoal(locals, id);
 	await changeGoal(locals, id, { gear, ...(potCents ? { potCents } : {}) });
+}
+
+/** What to keep track of. Null stops, and its marks go. */
+export async function setMeasure(locals: App.Locals, id: string, measure: Goal['measure']) {
+	await getGoal(locals, id);
+	await changeGoal(locals, id, { measure });
+	if (measure) return;
+	if (!locals.supabase) {
+		sampleGoals.find((entry) => entry.id === id)!.marks = [];
+		return;
+	}
+	const { error: problem } = await locals.supabase.from('goal_marks').delete().eq('goal_id', id);
+	if (problem) dbError(problem);
+}
+
+/** Where it's at. One a day: a second replaces the first. */
+export async function addMark(locals: App.Locals, id: string, mark: Omit<Mark, 'id'>) {
+	await getGoal(locals, id);
+	if (!locals.supabase) {
+		const goal = sampleGoals.find((entry) => entry.id === id)!;
+		goal.marks = [
+			...goal.marks.filter((entry) => entry.on !== mark.on),
+			{ id: crypto.randomUUID(), ...mark }
+		];
+		return;
+	}
+	const { error: problem } = await locals.supabase
+		.from('goal_marks')
+		.upsert(
+			{ goal_id: id, marked_on: mark.on, value: mark.value, note: mark.note },
+			{ onConflict: 'goal_id,marked_on' }
+		);
+	if (problem) dbError(problem);
+}
+
+export async function removeMark(locals: App.Locals, id: string, mark: string) {
+	if (!locals.supabase) {
+		const goal = sampleGoals.find((entry) => entry.id === id);
+		if (goal) goal.marks = goal.marks.filter((entry) => entry.id !== mark);
+		return;
+	}
+	const { error: problem } = await locals.supabase
+		.from('goal_marks')
+		.delete()
+		.eq('goal_id', id)
+		.eq('id', mark);
+	if (problem) dbError(problem);
 }
 
 /** Ticks a day (this week's, up to today), or takes the tick back. */
@@ -569,7 +624,9 @@ export async function letGoalGo(locals: App.Locals, id: string): Promise<boolean
 			keptCents: null,
 			treat: '',
 			ticked: [],
-			checkIns: []
+			checkIns: [],
+			measure: null,
+			marks: []
 		} satisfies Partial<Goal>);
 		return true;
 	}

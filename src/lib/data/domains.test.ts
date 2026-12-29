@@ -64,6 +64,9 @@ describe('data domains', () => {
 			expect.arrayContaining(['tasks', 'scores'])
 		);
 		expect(domainsTouchedBy('https://x/goal/gear?/save')).toEqual(['goals', 'lists']);
+		expect(domainsTouchedBy('https://x/goal/measure?/mark')).toEqual(
+			domainsTouchedBy('https://x/goal?/tick')
+		);
 		expect(domainsTouchedBy('https://x/money/g1/expenses/new')).toEqual(['money']);
 		expect(domainsTouchedBy('https://x/profile/edit')).toBe('all');
 		expect(domainsTouchedBy(null)).toBe('all');

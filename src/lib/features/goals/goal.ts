@@ -111,6 +111,25 @@ export interface Goal {
 	/** The ones ticked by hand, which can be unticked. */
 	ticked: string[];
 	checkIns: CheckIn[];
+	/** What they're keeping track of, if they are, and where it's been. */
+	measure: Measure | null;
+	marks: Mark[];
+}
+
+/** The one thing they're keeping track of (measure.ts). */
+export interface Measure {
+	kind: 'number' | 'feeling';
+	what: string;
+	/** Where they'd like to get to. */
+	to: number | null;
+}
+
+/** Where it was at on a day. A feeling is 1 to 5. */
+export interface Mark {
+	id: string;
+	on: string;
+	value: number;
+	note: string;
 }
 
 /** A goal someone at home has chosen to share. */
@@ -347,7 +366,8 @@ export function feelsHeavy(goal: Goal, today: string): boolean {
 	const lately = (days: string[]) => days.filter((day) => day >= since && day <= today).length;
 	const skips = lately(goal.skipped);
 	if (skips >= 3 && skips > lately(goal.days)) return true;
-	if (!weekly) return false;
+	// Marking where it's at is keeping up with it, ticks or no ticks.
+	if (!weekly || lately((goal.marks ?? []).map((mark) => mark.on))) return false;
 	const last = weeksOf(goal, today)
 		.filter((week) => week.monday < now.monday)
 		.slice(-2);

@@ -70,6 +70,12 @@
 				has: goal.milestone || goal.treat,
 				hint: 'Somewhere to get to first'
 			},
+			{
+				label: 'Measure it',
+				href: `/goal/measure?year=${goal.year}`,
+				has: goal.measure?.what ?? '',
+				hint: 'A number or a feeling, if that helps'
+			},
 			{ label: 'Why it matters', href: edit('why'), has: goal.why, hint: 'For the days it’s hard' }
 		].filter((row) => !row.hide)
 	);

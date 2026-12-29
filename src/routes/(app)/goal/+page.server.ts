@@ -7,7 +7,9 @@ import {
 	MILESTONE_MAX,
 	NOTE_MAX
 } from '#lib/features/goals/goal.js';
+import { parseMarkForm } from '#lib/features/goals/measure.js';
 import {
+	addMark,
 	checkInGoal,
 	goEasy,
 	declineGoal,
@@ -102,7 +104,15 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const said = String(form.get('answer') ?? '');
 		const answer: Answer = said === 'easier' || said === 'more' ? said : 'keep';
-		await checkInGoal(locals, String(form.get('goalId') ?? ''), {
+		const id = String(form.get('goalId') ?? '');
+		// Where it's at now, if they're keeping track and filled it in.
+		if (String(form.get('value') ?? '').trim()) {
+			const measure = (await myGoals(locals)).find((entry) => entry.id === id)?.measure;
+			const { mark, errors } = parseMarkForm(form, measure?.kind ?? 'number', todayISO());
+			if (errors.value) error(400, errors.value);
+			if (measure) await addMark(locals, id, { ...mark, note: '' });
+		}
+		await checkInGoal(locals, id, {
 			month: String(form.get('month') ?? ''),
 			answer,
 			note: String(form.get('note') ?? '')

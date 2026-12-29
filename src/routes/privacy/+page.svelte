@@ -162,9 +162,10 @@
 				you’ve done it, days you’ve skipped in the last month, weeks off, your monthly look backs
 				and notes, how you’ll celebrate, and the days you painted each eye. If you use them, a list
 				of what you need with rough prices, a savings target with what you’ve put in or taken out,
-				and what a usual night costs you. Let a goal go and all of it is deleted, except a savings
-				pot with money in it: that stays in Money with its list, under the goal’s name, until you
-				delete it.
+				and what a usual night costs you. If you measure it, what you’re counting, each number or
+				feeling, its day and any note. Let a goal go and all of it is deleted, except a savings pot
+				with money in it: that stays in Money with its list, under the goal’s name, until you delete
+				it.
 			</li>
 		</ul>
 
@@ -256,9 +257,9 @@
 			exceptions. Money in a group (and its receipts) is seen by the people in that group. Your own
 			spending, your work marks and your goals are seen only by you. If you turn on Share with home
 			for a goal, the people you live with see the goal, its first step, how many times you’ve done
-			it lately and whether you’ve got there, and never why, your notes, which days or any money.
-			What a goal needs goes in Lists, where your home can see it, only if you add it there. Your
-			notifications and your phones’ notification settings are yours alone.
+			it lately and whether you’ve got there, and never why, your notes, which days or any money or
+			measurements. What a goal needs goes in Lists, where your home can see it, only if you add it
+			there. Your notifications and your phones’ notification settings are yours alone.
 		</p>
 		<p>
 			Notes marked secret are hidden behind dots on screen and locked (encrypted) before they reach

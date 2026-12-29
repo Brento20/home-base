@@ -55,6 +55,8 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	days: [],
 	ticked: [],
 	checkIns: [],
+	measure: null,
+	marks: [],
 	...extra
 });
 
@@ -248,6 +250,13 @@ describe('going easy', () => {
 		expect(feelsHeavy(goal(), '2027-01-12')).toBe(false);
 		expect(feelsHeavy(goal(), '2027-01-19')).toBe(true);
 		expect(feelsHeavy(goal({ weeksOff: ['2027-01-11'] }), '2027-01-19')).toBe(false);
+	});
+
+	it('counts marking where it’s at as keeping up with it', () => {
+		const quiet = { days: [], ticked: [], startsOn: '2027-01-01' };
+		const marks = [{ id: 'm', on: '2027-02-20', value: 3, note: '' }];
+		expect(feelsHeavy(goal(quiet), '2027-02-24')).toBe(true);
+		expect(feelsHeavy(goal({ ...quiet, marks }), '2027-02-24')).toBe(false);
 	});
 
 	it('asks once, then leaves it a month', () => {

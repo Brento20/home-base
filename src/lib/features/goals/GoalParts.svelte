@@ -2,7 +2,7 @@
 	/**
 	 * A goal's parts, to tick off as they're done. The one they're on says so, and the goal's step
 	 * follows it. No count and no dates: it's a map, not a scoreboard. Below, the ways to add to the
-	 * goal that suit it: breaking it down, and what it needs.
+	 * goal that suit it: breaking it down, what it needs, and keeping track of it.
 	 */
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -60,7 +60,7 @@
 	</section>
 {/if}
 
-{#if offerParts || offerGear}
+{#if offerParts || offerGear || !goal.measure}
 	<ul class="grouped">
 		{#if offerParts}
 			<li>
@@ -77,6 +77,16 @@
 				<a class="grouped-row" href="/goal/gear?year={goal.year}">
 					<span class="grouped-label"
 						>What you’ll need<span class="grouped-sub">{gearLine(gear)}</span></span
+					>
+					<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+				</a>
+			</li>
+		{/if}
+		{#if !goal.measure}
+			<li>
+				<a class="grouped-row" href="/goal/measure?year={goal.year}">
+					<span class="grouped-label"
+						>Measure it<span class="grouped-sub">A number or a feeling, if that helps</span></span
 					>
 					<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
 				</a>
