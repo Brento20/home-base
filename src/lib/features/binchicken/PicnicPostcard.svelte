@@ -39,7 +39,7 @@
 		? `: ${line}`
 		: ''}"
 >
-	<div class="top">
+	<div class="paper-top">
 		<div>
 			<p class="paper-label">Bin Chicken · {day}</p>
 			<p class="paper-score">${dollars}</p>
@@ -68,21 +68,14 @@
 		</div>
 	{/if}
 	{#if line || from}
-		<p class="line">
+		<p class="paper-line">
 			{#if line}“{line}”{/if}
-			{#if from}<span class="from">{from}</span>{/if}
+			{#if from}<span class="paper-from">{from}</span>{/if}
 		</p>
 	{/if}
 </div>
 
 <style>
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 12px;
-	}
-
 	.place {
 		margin: 6px 0 0;
 		font-size: 14px;
@@ -119,22 +112,6 @@
 		margin: 2px 0 0;
 		font-size: 12px;
 		line-height: 1.35;
-		color: rgb(42 33 24 / 0.72);
-	}
-
-	.line {
-		margin: 12px 0 0;
-		font-size: 15px;
-		font-weight: var(--weight-medium);
-		line-height: 1.35;
-		overflow-wrap: anywhere;
-	}
-
-	.from {
-		display: block;
-		margin-top: 4px;
-		font-size: 13px;
-		font-weight: var(--weight-regular);
 		color: rgb(42 33 24 / 0.72);
 	}
 </style>

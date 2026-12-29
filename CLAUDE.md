@@ -48,7 +48,7 @@ This file is read in every session, so it holds only what every job needs. The d
 - Supabase stays server-side, with row-level security on every table. Opening a page never writes to the database. A new table also goes in the privacy page and the data download.
 - A schema change is a new file from `npm run db:new <name>`: additive, and pushed before the code that needs it.
 - Forms save through `ui/save.svelte.ts`, never a hand-written `use:enhance` callback. Tabs load with `screen()` and other pages with `page()` (`ui/screen.ts`); assume 300 ms for every request.
-- Look first for the shared piece: `PageHeader`, `BackLink`, `GameBar`, `SaveDock`, `ActionDock`, `ConfirmDelete`, `Sheet`, `GlassSurface`, `Avatar`, `Icon`, and the classes in `forms.css` and `grouped.css`.
+- Look first for the shared piece: `PageHeader`, `BackLink`, `GameBar`, `SaveDock`, `ActionDock`, `ConfirmDelete`, `Sheet`, `CardRow`, `TodayCard` (Today's row), `ChallengeSheet` (games), `GlassSurface`, `Avatar`, `Icon`, and the classes in `forms.css` and `grouped.css`.
 - Use the tokens (`styles/tokens.css`) for colour, corners, type and time: no raw colours, no text sizes in px. Headings are the display face. It must be right in light and dark, and at Larger Text.
 - Animate only transform and opacity, with nothing blurred or filtered underneath, and respect Reduce Motion. Tap targets are 44px.
 - Copy is warm, plain Australian English, and lives in `copy/voice.ts`.

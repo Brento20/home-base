@@ -55,10 +55,6 @@ export async function readPlanPhoto(
 	return downloadPhoto(supabase.storage.from(BUCKET), path, small && kind === 'photo');
 }
 
-/** Sample mode: a picture kept in memory, as a data URL. */
-export const samplePlanPicture = (planId: string, kind: PlanPicture) =>
-	samplePlanPhotos.get(sampleKey(planId, kind)) ?? null;
-
 /** Puts a photo (or ticket) on a plan, replacing any it had. */
 export async function savePlanPhoto(
 	locals: App.Locals,

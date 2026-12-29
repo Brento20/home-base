@@ -5,8 +5,7 @@
 	 * at: play, have another go, pick tomorrow's place, or see the scores. The words are day.ts's
 	 * (cardWords), shared with the compact list.
 	 */
-	import GlassSurface from '#lib/ui/GlassSurface.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
+	import TodayCard from '#lib/features/today/TodayCard.svelte';
 	import '#lib/styles/paper.css';
 	import { cardWords, type Day } from './day.js';
 	import { PLACES } from './places.js';
@@ -23,76 +22,28 @@
 	const words = $derived(cardWords(day, me, nameOf));
 </script>
 
-<div class="picnic-card" class:highlighted>
-	<GlassSurface radius={28} squish lit />
-	<a
-		class="cover"
-		href="/games/bin-chicken"
-		aria-label="{label ?? 'Bin Chicken'}: {words.title}. {words.line}"
-	></a>
-	<div class="body">
+<TodayCard
+	kind="picnic-card"
+	href="/games/bin-chicken"
+	label="{label ?? 'Bin Chicken'}: {words.title}. {words.line}"
+	clear="72px"
+	action={words.action}
+	{highlighted}
+	balanced
+>
+	{#snippet corner()}
 		<span class="stamp" aria-hidden="true">
 			<span class="paper-perforated">
 				<img src="/binchicken/stamps/{day.place}.webp" alt="" width="369" height="459" />
 			</span>
 		</span>
-		<span class="when caption-label">Bin Chicken · {PLACES[day.place].name}</span>
-		<span class="title">{words.title}</span>
-		<span class="footer">
-			<span class="who">{words.line}</span>
-			<span class="go">{words.action} <Icon name="chevron" size={16} /></span>
-		</span>
-	</div>
-</div>
+	{/snippet}
+	{#snippet eyebrow()}Bin Chicken · {PLACES[day.place].name}{/snippet}
+	{#snippet title()}{words.title}{/snippet}
+	{#snippet note()}<span class="line">{words.line}</span>{/snippet}
+</TodayCard>
 
 <style>
-	.picnic-card {
-		--highlight-speed: 450ms;
-		position: relative;
-		height: 100%;
-		border-radius: var(--radius-card);
-		-webkit-touch-callout: none;
-	}
-
-	.cover {
-		position: absolute;
-		inset: 0;
-		z-index: 1;
-		border-radius: inherit;
-	}
-
-	.body {
-		position: relative;
-		z-index: 2;
-		pointer-events: none;
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-		padding: 18px 22px 16px;
-		box-sizing: border-box;
-		border-radius: inherit;
-		box-shadow:
-			inset 0 0 0 var(--hairline) var(--colour-separator),
-			var(--glass-highlight);
-	}
-
-	.body::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		border-radius: inherit;
-		background: linear-gradient(180deg, var(--colour-accent-soft), transparent 70%);
-		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
-		opacity: 0;
-		transition: opacity var(--highlight-speed) var(--ease-out);
-		pointer-events: none;
-	}
-
-	.highlighted .body::before {
-		opacity: 1;
-	}
-
 	.stamp {
 		position: absolute;
 		top: 16px;
@@ -108,53 +59,8 @@
 		object-fit: cover;
 	}
 
-	.when {
-		/* Clear of the stamp. */
-		padding-right: 72px;
-		transition: color var(--highlight-speed) var(--ease-out);
-	}
-
-	.highlighted .when {
-		color: var(--colour-accent);
-	}
-
-	.title {
-		margin-top: 10px;
-		padding-right: 72px;
-		font-family: var(--font-display);
-		font-size: var(--text-page-title);
-		line-height: 1.1;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
-		text-wrap: balance;
-	}
-
-	.footer {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-m);
-		margin-top: auto;
-		padding-top: 12px;
-		min-height: var(--tap-target);
-	}
-
-	.who {
-		min-width: 0;
+	.line {
 		overflow: hidden;
 		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-	}
-
-	.go {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		font-size: var(--text-small);
-		font-weight: var(--weight-strong);
-		color: var(--colour-accent);
 	}
 </style>

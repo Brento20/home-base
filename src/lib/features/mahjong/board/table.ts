@@ -102,9 +102,6 @@ export interface Table {
 	bench: (ms?: number) => Promise<Record<string, unknown>>;
 }
 
-/** A face by name, for drawings outside the table (the cabinet). */
-export const faceSvg = (name: string) => FACE_BY_NAME.get(name)?.svg;
-
 export async function createTable(
 	host: HTMLElement,
 	events: TableEvents,

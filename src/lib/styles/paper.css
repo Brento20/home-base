@@ -1,6 +1,7 @@
 /*
- * Challenge postcards, cut from the same sheet of paper (GamePostcard for Letterbox, BaoyuPostcard):
- * the card itself, its small capitals and score, and the postage stamp. Paper in both modes. The
+ * Challenge postcards, cut from the same sheet of paper (GamePostcard for Letterbox, BaoyuPostcard,
+ * PicnicPostcard for Bin Chicken): the card itself, its small capitals and score, the line that came
+ * with it, and the postage stamp. Paper in both modes. The
  * texture is a 256 px greyscale tile that repeats without a seam, multiplied into the colour, so
  * one file does the card and the stamp.
  */
@@ -36,6 +37,31 @@
 	line-height: 1;
 	font-weight: var(--weight-display-l);
 	font-variant-numeric: tabular-nums;
+}
+
+/* The top row: the words, and the stamp in the corner. */
+.paper-card .paper-top {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 12px;
+}
+
+/* The line that came with it, and who from. */
+.paper-card .paper-line {
+	margin: 12px 0 0;
+	font-size: 15px;
+	font-weight: var(--weight-medium);
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+.paper-card .paper-from {
+	display: block;
+	margin-top: 4px;
+	font-size: 13px;
+	font-weight: var(--weight-regular);
+	color: rgb(42 33 24 / 0.72);
 }
 
 /* A little shape cut out and stuck on. */

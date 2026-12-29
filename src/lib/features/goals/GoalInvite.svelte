@@ -6,9 +6,10 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { GOALS } from '#lib/copy/voice.js';
+	import TodayCard from '#lib/features/today/TodayCard.svelte';
+	import TodayRow from '#lib/features/today/TodayRow.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
 	import Daruma from './Daruma.svelte';
-	import GoalTile from './GoalTile.svelte';
 
 	interface Props {
 		highlighted?: boolean;
@@ -28,34 +29,34 @@
 {/snippet}
 
 {#if compact}
-	<div class="row">
-		<a href="/goal">
-			<Daruma eyes={0} size={30} />
-			<span>{words}<span class="sub">{line}</span></span>
-		</a>
+	<TodayRow href="/goal" title={words} {line}>
+		{#snippet picture()}<Daruma eyes={0} size={30} />{/snippet}
 		{@render no()}
-	</div>
+	</TodayRow>
 {:else}
-	<GoalTile
+	<TodayCard
+		kind="goal-card"
 		href="/goal"
 		label="{label ?? 'Set a goal'}: {words}"
-		eyebrow="Goals"
-		eyes={0}
+		clear="84px"
 		{highlighted}
 	>
+		{#snippet corner()}<span class="doll"><Daruma eyes={0} size={76} /></span>{/snippet}
+		{#snippet eyebrow()}Goals{/snippet}
 		{#snippet title()}{words}{/snippet}
 		{#snippet footer()}
 			<!-- The whole card is the link; this is what a tap does. -->
 			<span class="button-secondary cta" aria-hidden="true">{cta}</span>
 			{@render no()}
 		{/snippet}
-	</GoalTile>
+	</TodayCard>
 {/if}
 
 <style>
-	form {
-		flex: none;
-		margin: 0;
+	.doll {
+		position: absolute;
+		top: 16px;
+		right: 18px;
 	}
 
 	.cta {
@@ -65,34 +66,5 @@
 	/* At Larger Text there's only room for the way out: the card itself is the way in. */
 	:global([data-text-size='large']) .cta {
 		display: none;
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 52px;
-		margin-bottom: 8px;
-		padding: 0 6px 0 16px;
-		border-radius: var(--radius-field);
-		background: var(--colour-fill);
-		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
-	}
-
-	.row a {
-		display: flex;
-		flex: 1;
-		align-items: center;
-		gap: 12px;
-		min-width: 0;
-		min-height: 52px;
-		color: var(--colour-text);
-		text-decoration: none;
-	}
-
-	.sub {
-		display: block;
-		font-size: var(--text-caption);
-		color: var(--colour-text-muted);
 	}
 </style>

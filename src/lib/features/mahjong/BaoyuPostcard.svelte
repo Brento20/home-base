@@ -30,7 +30,7 @@
 	role="img"
 	aria-label="Baoyu, {day}: {flips} flips, and {english} on the stamp{line ? `: ${line}` : ''}"
 >
-	<div class="top">
+	<div class="paper-top">
 		<div>
 			<p class="paper-label">Baoyu · {day}</p>
 			<p class="paper-score">{flips} flips</p>
@@ -48,22 +48,15 @@
 		</span>
 	</div>
 	{#if line || from}
-		<p class="line">
+		<p class="paper-line">
 			{#if line}“{line}”{/if}
-			{#if from}<span class="from">{from}</span>{/if}
+			{#if from}<span class="paper-from">{from}</span>{/if}
 		</p>
 	{/if}
 	<p class="small">One of {TILE_COUNT} jade treasures</p>
 </div>
 
 <style>
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 12px;
-	}
-
 	.treasure {
 		margin: 8px 0 0;
 		font-size: 13px;
@@ -83,22 +76,6 @@
 	.stamp img {
 		width: 38px;
 		height: auto;
-	}
-
-	.line {
-		margin: 12px 0 0;
-		font-size: 15px;
-		font-weight: var(--weight-medium);
-		line-height: 1.35;
-		overflow-wrap: anywhere;
-	}
-
-	.from {
-		display: block;
-		margin-top: 4px;
-		font-size: 13px;
-		font-weight: var(--weight-regular);
-		color: rgb(42 33 24 / 0.72);
 	}
 
 	.small {

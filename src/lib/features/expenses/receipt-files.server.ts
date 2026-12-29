@@ -31,7 +31,6 @@ export function isReceiptPath(groupId: string, path: string, { pending = true } 
 }
 
 export const isPendingReceipt = (path: string) => path.includes('/pending/');
-export const isPdfReceipt = (path: string) => path.endsWith('.pdf');
 
 /** Why a file can't be a receipt, or null. */
 export function receiptProblem(file: File): string | null {

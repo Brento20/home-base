@@ -18,16 +18,25 @@
 	interface Props {
 		open: boolean;
 		friends: Reachable[];
+		/** Who's picked as it opens, when they were asked for by name. */
+		first?: string | null;
 		/** The line to start with. */
 		opener: string;
 		postcard: Snippet<[line: string]>;
 		onsend: (friend: Reachable, line: string) => Promise<void>;
 		onclose: () => void;
 	}
-	let { open, friends, opener, postcard, onsend, onclose }: Props = $props();
+	let { open, friends, first = null, opener, postcard, onsend, onclose }: Props = $props();
 
 	let picked = $state<string | null>(null);
-	const to = $derived(friends.find((friend) => friend.id === picked) ?? friends[0] ?? null);
+	const to = $derived(
+		friends.find((friend) => friend.id === (picked ?? first)) ?? friends[0] ?? null
+	);
+	$effect(() => {
+		if (!open) return;
+		picked = null;
+		problem = null;
+	});
 	// svelte-ignore state_referenced_locally (it's only where the line starts)
 	let line = $state(opener);
 	let sending = $state(false);

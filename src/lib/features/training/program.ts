@@ -158,18 +158,6 @@ export function splitFor(days: number): string {
 export const sessionOn = (plan: Plan, weekday: number) =>
 	plan.sessions.find((session) => session.weekday === weekday) ?? null;
 
-/** The next training day after (not including) a weekday, and how many days away. */
-export function nextSession(
-	plan: Plan,
-	weekday: number
-): { session: Session; inDays: number } | null {
-	for (let ahead = 1; ahead <= 7; ahead++) {
-		const session = sessionOn(plan, (weekday + ahead) % 7);
-		if (session) return { session, inDays: ahead };
-	}
-	return null;
-}
-
 /** Hard sets a week for each main muscle, counting working sets of each exercise's main muscle. */
 export function weeklySets(
 	plan: Pick<Plan, 'sessions'>,

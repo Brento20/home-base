@@ -6,10 +6,11 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { GOALS } from '#lib/copy/voice.js';
-	import Icon from '#lib/ui/Icon.svelte';
+	import DoneButton from '#lib/features/today/DoneButton.svelte';
+	import TodayCard from '#lib/features/today/TodayCard.svelte';
+	import TodayRow from '#lib/features/today/TodayRow.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
 	import Daruma from './Daruma.svelte';
-	import GoalTile from './GoalTile.svelte';
 	import {
 		eyesOf,
 		feelsHeavy,
@@ -59,7 +60,7 @@
 	/** Anything it asks can be put off, and that's one tap with no reasons given. */
 	const skippable = $derived(started && !done && (asking || week.state === 'now'));
 	const skipping = save();
-	const eyebrow = $derived(
+	const top = $derived(
 		started && !asking
 			? `Your goal · ${countLine(now.done, now.times, now.per)}`
 			: month
@@ -77,15 +78,10 @@
 	{#if started && !asking}
 		<form method="POST" action="?/goalDone" use:enhance={ticking.enhance}>
 			<input type="hidden" name="goalId" value={goal.id} />
-			<button
-				class="done-button"
-				class:done
-				data-haptic
-				aria-label={done ? 'Done today' : `Tick off today: ${stepsOf(goal).join(' or ')}`}
-				disabled={done}
-			>
-				<Icon name="check" size={18} />
-			</button>
+			<DoneButton
+				{done}
+				label={done ? 'Done today' : `Tick off today: ${stepsOf(goal).join(' or ')}`}
+			/>
 		</form>
 	{/if}
 {/snippet}
@@ -99,25 +95,26 @@
 	{/if}
 {/snippet}
 
+{#snippet doll(size: number)}
+	<Daruma eyes={eyesOf(goal)} {size} rocks={live.days.length} whole={now.met} />
+{/snippet}
+
 {#if compact}
-	<div class="row" class:done>
-		<a {href}>
-			<Daruma eyes={eyesOf(goal)} size={30} rocks={live.days.length} whole={now.met} />
-			<span class="row-text">{words}<span class="row-line">{eyebrow}</span></span>
-		</a>
+	<TodayRow {href} title={words} line={top}>
+		{#snippet picture()}{@render doll(30)}{/snippet}
 		{@render skip()}
 		{@render tick()}
-	</div>
+	</TodayRow>
 {:else}
-	<GoalTile
+	<TodayCard
+		kind="goal-card"
 		{href}
 		label="{label ?? 'Your goal'}: {words}"
-		{eyebrow}
-		eyes={eyesOf(goal)}
-		rocks={live.days.length}
-		whole={now.met}
+		clear="84px"
 		{highlighted}
 	>
+		{#snippet corner()}<span class="doll">{@render doll(76)}</span>{/snippet}
+		{#snippet eyebrow()}{top}{/snippet}
 		{#snippet title()}
 			{words}
 			{#if others}<span class="others">or {others} {others === 1 ? 'other' : 'others'}</span>{/if}
@@ -128,10 +125,16 @@
 			{@render skip()}
 			{@render tick()}
 		{/snippet}
-	</GoalTile>
+	</TodayCard>
 {/if}
 
 <style>
+	.doll {
+		position: absolute;
+		top: 16px;
+		right: 18px;
+	}
+
 	.others {
 		font-family: var(--font-sans);
 		font-size: var(--text-small);
@@ -147,62 +150,6 @@
 
 	.line {
 		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-	}
-
-	form {
-		flex: none;
-		margin: 0;
-	}
-
-	.done-button {
-		display: grid;
-		place-items: center;
-		width: var(--tap-target);
-		height: var(--tap-target);
-		border: 1.5px solid var(--colour-accent-edge);
-		border-radius: 50%;
-		background: var(--colour-well);
-		color: var(--colour-accent);
-		transition: transform var(--duration-release) var(--spring-gentle);
-	}
-
-	.done-button:global([data-pressed]) {
-		transform: scale(0.88);
-		transition-duration: var(--duration-press);
-	}
-
-	.done-button.done {
-		background: var(--colour-accent);
-		color: var(--colour-on-accent);
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 52px;
-		margin-bottom: 8px;
-		padding: 0 6px 0 16px;
-		border-radius: var(--radius-field);
-		background: var(--colour-fill);
-		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
-	}
-
-	.row a {
-		display: flex;
-		flex: 1;
-		align-items: center;
-		gap: 12px;
-		min-width: 0;
-		min-height: 52px;
-		color: var(--colour-text);
-		text-decoration: none;
-	}
-
-	.row-line {
-		display: block;
-		font-size: var(--text-caption);
 		color: var(--colour-text-muted);
 	}
 </style>

@@ -28,7 +28,7 @@
 		? ', with a hint'
 		: ''}{line ? `: ${line}` : ''}"
 >
-	<div class="top">
+	<div class="paper-top">
 		<div>
 			<p class="paper-label">Letterbox #{number}</p>
 			<p class="paper-score score">
@@ -59,22 +59,15 @@
 			{/each}
 		</span>
 		{#if line || from}
-			<p class="line">
+			<p class="paper-line">
 				{#if line}“{line}”{/if}
-				{#if from}<span class="from">{from}</span>{/if}
+				{#if from}<span class="paper-from">{from}</span>{/if}
 			</p>
 		{/if}
 	</div>
 </div>
 
 <style>
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 12px;
-	}
-
 	.score {
 		display: flex;
 		align-items: baseline;
@@ -127,20 +120,8 @@
 		background: var(--lb-paper-near);
 	}
 
-	.line {
-		margin: 0;
+	.bottom .paper-line {
 		flex: 1;
-		font-size: 15px;
-		font-weight: var(--weight-medium);
-		line-height: 1.35;
-		overflow-wrap: anywhere;
-	}
-
-	.from {
-		display: block;
-		margin-top: 4px;
-		font-size: 13px;
-		font-weight: var(--weight-regular);
-		color: rgb(42 33 24 / 0.72);
+		margin: 0;
 	}
 </style>

@@ -10,7 +10,10 @@
 	 * The tab bar steps aside here (TabBar.svelte), so the keyboard has the bottom of the screen.
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { deserialize, enhance } from '$app/forms';
+	import { savedOnThisPhone, staleDomains } from '#lib/data/client.js';
+	import { domainsTouchedBy } from '#lib/data/domains.js';
+	import ChallengeSheet from '#lib/features/friends/ChallengeSheet.svelte';
 	import Board from '#lib/features/letterbox/Board.svelte';
 	import Celebrate from '#lib/features/letterbox/Celebrate.svelte';
 	import GamePostcard from '#lib/features/letterbox/GamePostcard.svelte';
@@ -211,23 +214,24 @@
 	const sharing = save({ quiet: true, refresh: 'none' });
 	let challengeOpen = $state(false);
 	let challengeTo = $state<string | null>(null);
-	let challengeLine = $state('Your turn.');
-	let challengeProblem = $state<string | null>(null);
-	const challenging = save({
-		quiet: true,
-		refresh: 'none',
-		answered: (result) => {
-			if (result.type === 'failure') {
-				challengeProblem = String(result.data?.challengeMessage ?? 'That didn’t send.');
-				return;
-			}
-			if (result.type !== 'success') return;
-			const name = reachable.find((person) => person.id === challengeTo)?.name ?? 'them';
-			if (play) play = { ...play, shared: true };
-			challengeOpen = false;
-			say(`Sent to ${name}.`, 2400);
-		}
-	});
+	async function sendChallenge(friend: { id: string; name: string }, line: string) {
+		const body = new FormData();
+		body.set('friend', friend.id);
+		body.set('line', line);
+		const response = await fetch('?/challenge', {
+			method: 'POST',
+			headers: { accept: 'application/json', 'x-sveltekit-action': 'true' },
+			body
+		});
+		const result = deserialize(await response.text());
+		if (result.type !== 'success')
+			throw new Error(result.type === 'failure' ? String(result.data?.challengeMessage ?? '') : '');
+		const changed = domainsTouchedBy(new URL(location.href));
+		savedOnThisPhone(changed);
+		await staleDomains(changed);
+		if (play) play = { ...play, shared: true };
+		say(`Sent to ${friend.name}.`, 2400);
+	}
 
 	const players = $derived<PlayerToday[]>(data.ready ? data.players : []);
 	// Friends a postcard can reach, those who haven't played first.
@@ -236,8 +240,7 @@
 	);
 
 	function openChallenge(personId: string | null = null) {
-		challengeTo = personId ?? reachable[0]?.id ?? null;
-		challengeProblem = null;
+		challengeTo = personId;
 		challengeOpen = true;
 	}
 
@@ -451,58 +454,27 @@
 		{#if hintProblem}<p class="field-error" role="alert">{hintProblem}</p>{/if}
 	</Sheet>
 
-	<Sheet open={challengeOpen} title="Challenge a friend" onclose={() => (challengeOpen = false)}>
-		<form
-			method="POST"
-			action="?/challenge"
-			use:enhance={challenging.enhance}
-			class="challenge-form"
-		>
-			<div class="preview">
+	<ChallengeSheet
+		open={challengeOpen}
+		friends={reachable}
+		first={challengeTo}
+		opener="Your turn."
+		onsend={sendChallenge}
+		onclose={() => (challengeOpen = false)}
+	>
+		{#snippet postcard(line)}
+			{#if play}
 				<GamePostcard
 					number={play.number}
 					marks={play.marks}
 					solved={play.solved}
 					hint={Boolean(play.hint)}
-					line={challengeLine}
+					{line}
 					from="You"
 				/>
-			</div>
-			<fieldset class="to">
-				<legend class="group-title">Send to</legend>
-				<div class="people">
-					{#each reachable as person (person.id)}
-						<label class="pick">
-							<input
-								class="hidden-input"
-								type="radio"
-								name="friend"
-								value={person.id}
-								checked={challengeTo === person.id}
-								onchange={() => (challengeTo = person.id)}
-							/>
-							<span class="face big" style:--face={person.colour} aria-hidden="true"
-								>{person.initials}</span
-							>
-							<span class="pick-name">{person.name}</span>
-							<span class="pick-sub">{person.played ? 'Played' : 'Not yet'}</span>
-						</label>
-					{/each}
-				</div>
-			</fieldset>
-			<label class="field">
-				<span class="field-label">A line with it</span>
-				<input class="field-input" name="line" maxlength="200" bind:value={challengeLine} />
-			</label>
-			{#if challengeProblem}<p class="field-error" role="alert">{challengeProblem}</p>{/if}
-			<button class="button-primary send" disabled={!challengeTo || challenging.busy}>
-				<Icon name="send" size={18} />
-				{challenging.busy
-					? 'Sending…'
-					: `Send to ${reachable.find((person) => person.id === challengeTo)?.name ?? 'a friend'}`}
-			</button>
-		</form>
-	</Sheet>
+			{/if}
+		{/snippet}
+	</ChallengeSheet>
 
 	<Sheet open={helpOpen} title="How to play" onclose={() => (helpOpen = false)}>
 		<div class="help">
@@ -747,12 +719,6 @@
 		font-weight: var(--weight-strong);
 	}
 
-	.face.big {
-		width: 52px;
-		height: 52px;
-		font-size: 20px;
-	}
-
 	.mini {
 		display: grid;
 		grid-template-columns: repeat(5, 9px);
@@ -831,81 +797,6 @@
 	.hint-choice span span {
 		font-size: var(--text-caption);
 		color: var(--colour-text-muted);
-	}
-
-	.challenge-form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-m);
-		margin: 0;
-	}
-
-	.preview {
-		display: flex;
-		justify-content: center;
-		padding: 6px 0 4px;
-	}
-
-	.to {
-		margin: 0;
-		padding: 0;
-		border: 0;
-		min-width: 0;
-	}
-
-	.to .group-title {
-		margin-left: 0;
-		padding: 0;
-	}
-
-	.people {
-		display: flex;
-		gap: 8px;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.pick {
-		display: flex;
-		flex: none;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		width: 72px;
-		cursor: pointer;
-	}
-
-	.pick .face {
-		transition: box-shadow var(--duration-quick) var(--ease-out);
-	}
-
-	.pick:has(input:checked) .face {
-		box-shadow:
-			0 0 0 2.5px var(--colour-ground),
-			0 0 0 4.5px var(--colour-accent);
-	}
-
-	.pick:has(input:focus-visible) .face {
-		outline: 2px solid var(--colour-accent);
-		outline-offset: 4px;
-	}
-
-	.pick-name {
-		font-size: var(--text-small);
-		font-weight: var(--weight-medium);
-	}
-
-	.pick-sub {
-		margin-top: -4px;
-		font-size: var(--text-micro);
-		color: var(--colour-text-muted);
-	}
-
-	.send {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
 	}
 
 	.help p {

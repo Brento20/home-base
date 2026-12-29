@@ -4,7 +4,6 @@ import { getHouseholdId, myId } from '#lib/features/household/household.server.j
 import { sampleProfiles, sampleTasks } from '#lib/server/sample-data.js';
 import { toTask, WORKOUT_COLUMNS } from '#lib/features/tasks/tasks.server.js';
 import { addDays, isValidDateISO, todayISO } from '#lib/time.js';
-import { sampleHevy } from './hevy.server.js';
 import type { Workout } from './workout.js';
 import type { Task, WorkoutTask } from '#lib/types.js';
 
@@ -139,9 +138,3 @@ export async function rememberRoutine(locals: App.Locals, taskId: string, routin
 		.eq('id', taskId);
 	if (problem) dbError(problem);
 }
-
-/** For tests in sample mode. */
-export const forgetSampleRoutines = () => {
-	sampleRoutines.clear();
-	sampleHevy.routines.clear();
-};

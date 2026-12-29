@@ -6,17 +6,17 @@ interface Problem {
 }
 
 /**
- * What to tell someone when the database says no. Messages raised by our own database
- * functions (Postgres code P0001, "Too many tries. Wait 15 minutes…") are written for people,
- * so they pass straight through. Anything else (a broken constraint, a network blip) is logged
- * for us and replaced with a plain apology, so table and column names never reach the screen.
- */
-/**
  * The database is behind the app: a column or table the code uses isn't there yet (Postgres
  * 42703 / 42P01, PostgREST PGRST204 / PGRST205). It means a migration hasn't been pushed.
  */
 export const BEHIND_CODES = ['42703', '42P01', 'PGRST204', 'PGRST205'];
 
+/**
+ * What to tell someone when the database says no. Messages raised by our own database
+ * functions (Postgres code P0001, "Too many tries. Wait 15 minutes…") are written for people,
+ * so they pass straight through. Anything else (a broken constraint, a network blip) is logged
+ * for us and replaced with a plain apology, so table and column names never reach the screen.
+ */
 export function friendlyMessage(problem: Problem) {
 	if (problem.code === 'P0001') return problem.message;
 	console.error('[database]', problem);

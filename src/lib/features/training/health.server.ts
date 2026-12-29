@@ -142,6 +142,3 @@ export async function myHealth(
 		value: row.value as number
 	}));
 }
-
-/** For tests in sample mode. */
-export const sampleHealth = sample;

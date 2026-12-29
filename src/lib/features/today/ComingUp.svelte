@@ -24,6 +24,7 @@
 	import BaoyuCard from '#lib/features/mahjong/BaoyuCard.svelte';
 	import type { BaoyuCardData } from '#lib/features/mahjong/card.js';
 	import TaskCard from './TaskCard.svelte';
+	import TodayRow from './TodayRow.svelte';
 
 	interface Props {
 		items: ComingUpItem[];
@@ -261,52 +262,37 @@
 		{#if goalInvite}<GoalInvite compact />{/if}
 		{#if goal}<GoalCard {goal} {today} compact />{/if}
 		{#if letterbox}
-			<a class="letterbox-line" href="/games/letterbox">
-				<Icon name="mailbox" size={20} />
-				<span class="letterbox-line-text"
-					>Letterbox #{letterbox.number}<span class="letterbox-line-state"
-						>{letterbox.state === 'won'
-							? `Solved in ${letterbox.tries}`
-							: letterbox.state === 'lost'
-								? 'Done for today'
-								: letterbox.state === 'playing'
-									? 'Carry on'
-									: 'Today’s word is in'}</span
-					></span
-				>
-				<Icon name="chevron" size={16} />
-			</a>
+			<TodayRow
+				href="/games/letterbox"
+				icon="mailbox"
+				title="Letterbox #{letterbox.number}"
+				line={letterbox.state === 'won'
+					? `Solved in ${letterbox.tries}`
+					: letterbox.state === 'lost'
+						? 'Done for today'
+						: letterbox.state === 'playing'
+							? 'Carry on'
+							: 'Today’s word is in'}
+			/>
 		{/if}
 		{#if baoyu}
-			<a
-				class="letterbox-line"
+			<TodayRow
 				href={baoyu.state === 'revealed' && baoyu.treasure
 					? `/games/baoyu/cabinet/${baoyu.treasure.id}`
 					: '/games/baoyu'}
-			>
-				<Icon name="tiles" size={20} />
-				<span class="letterbox-line-text"
-					>Baoyu<span class="letterbox-line-state"
-						>{baoyu.state === 'revealed'
-							? `Today’s treasure: ${baoyu.treasure?.english ?? ''}`
-							: baoyu.state === 'waiting'
-								? 'A treasure is waiting'
-								: baoyu.state === 'playing'
-									? `Round ${baoyu.game?.round ?? 1} of 3`
-									: 'Your daily game is ready'}</span
-					></span
-				>
-				<Icon name="chevron" size={16} />
-			</a>
+				icon="tiles"
+				title="Baoyu"
+				line={baoyu.state === 'revealed'
+					? `Today’s treasure: ${baoyu.treasure?.english ?? ''}`
+					: baoyu.state === 'waiting'
+						? 'A treasure is waiting'
+						: baoyu.state === 'playing'
+							? `Round ${baoyu.game?.round ?? 1} of 3`
+							: 'Your daily game is ready'}
+			/>
 		{/if}
 		{#if binchicken && picnic}
-			<a class="letterbox-line" href="/games/bin-chicken">
-				<Icon name="ibis" size={20} />
-				<span class="letterbox-line-text"
-					>Bin Chicken<span class="letterbox-line-state">{picnic.title}</span></span
-				>
-				<Icon name="chevron" size={16} />
-			</a>
+			<TodayRow href="/games/bin-chicken" icon="ibis" title="Bin Chicken" line={picnic.title} />
 		{/if}
 		<ComingUpList items={shown} {people} {today} ondone={onTaskDone} />
 		<div class="list-more">
@@ -414,41 +400,6 @@
 {/if}
 
 <style>
-	.letterbox-line {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 52px;
-		margin-bottom: 8px;
-		padding: 0 14px 0 16px;
-		border-radius: var(--radius-field);
-		background: var(--colour-fill);
-		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
-		color: var(--colour-text);
-		text-decoration: none;
-	}
-
-	.letterbox-line > :global(svg:first-child) {
-		color: var(--colour-accent);
-	}
-
-	.letterbox-line > :global(svg:last-child) {
-		color: var(--colour-text-faint);
-	}
-
-	.letterbox-line-text {
-		display: flex;
-		flex: 1;
-		flex-direction: column;
-		font-weight: var(--weight-medium);
-	}
-
-	.letterbox-line-state {
-		font-size: var(--text-caption);
-		font-weight: var(--weight-regular);
-		color: var(--colour-text-muted);
-	}
-
 	.coming-up {
 		/*
 		 * Bleed past the screen edges so the next card peeks in from the right. On a phone the

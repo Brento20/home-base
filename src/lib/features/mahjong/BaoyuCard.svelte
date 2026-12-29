@@ -15,8 +15,8 @@
 	 */
 	import { onMount } from 'svelte';
 	import { staleDomains } from '#lib/data/client.js';
-	import GlassSurface from '#lib/ui/GlassSurface.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
+	import PlayedBy from '#lib/features/today/PlayedBy.svelte';
+	import TodayCard from '#lib/features/today/TodayCard.svelte';
 	import { readUnsaved, writeUnsaved, type BaoyuCardData } from './card.js';
 	import { nextGameLine } from './day.js';
 	import { TILE_COUNT } from './tiles.js';
@@ -37,7 +37,7 @@
 		game.state !== 'playing' ? game.state : sending === 'sent' ? 'waiting' : (sending ?? 'playing')
 	);
 
-	const title = $derived(
+	const words = $derived(
 		view === 'ready'
 			? 'Your daily game is ready'
 			: view === 'playing'
@@ -51,11 +51,6 @@
 							: (game.treasure?.english ?? 'Today’s treasure')
 	);
 	const flips = $derived(game.game?.flips ?? 0);
-	const others = $derived(
-		game.played === 0
-			? 'Be the first today'
-			: `${game.played} ${game.played === 1 ? 'person' : 'people'} played`
-	);
 	const next = $derived(nextGameLine(game.nextOpening, now ?? game.now, game.zone));
 	const href = $derived(
 		view === 'revealed' && game.treasure
@@ -113,10 +108,16 @@
 	});
 </script>
 
-<div class="baoyu-card" class:highlighted>
-	<GlassSurface radius={28} squish lit />
-	<a class="cover" {href} aria-label={label ? `${label}: ${title}` : `Baoyu: ${title}`}></a>
-	<div class="body">
+<TodayCard
+	kind="baoyu-card"
+	{href}
+	label="{label ?? 'Baoyu'}: {words}"
+	clear="64px"
+	{action}
+	{highlighted}
+	balanced
+>
+	{#snippet corner()}
 		<img
 			class="tile"
 			class:turned={view === 'revealed'}
@@ -126,90 +127,36 @@
 			height="328"
 			aria-hidden="true"
 		/>
-		<span class="when caption-label">
+	{/snippet}
+	{#snippet eyebrow()}
+		<span class="figures">
 			Baoyu · {#if view === 'revealed'}{game.treasure?.kind === 'familiar'
 					? 'A familiar treasure'
 					: 'Today’s treasure'}{:else}{game.collected} of {TILE_COUNT}{/if}
 		</span>
-		<span class="title">{title}</span>
-		{#if view === 'playing'}
-			<span class="line"
-				>{game.game?.older ? 'Yesterday’s game · ' : ''}{flips}
-				{flips === 1 ? 'flip' : 'flips'}</span
-			>
+	{/snippet}
+	{#snippet title()}{words}{/snippet}
+	{#if view === 'playing'}
+		<span class="line figures"
+			>{game.game?.older ? 'Yesterday’s game · ' : ''}{flips}
+			{flips === 1 ? 'flip' : 'flips'}</span
+		>
+	{/if}
+	{#snippet note()}
+		{#if view === 'revealed'}
+			{next}
+		{:else if view === 'ready' || game.played}
+			<PlayedBy faces={game.faces} played={game.played} />
 		{/if}
-		<span class="footer">
-			<span class="who">
-				{#if view === 'revealed'}
-					{next}
-				{:else if view === 'ready' || game.played}
-					{#if game.faces.length}
-						<span class="faces">
-							{#each game.faces as face, index (index)}
-								<span class="face" style:--face={face.colour}>{face.initials}</span>
-							{/each}
-						</span>
-					{/if}
-					{others}
-				{/if}
-			</span>
-			{#if view === 'failed'}
-				<button type="button" class="retry" onclick={send}>Retry</button>
-			{:else if action}
-				<span class="go">{action} <Icon name="chevron" size={16} /></span>
-			{/if}
-		</span>
-	</div>
-</div>
+	{/snippet}
+	{#snippet footer()}
+		{#if view === 'failed'}
+			<button type="button" class="retry" onclick={send}>Retry</button>
+		{/if}
+	{/snippet}
+</TodayCard>
 
 <style>
-	.baoyu-card {
-		--highlight-speed: 450ms;
-		position: relative;
-		height: 100%;
-		border-radius: var(--radius-card);
-		-webkit-touch-callout: none;
-	}
-
-	.cover {
-		position: absolute;
-		inset: 0;
-		z-index: 1;
-		border-radius: inherit;
-	}
-
-	.body {
-		position: relative;
-		z-index: 2;
-		pointer-events: none;
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-		padding: 18px 22px 16px;
-		box-sizing: border-box;
-		border-radius: inherit;
-		box-shadow:
-			inset 0 0 0 var(--hairline) var(--colour-separator),
-			var(--glass-highlight);
-	}
-
-	.body::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		border-radius: inherit;
-		background: linear-gradient(180deg, var(--colour-accent-soft), transparent 70%);
-		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
-		opacity: 0;
-		transition: opacity var(--highlight-speed) var(--ease-out);
-		pointer-events: none;
-	}
-
-	.highlighted .body::before {
-		opacity: 1;
-	}
-
 	/* The tile where other cards have their drawing: its jade back, or today's face once turned. */
 	.tile {
 		position: absolute;
@@ -225,88 +172,14 @@
 		transform: rotate(-4deg);
 	}
 
-	.when {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		/* Clear of the tile. */
-		padding-right: 64px;
+	.figures {
 		font-variant-numeric: tabular-nums;
-		transition: color var(--highlight-speed) var(--ease-out);
-	}
-
-	.highlighted .when {
-		color: var(--colour-accent);
-	}
-
-	.title {
-		margin-top: 10px;
-		padding-right: 64px;
-		font-family: var(--font-display);
-		font-size: var(--text-page-title);
-		line-height: 1.1;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
-		text-wrap: balance;
 	}
 
 	.line {
 		margin-top: 6px;
 		font-size: var(--text-small);
 		color: var(--colour-text-muted);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.footer {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-m);
-		margin-top: auto;
-		padding-top: 12px;
-		min-height: var(--tap-target);
-	}
-
-	.who {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		white-space: nowrap;
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-	}
-
-	.faces {
-		display: flex;
-		margin-right: 2px;
-	}
-
-	.face {
-		display: grid;
-		place-items: center;
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		background: var(--face);
-		box-shadow: 0 0 0 1.5px var(--colour-ground);
-		color: #1d1606;
-		font-size: 10px;
-		font-weight: var(--weight-strong);
-	}
-
-	.face + .face {
-		margin-left: -6px;
-	}
-
-	.go,
-	.retry {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		font-size: var(--text-small);
-		font-weight: var(--weight-strong);
-		color: var(--colour-accent);
-		white-space: nowrap;
 	}
 
 	.retry {
@@ -318,6 +191,7 @@
 		font: inherit;
 		font-size: var(--text-small);
 		font-weight: var(--weight-strong);
+		color: var(--colour-accent);
 		cursor: pointer;
 	}
 </style>

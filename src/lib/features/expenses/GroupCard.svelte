@@ -1,8 +1,7 @@
 <script lang="ts">
 	/** One expense group on the Money tab: its name, who's in it, and where you stand. */
 	import Avatar from '#lib/ui/Avatar.svelte';
-	import GlassSurface from '#lib/ui/GlassSurface.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
+	import CardRow from '#lib/ui/CardRow.svelte';
 	import type { ExpenseGroupSummary, Profile } from '#lib/types.js';
 	import { describeBetween, describeMyBalance } from './describe.js';
 
@@ -29,67 +28,18 @@
 	const tone = $derived(group.myNetCents > 0 ? 'owed' : group.myNetCents < 0 ? 'owe' : 'settled');
 </script>
 
-<a class="group-card" href="/money/{group.id}">
-	<GlassSurface radius={24} squish />
-	<span class="body">
-		<span class="text">
-			<span class="name">{group.name}</span>
-			<span class="balance {tone}">{balanceText}</span>
-		</span>
+<CardRow kind="group-card" href="/money/{group.id}" title={group.name}>
+	<span class="detail balance {tone}">{balanceText}</span>
+	{#snippet end()}
 		<span class="people" aria-label="{members.length} people">
 			{#each members.slice(0, 4) as person, index (person.id)}
 				<span class="stacked" style:z-index={4 - index}><Avatar {person} size={30} ring /></span>
 			{/each}
 		</span>
-		<Icon name="chevron" size={18} />
-	</span>
-</a>
+	{/snippet}
+</CardRow>
 
 <style>
-	.group-card {
-		position: relative;
-		display: block;
-		border-radius: var(--radius-tile);
-		color: inherit;
-		text-decoration: none;
-		-webkit-tap-highlight-color: transparent;
-	}
-
-	.body {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 84px;
-		padding: 16px 16px 16px 20px;
-		border-radius: inherit;
-		box-shadow:
-			inset 0 0 0 var(--hairline) var(--colour-separator),
-			var(--glass-highlight);
-	}
-
-	.text {
-		display: flex;
-		flex: 1;
-		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
-	}
-
-	.name {
-		overflow: hidden;
-		font-size: var(--text-body);
-		font-weight: var(--weight-strong);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.balance {
-		font-size: var(--text-small);
-		color: var(--colour-text-muted);
-	}
-
 	.balance.owed {
 		color: var(--colour-text);
 	}
@@ -109,9 +59,5 @@
 
 	.stacked:not(:first-child) {
 		margin-left: -4px;
-	}
-
-	.body > :global(.icon) {
-		color: var(--colour-text-faint);
 	}
 </style>
