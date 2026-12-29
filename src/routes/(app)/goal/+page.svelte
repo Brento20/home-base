@@ -4,6 +4,8 @@
 	 * when it's due, where you're heading, and the year so far. Only you see this page; a shared
 	 * goal shows on Home without the why, the notes or which days.
 	 */
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { formatMoney } from '#lib/features/expenses/money.js';
 	import { GOALS } from '#lib/copy/voice.js';
 	import {
@@ -32,6 +34,7 @@
 	import { potOf, themeOf } from '#lib/features/goals/helpers.js';
 	import Support from '#lib/features/goals/Support.svelte';
 	import Reached from '#lib/features/goals/Reached.svelte';
+	import { arrivedFrom, wayBack } from '#lib/features/goals/way-back.svelte.js';
 	import { endOf, monthName, weekLine, yearLine } from '#lib/features/goals/words.js';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -40,7 +43,34 @@
 
 	let { data, form }: PageProps = $props();
 
-	const goal = $derived(data.goal);
+	afterNavigate(({ from }) => arrivedFrom(from?.url.pathname));
+
+	/** Just let one go: the first screen, ready to start again, even with last year's still on. */
+	const letGoNow = $derived(page.url.searchParams.get('after') === 'letgo');
+	const again = $derived(
+		letGoNow &&
+			[data.goal, ...data.others].every((entry) => entry?.year !== goalYearFor(data.today))
+	);
+	const goal = $derived(again ? null : data.goal);
+	const others = $derived(again && data.goal ? [data.goal, ...data.others] : data.others);
+	/** Something from here has just gone on a list or in Plans: say so, with the way to it. */
+	const added = $derived.by(() => {
+		const list = page.url.searchParams.get('list');
+		if (list)
+			return {
+				line: 'That’s on your list.',
+				href: `/lists/${encodeURIComponent(list)}`,
+				to: 'See the list'
+			};
+		const plan = page.url.searchParams.get('plan');
+		if (plan)
+			return {
+				line: 'That’s in Plans.',
+				href: `/plans/${encodeURIComponent(plan)}`,
+				to: 'See the plan'
+			};
+		return null;
+	});
 	const started = $derived(Boolean(goal && hasStarted(goal, data.today)));
 	const over = $derived(Boolean(goal && isOver(goal, data.today)));
 	const theme = $derived(goal ? themeOf(goal) : null);
@@ -67,7 +97,7 @@
 	/** The year a goal can be set for now, when there isn't one. */
 	const settable = $derived.by(() => {
 		const year = goalYearFor(data.today);
-		return [goal, ...data.others].some((entry) => entry?.year === year) ? null : year;
+		return [goal, ...others].some((entry) => entry?.year === year) ? null : year;
 	});
 
 	function otherLine(other: Goal) {
@@ -81,7 +111,7 @@
 	<title>Your goal · home base</title>
 </svelte:head>
 
-<PageHeader title="Your goal" back={{ href: '/home', name: 'Home' }}>
+<PageHeader title="Your goal" back={wayBack()}>
 	{#snippet trailing()}
 		{#if goal && !over && !reached}<a class="button-edit" href="/goal/edit?year={goal.year}">Edit</a
 			>{/if}
@@ -89,9 +119,18 @@
 </PageHeader>
 
 {#if !goal}
-	{#if settable}<GoalStart year={settable} />{/if}
+	{#if settable}<GoalStart
+			year={settable}
+			again={letGoNow}
+			pot={letGoNow ? page.url.searchParams.get('pot') : null}
+		/>{/if}
 {:else}
 	<GoalHero {goal} today={data.today} {eyes} />
+	{#if added}
+		<p class="added" role="status">
+			{added.line} <a class="button-quiet" href={added.href}>{added.to}</a>
+		</p>
+	{/if}
 	{#if ready}
 		<div class="sections">
 			<GetReady {goal} today={data.today} onpaint={(value) => (painting = value)} />
@@ -134,7 +173,7 @@
 			{#if started && !over && !reached && !heavy}
 				<ul class="grouped">
 					<li>
-						<a class="grouped-row" href="/plans/new">
+						<a class="grouped-row" href="/plans/new?from=goal">
 							<span class="grouped-icon" style:--icon-colour="var(--colour-accent)"
 								><Icon name="calendar" size={18} /></span
 							>
@@ -178,7 +217,7 @@
 	{/if}
 {/if}
 
-{#if data.others.length || (goal && settable)}
+{#if others.length || (goal && settable)}
 	<section class="others" aria-labelledby="others-heading">
 		<h2 id="others-heading" class="section-label section-heading">Other years</h2>
 		<ul class="grouped">
@@ -190,7 +229,7 @@
 					</a>
 				</li>
 			{/if}
-			{#each data.others as other (other.id)}
+			{#each others as other (other.id)}
 				<li>
 					<a class="grouped-row" href="/goal?year={other.year}">
 						<span class="grouped-label"
@@ -227,6 +266,15 @@
 <style>
 	.muted {
 		color: var(--colour-text-muted);
+	}
+
+	.added {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0 var(--space-s);
+		margin: var(--space-m) 0 0;
 	}
 
 	.why {

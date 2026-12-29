@@ -123,7 +123,10 @@ export const actions: Actions = {
 				: null
 		});
 		// Already once a week: easier means a smaller step, which only they can pick.
-		if (answer === 'easier' && form.get('times') === '1') redirect(303, '/goal/edit');
+		if (answer === 'easier' && form.get('times') === '1') {
+			const goal = (await myGoals(locals)).find((entry) => entry.id === id);
+			redirect(303, goal ? `/goal/edit?year=${goal.year}` : '/goal/edit');
+		}
 	},
 
 	/** Let go. A pot with money in it stays, so they land where it is. */
@@ -133,6 +136,9 @@ export const actions: Actions = {
 		const potKept = await letGoalGo(locals, id);
 		// And Today doesn't turn round and offer them another for that year.
 		if (goal) declineGoal(cookies, goal.year);
-		redirect(303, potKept ? '/money' : '/');
+		// Back to the first screen, not out of goals: they may want to start again. One that was
+		// finished with is only being tidied away, so there's nothing to say about it.
+		if (!goal || goal.reachedOn || isOver(goal, todayISO())) redirect(303, '/goal');
+		redirect(303, `/goal?after=letgo${potKept ? `&pot=${encodeURIComponent(id)}` : ''}`);
 	}
 };

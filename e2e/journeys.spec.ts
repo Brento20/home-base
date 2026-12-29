@@ -2468,10 +2468,23 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	await expect(page.getByText('For the lake at Easter')).toHaveCount(0);
 	await expect(page.getByText('Stretch at the pool')).toHaveCount(0);
 
+	// From Today, back is Today, even after a look at another of its pages.
+	await open(page, '/');
+	if (await card.count()) {
+		await card.getByRole('link').first().click();
+		await page.getByRole('link', { name: 'Edit' }).click();
+		await page.getByRole('link', { name: 'Your goal' }).click();
+		await expect(page.getByRole('link', { name: 'Today' }).first()).toBeVisible();
+	}
+
 	await open(page, '/goal');
 	await page.getByRole('button', { name: 'Let this goal go' }).click();
 	await page.getByRole('button', { name: 'Tap again to let it go' }).click();
-	await expect(page).toHaveURL(/\/$/);
+	// Not booted out: the first screen, ready to start again.
+	await expect(page.getByText('That one’s let go')).toBeVisible();
+	await page.getByRole('link', { name: 'Start a new goal' }).click();
+	await expect(page).toHaveURL(/\/goal\/new$/);
+	await open(page, '/');
 	await expect(card).toHaveCount(0);
 	expect(errors).toEqual([]);
 });
@@ -2500,7 +2513,7 @@ test('A goal counted by the year says so, and is filled in from its own words', 
 	await expect(page.getByText('Get it ready')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Let this goal go' }).click();
 	await page.getByRole('button', { name: 'Tap again to let it go' }).click();
-	await expect(page).toHaveURL(/\/$/);
+	await expect(page.getByText('That one’s let go')).toBeVisible();
 	expect(errors).toEqual([]);
 });
 
@@ -2547,7 +2560,7 @@ test('A goal can be measured, by people who want to', async ({ page }) => {
 	).toBeVisible();
 	await page.getByRole('button', { name: 'Let this goal go' }).click();
 	await page.getByRole('button', { name: 'Tap again to let it go' }).click();
-	await expect(page).toHaveURL(/\/$/);
+	await expect(page.getByText('That one’s let go')).toBeVisible();
 	expect(errors).toEqual([]);
 });
 
@@ -2583,7 +2596,7 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await expect(page.getByRole('switch', { name: /Share with home/ })).not.toBeChecked();
 	await page.getByText('Share with home', { exact: false }).first().click();
 	await page.getByRole('button', { name: 'Save' }).click();
-	await expect(page).toHaveURL(/\/goal$/);
+	await expect(page).toHaveURL(/\/goal\?year=/);
 
 	// In parts, and the step moves on with them.
 	await page.getByRole('link', { name: /^Break it down/ }).click();
@@ -2627,6 +2640,9 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 		await expect(page.getByLabel('Which list?')).toHaveValue('Things to get');
 		await page.getByLabel('Which list?').fill(`Trip ${run}`);
 		await page.getByRole('button', { name: 'Save and add to Lists' }).click();
+		// Back on the goal, with the way to the list.
+		await expect(page).toHaveURL(/\/goal\?/);
+		await page.getByRole('link', { name: 'See the list' }).click();
 		await expect(page).toHaveURL(/\/lists\//);
 		await expect(page.getByText('Rail pass')).toHaveCount(1);
 		await expect(page.getByText('Suitcase')).toHaveCount(0);
@@ -2657,8 +2673,8 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	).toBeVisible();
 	await page.getByRole('button', { name: 'Tap again to let it go' }).click();
 	// The goal's gone; the pot has a page of its own.
-	await expect(page).toHaveURL(/\/money$/);
-	await page.locator('.goal-money').click();
+	await expect(page.getByText('That one’s let go')).toBeVisible();
+	await page.getByRole('link', { name: 'Your savings are still in Money' }).click();
 	await expect(page).toHaveURL(/\/goal\/pot/);
 	await expect(page.getByText('Rail pass')).toBeVisible();
 	await page.getByLabel('Put away, or took out').fill('50');

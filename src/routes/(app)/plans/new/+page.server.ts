@@ -27,7 +27,7 @@ export const _read = (async ({ url, locals }) => {
 }) satisfies PageServerLoad;
 
 export const actions: Actions = {
-	create: async ({ request, locals }) => {
+	create: async ({ request, locals, url }) => {
 		const form = await request.formData();
 		const { input, errors, values, valid } = parsePlanForm(form);
 		const postId = String(form.get('postId') ?? '') || null;
@@ -53,7 +53,8 @@ export const actions: Actions = {
 			}
 		}
 		await saveFromInvite(locals, id, plan, form);
-		redirect(303, `/plans/${id}`);
+		// From a goal, it's back to the goal, which links to the plan.
+		redirect(303, url.searchParams.get('from') === 'goal' ? `/goal?plan=${id}` : `/plans/${id}`);
 	},
 
 	/** "Describe it": fills the form from a sentence or a screenshot, or says to fill it in by hand. */

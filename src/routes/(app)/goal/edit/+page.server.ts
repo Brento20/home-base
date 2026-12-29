@@ -29,7 +29,10 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const { input, errors, valid } = parseGoalForm(form);
 		if (!valid) return fail(400, { errors });
-		await updateGoal(locals, String(form.get('goalId') ?? ''), input);
-		redirect(303, '/goal');
+		const id = String(form.get('goalId') ?? '');
+		await updateGoal(locals, id, input);
+		// In December there can be two: back to the one they were changing.
+		const goal = (await myGoals(locals)).find((entry) => entry.id === id);
+		redirect(303, goal ? `/goal?year=${goal.year}` : '/goal');
 	}
 };

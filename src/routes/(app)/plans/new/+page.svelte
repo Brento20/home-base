@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { pick } from '#lib/copy/pick.js';
 	import { HEADINGS } from '#lib/copy/voice.js';
 	import PlanForm from '#lib/features/plans/PlanForm.svelte';
@@ -13,6 +14,8 @@
 	// A fresh way of asking each visit (src/lib/copy/voice.ts).
 	const heading = pick(HEADINGS.newPlan);
 
+	/** "Put a time in Plans" on a goal: back there when it's done. */
+	const fromGoal = $derived(page.url.searchParams.get('from') === 'goal');
 	const postId = $derived(form?.postId ?? data.fromPost?.id ?? null);
 	// Who a surprise would be for: everyone else in the home.
 	const others = $derived(data.household.members.filter((person) => person.id !== data.me.id));
@@ -45,7 +48,11 @@
 
 <PageHeader
 	title={heading}
-	back={postId ? { href: `/feed/${postId}`, name: 'Post' } : { href: '/plans', name: 'Plans' }}
+	back={postId
+		? { href: `/feed/${postId}`, name: 'Post' }
+		: fromGoal
+			? { href: '/goal', name: 'Your goal' }
+			: { href: '/plans', name: 'Plans' }}
 />
 
 {#if postId}
@@ -75,7 +82,7 @@
 	<PlanForm
 		{values}
 		errors={form && 'errors' in form ? form.errors : undefined}
-		action="?/create"
+		action="?/create{fromGoal ? '&from=goal' : ''}"
 		submitLabel="Lock it in"
 		{postId}
 		canSurprise={others.length > 0 && !postId}

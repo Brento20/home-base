@@ -36,10 +36,9 @@ export const actions: Actions = {
 		const things = gear.filter((need) => !need.got).map((need) => need.name);
 		if (form.get('toList') === 'on' && things.length) {
 			const { name, valid } = parseListName(form);
-			redirect(
-				303,
-				`/lists/${await addToListNamed(locals, valid ? name : 'Things to get', things)}`
-			);
+			const list = await addToListNamed(locals, valid ? name : 'Things to get', things);
+			// Still on the goal, with the way to the list: they may be halfway through setting it up.
+			redirect(303, `/goal?year=${goal.year}&list=${encodeURIComponent(list)}`);
 		}
 		redirect(303, `/goal?year=${goal.year}`);
 	},

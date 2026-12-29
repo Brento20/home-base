@@ -19,7 +19,7 @@
 
 <GoalForm
 	heading={data.opens ? HEADINGS[data.opens] : 'Change your goal'}
-	back={{ href: '/goal', name: 'Your goal' }}
+	back={{ href: `/goal?year=${data.goal.year}`, name: 'Your goal' }}
 	action="?/save"
 	submitLabel="Save"
 	goalId={data.goal.id}

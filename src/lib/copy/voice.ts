@@ -394,6 +394,12 @@ export const GOALS = {
 				line: 'However long it takes. Knock a Daruma over and it always gets back up.'
 			}
 		],
+		/** Straight after letting one go. */
+		again: {
+			title: 'That one’s let go',
+			intro:
+				'Good on you for giving it a go. If there’s another you fancy, or a smaller version of the same one, start here. No rush.'
+		},
 		private: 'Just for you, unless you choose to share it.'
 	}
 } as const;

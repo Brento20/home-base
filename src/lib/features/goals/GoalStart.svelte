@@ -1,19 +1,33 @@
 <script lang="ts">
 	/**
 	 * Before there's a goal: what a Daruma is and how it goes, told by the doll itself with no
-	 * eyes, one and two, so painting the first eye makes sense when they get to it.
+	 * eyes, one and two, so painting the first eye makes sense when they get to it. After letting a
+	 * goal go they land here too, with a kind word instead of the introduction.
 	 */
 	import { GOALS } from '#lib/copy/voice.js';
 	import ActionDock from '#lib/ui/ActionDock.svelte';
 	import Daruma from './Daruma.svelte';
 
-	let { year }: { year: number } = $props();
+	interface Props {
+		year: number;
+		/** They've just let one go. */
+		again?: boolean;
+		/** Its savings pot, if that stayed in Money. */
+		pot?: string | null;
+	}
+
+	let { year, again = false, pot = null }: Props = $props();
 </script>
 
 <div class="opening">
 	<Daruma eyes={0} size={196} tippable arrives />
-	<h2>{GOALS.start.title(year)}</h2>
-	<p>{GOALS.start.intro}</p>
+	<h2>{again ? GOALS.start.again.title : GOALS.start.title(year)}</h2>
+	<p>{again ? GOALS.start.again.intro : GOALS.start.intro}</p>
+	{#if again && pot}
+		<a class="button-quiet" href="/goal/pot/{encodeURIComponent(pot)}"
+			>Your savings are still in Money</a
+		>
+	{/if}
 </div>
 
 <ol>
@@ -30,7 +44,8 @@
 <p class="private">{GOALS.start.private}</p>
 
 <ActionDock>
-	<a class="button-primary act" href="/goal/new">Start your goal</a>
+	<a class="button-primary act" href="/goal/new">{again ? 'Start a new goal' : 'Start your goal'}</a
+	>
 </ActionDock>
 
 <style>
