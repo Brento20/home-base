@@ -9,19 +9,18 @@
 	import Daruma from './Daruma.svelte';
 
 	interface Props {
-		year: number;
 		/** They've just let one go. */
 		again?: boolean;
 		/** Its savings pot, if that stayed in Money. */
 		pot?: string | null;
 	}
 
-	let { year, again = false, pot = null }: Props = $props();
+	let { again = false, pot = null }: Props = $props();
 </script>
 
 <div class="opening">
 	<Daruma eyes={0} size={196} tippable arrives />
-	<h2>{again ? GOALS.start.again.title : GOALS.start.title(year)}</h2>
+	<h2>{again ? GOALS.start.again.title : GOALS.start.title}</h2>
 	<p>{again ? GOALS.start.again.intro : GOALS.start.intro}</p>
 	{#if again && pot}
 		<a class="button-quiet" href="/goal/pot/{encodeURIComponent(pot)}"

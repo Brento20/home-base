@@ -4,10 +4,12 @@
  */
 import { addDays, daysBetween, formatDayLabel, startOfWeekISO } from '#lib/time.js';
 import {
+	feelsHeavy,
 	gettingReady,
 	hasStarted,
 	perOf,
 	progress,
+	reviewMonth,
 	thisWeek,
 	weeksOf,
 	type Goal,
@@ -62,6 +64,18 @@ export const countLine = (done: number, times: number, per: Per = 'week') =>
 		: done > times
 			? `${done} this ${per}, ${times} planned`
 			: `${done} of ${times} this ${per}`;
+
+/** Its row on Tasks and Plans. */
+export function rowLine(goal: Goal, today: string): string {
+	if (goal.reachedOn) return 'You got there';
+	if (gettingReady(goal)) return 'Ready when you are';
+	if (!hasStarted(goal, today)) return `Starts ${formatDayLabel(goal.startsOn, today)}`;
+	if (feelsHeavy(goal, today)) return 'Still for you?';
+	const month = reviewMonth(goal, today);
+	if (month) return `How was ${monthName(month)}?`;
+	const now = progress(goal, today);
+	return `${goal.step} · ${countLine(now.done, now.times, now.per)}`;
+}
 
 /** Where the week is, in a sentence or two. */
 export function weekLine(goal: Goal, today: string): string {

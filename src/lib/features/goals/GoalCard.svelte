@@ -6,10 +6,10 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { GOALS } from '#lib/copy/voice.js';
-	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
 	import Daruma from './Daruma.svelte';
+	import GoalTile from './GoalTile.svelte';
 	import {
 		eyesOf,
 		feelsHeavy,
@@ -44,8 +44,10 @@
 	/** It's been hard to get to: it asks, instead of asking for more. */
 	const heavy = $derived(!done && feelsHeavy(goal, today));
 	const month = $derived(heavy ? null : reviewMonth(goal, today));
+	/** The monthly question has a page of its own to answer on. */
+	const href = $derived(month ? '/goal/update' : '/goal');
 	const asking = $derived(heavy || Boolean(month));
-	const title = $derived(
+	const words = $derived(
 		heavy
 			? GOALS.heavy.cardTitle
 			: month
@@ -60,10 +62,12 @@
 	const eyebrow = $derived(
 		started && !asking
 			? `Your goal · ${countLine(now.done, now.times, now.per)}`
-			: `Your ${goal.year} goal`
+			: month
+				? 'Goal update'
+				: 'Your goal'
 	);
 	/** How many other steps would do, while the first is what the card says. */
-	const others = $derived(title === goal.step ? stepsOf(goal).length - 1 : 0);
+	const others = $derived(words === goal.step ? stepsOf(goal).length - 1 : 0);
 	const line = $derived(
 		heavy ? GOALS.heavy.card : month ? 'A minute to look back, if you like.' : weekLine(live, today)
 	);
@@ -75,6 +79,7 @@
 			<input type="hidden" name="goalId" value={goal.id} />
 			<button
 				class="done-button"
+				class:done
 				data-haptic
 				aria-label={done ? 'Done today' : `Tick off today: ${stepsOf(goal).join(' or ')}`}
 				disabled={done}
@@ -96,119 +101,37 @@
 
 {#if compact}
 	<div class="row" class:done>
-		<a href="/goal">
+		<a {href}>
 			<Daruma eyes={eyesOf(goal)} size={30} rocks={live.days.length} whole={now.met} />
-			<span class="row-text">{title}<span class="row-line">{eyebrow}</span></span>
+			<span class="row-text">{words}<span class="row-line">{eyebrow}</span></span>
 		</a>
 		{@render skip()}
 		{@render tick()}
 	</div>
 {:else}
-	<div class="goal-card" class:highlighted class:done class:asking>
-		<GlassSurface radius={28} squish lit />
-		<a class="cover" href="/goal" aria-label="{label ?? 'Your goal'}: {title}"></a>
-		<div class="body">
-			<span class="doll"
-				><Daruma eyes={eyesOf(goal)} size={76} rocks={live.days.length} whole={now.met} /></span
-			>
-			<span class="when caption-label">{eyebrow}</span>
-			<span class="title"
-				>{title}
-				{#if others}<span class="others">or {others} {others === 1 ? 'other' : 'others'}</span
-					>{/if}</span
-			>
-			<span class="footer">
-				<!-- With something to tick, the step says it all: the line gives way to the way out. -->
-				{#if !skippable || asking}<span class="line">{line}</span>{/if}
-				{@render skip()}
-				{@render tick()}
-			</span>
-		</div>
-	</div>
+	<GoalTile
+		{href}
+		label="{label ?? 'Your goal'}: {words}"
+		{eyebrow}
+		eyes={eyesOf(goal)}
+		rocks={live.days.length}
+		whole={now.met}
+		{highlighted}
+	>
+		{#snippet title()}
+			{words}
+			{#if others}<span class="others">or {others} {others === 1 ? 'other' : 'others'}</span>{/if}
+		{/snippet}
+		{#snippet footer()}
+			<!-- With something to tick, the step says it all: the line gives way to the way out. -->
+			{#if !skippable || asking}<span class="line" class:asking>{line}</span>{/if}
+			{@render skip()}
+			{@render tick()}
+		{/snippet}
+	</GoalTile>
 {/if}
 
 <style>
-	.goal-card {
-		--highlight-speed: 450ms;
-		position: relative;
-		height: 100%;
-		border-radius: var(--radius-card);
-		-webkit-touch-callout: none;
-	}
-
-	/* The whole card opens the goal; only the tick takes its own taps (as TaskCard). */
-	.cover {
-		position: absolute;
-		inset: 0;
-		z-index: 1;
-		border-radius: inherit;
-	}
-
-	.body {
-		position: relative;
-		z-index: 2;
-		pointer-events: none;
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-		padding: 18px 22px 16px;
-		border-radius: inherit;
-		box-shadow:
-			inset 0 0 0 var(--hairline) var(--colour-separator),
-			var(--glass-highlight);
-	}
-
-	.doll {
-		position: absolute;
-		top: 16px;
-		right: 18px;
-	}
-
-	.body::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		border-radius: inherit;
-		background: linear-gradient(180deg, var(--colour-accent-soft), transparent 70%);
-		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
-		opacity: 0;
-		transition: opacity var(--highlight-speed) var(--ease-out);
-	}
-
-	.highlighted .body::before {
-		opacity: 1;
-	}
-
-	.when {
-		transition: color var(--highlight-speed) var(--ease-out);
-	}
-
-	.highlighted .when {
-		color: var(--colour-accent);
-	}
-
-	/* Clear of the doll. */
-	.when,
-	.title {
-		max-width: calc(100% - 84px);
-	}
-
-	.title {
-		margin-top: 10px;
-		font-family: var(--font-display);
-		font-size: var(--text-page-title);
-		line-height: 1.1;
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
-		overflow-wrap: anywhere;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-	}
-
 	.others {
 		font-family: var(--font-sans);
 		font-size: var(--text-small);
@@ -217,17 +140,8 @@
 		color: var(--colour-text-muted);
 	}
 
-	.footer {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-m);
-		margin-top: auto;
-		padding-top: 12px;
-	}
-
 	/* At Larger Text the question and the way out are enough. */
-	:global([data-text-size='large']) .asking .line {
+	:global([data-text-size='large']) .line.asking {
 		display: none;
 	}
 
@@ -239,7 +153,6 @@
 	form {
 		flex: none;
 		margin: 0;
-		pointer-events: auto;
 	}
 
 	.done-button {
@@ -259,7 +172,7 @@
 		transition-duration: var(--duration-press);
 	}
 
-	.done .done-button {
+	.done-button.done {
 		background: var(--colour-accent);
 		color: var(--colour-on-accent);
 	}

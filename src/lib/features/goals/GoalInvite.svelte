@@ -1,76 +1,98 @@
 <script lang="ts">
 	/**
-	 * Around New Year, a slim offer on Today to set a goal, for anyone without one. "Not this
-	 * year" puts it away for good on this phone (a cookie); it's always in the You sheet.
+	 * First in Today's row for the days around New Year (inviteYear in goal.ts), for anyone
+	 * without a goal. It goes once they've made one, or said no thanks (a cookie); setting one is
+	 * always there on Tasks, Plans and the You sheet.
 	 */
 	import { enhance } from '$app/forms';
-	import { arrive, leave } from '#lib/ui/motion.js';
+	import { GOALS } from '#lib/copy/voice.js';
 	import { save } from '#lib/ui/save.svelte.js';
-
 	import Daruma from './Daruma.svelte';
+	import GoalTile from './GoalTile.svelte';
 
-	let { year }: { year: number } = $props();
-	const declining = save({ optimistic: () => true });
+	interface Props {
+		highlighted?: boolean;
+		label?: string;
+		compact?: boolean;
+	}
+
+	let { highlighted = false, label, compact = false }: Props = $props();
+	const declining = save();
+	const { title: words, line, cta } = GOALS.invite;
 </script>
 
-{#if !declining.pending}
-	<aside class="invite" aria-label="A goal for {year}" in:arrive={{ y: 8 }} out:leave>
-		<Daruma eyes={0} size={48} />
-		<p class="text">
-			Want a goal for {year}?
-			<span class="more">One small step at a time. We’ll help you keep it realistic.</span>
-		</p>
-		<div class="actions">
-			<form method="POST" action="?/goalLater" use:enhance={declining.enhance}>
-				<button class="button-quiet quiet">Not this year</button>
-			</form>
-			<a class="button-secondary set" href="/goal/new">Set a goal</a>
-		</div>
-	</aside>
+{#snippet no()}
+	<form method="POST" action="?/goalLater" use:enhance={declining.enhance}>
+		<button class="button-quiet" disabled={declining.busy}>No thanks</button>
+	</form>
+{/snippet}
+
+{#if compact}
+	<div class="row">
+		<a href="/goal">
+			<Daruma eyes={0} size={30} />
+			<span>{words}<span class="sub">{line}</span></span>
+		</a>
+		{@render no()}
+	</div>
+{:else}
+	<GoalTile
+		href="/goal"
+		label="{label ?? 'Set a goal'}: {words}"
+		eyebrow="Goals"
+		eyes={0}
+		{highlighted}
+	>
+		{#snippet title()}{words}{/snippet}
+		{#snippet footer()}
+			<!-- The whole card is the link; this is what a tap does. -->
+			<span class="button-secondary cta" aria-hidden="true">{cta}</span>
+			{@render no()}
+		{/snippet}
+	</GoalTile>
 {/if}
 
 <style>
-	.invite {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 4px 12px;
+	form {
+		flex: none;
+		margin: 0;
+	}
+
+	.cta {
+		white-space: nowrap;
+	}
+
+	/* At Larger Text there's only room for the way out: the card itself is the way in. */
+	:global([data-text-size='large']) .cta {
+		display: none;
+	}
+
+	.row {
+		display: flex;
 		align-items: center;
-		padding: 14px 16px 10px;
+		gap: 12px;
+		min-height: 52px;
+		margin-bottom: 8px;
+		padding: 0 6px 0 16px;
 		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
 	}
 
-	.text {
-		margin: 0;
-		font-weight: var(--weight-medium);
+	.row a {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 12px;
+		min-width: 0;
+		min-height: 52px;
+		color: var(--colour-text);
+		text-decoration: none;
 	}
 
-	.more {
+	.sub {
 		display: block;
 		font-size: var(--text-caption);
-		font-weight: var(--weight-regular);
 		color: var(--colour-text-muted);
-	}
-
-	.actions {
-		grid-column: 1 / -1;
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
-	}
-
-	form {
-		margin: 0;
-	}
-
-	.quiet {
-		min-height: var(--tap-target);
-		color: var(--colour-text-muted);
-	}
-
-	.set {
-		align-self: center;
-		text-decoration: none;
 	}
 </style>

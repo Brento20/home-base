@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import { pick } from '#lib/copy/pick.js';
 	import { EMPTY } from '#lib/copy/voice.js';
+	import GoalRow from '#lib/features/goals/GoalRow.svelte';
 	import { groupPlansByDay } from '#lib/features/plans/describe.js';
 	import PlanCalendar from '#lib/features/plans/PlanCalendar.svelte';
 	import PlanRow from '#lib/features/plans/PlanRow.svelte';
@@ -136,6 +137,7 @@
 </div>
 
 {#if data.view === 'calendar'}
+	<GoalRow goal={month.current?.goal} today={data.today} />
 	<PlanCalendar
 		month={data.month}
 		plans={month.current?.plans ?? []}
@@ -151,6 +153,7 @@
 	</p>
 {:else}
 	<Reveal of={list} placeholder={[92, 92, 92, 92]} radius={24} label="Loading plans">
+		<GoalRow goal={list.current?.goal} today={data.today} />
 		{#if groups.length === 0}
 			<div class="empty">
 				<span class="empty-motif"><IconEtching icon="calendar" /></span>

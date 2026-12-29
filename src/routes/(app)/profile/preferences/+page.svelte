@@ -8,7 +8,6 @@
 	 */
 	import AppearanceSettings from '#lib/features/account/AppearanceSettings.svelte';
 	import DisplaySettings from '#lib/features/account/DisplaySettings.svelte';
-	import { GOALS_READY } from '#lib/features/goals/goal.js';
 	import NotificationSettings from '#lib/features/notifications/NotificationSettings.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
@@ -60,11 +59,9 @@
 
 <DisplaySettings saved={data.display} />
 
-<!-- Tucked away at the foot: the record of slow requests, for when something feels sluggish. Goals too, while
-     they're being tried out (GOALS_READY). -->
+<!-- Tucked away at the foot: the record of slow requests, for when something feels sluggish. -->
 <p class="footnote">
 	<a href="/profile/preferences/connection">Connection log</a>
-	{#if !GOALS_READY}<a href="/goal">Goals, early</a>{/if}
 </p>
 
 <style>

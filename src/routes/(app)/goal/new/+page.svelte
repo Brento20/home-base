@@ -11,12 +11,12 @@
 </script>
 
 <svelte:head>
-	<title>Your {data.year} goal · home base</title>
+	<title>Set a goal · home base</title>
 </svelte:head>
 
 <GoalForm
 	guided
-	heading="What’s your {data.year} goal?"
+	heading="What’s your goal?"
 	back={{ href: '/goal', name: 'Your goal' }}
 	action="?/create"
 	submitLabel="Next: get it ready"

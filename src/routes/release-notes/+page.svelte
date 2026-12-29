@@ -4,7 +4,6 @@
 	 * Screen. Open to everyone (stage.ts), linked under Privacy on sign-up and in Home › Help &
 	 * privacy. A new version goes at the top of the versions, newest first.
 	 */
-	import { GOALS_READY } from '#lib/features/goals/goal.js';
 	import InfoPage from '#lib/ui/InfoPage.svelte';
 	import type { PageProps } from './$types';
 
@@ -98,22 +97,26 @@
 		</ul>
 	</section>
 
-	{#if GOALS_READY}
-		<section id="version-1-7">
-			<h2>Version 1.7 · 29 December 2026</h2>
-			<h3>New</h3>
-			<ul>
-				<li>
-					<strong>A goal for the year.</strong> Each one gets a Daruma, the good-luck doll from Japan:
-					paint one eye to start your goal and the other when you get there. home base helps you find
-					one small step for most weeks, and it turns up on Today when it’s a day for it. Workouts and
-					dinners you cook can count by themselves, and once a month you look back and keep going, ease
-					off or step it up. It’s just for you unless you share it with home. Tap your face on Home, then
-					Your goal.
-				</li>
-			</ul>
-		</section>
-	{/if}
+	<section id="version-1-7">
+		<h2>Version 1.7 · 30 December 2026</h2>
+		<h3>New</h3>
+		<ul>
+			<li>
+				<strong>Goals, whenever you’ve got one.</strong> Each gets a Daruma, the good-luck doll from Japan:
+				paint one eye to start your goal and the other when you get there. home base helps you find one
+				small step, break it down, list what you’ll need and save up for it. It’s just for you unless
+				you share it with home.
+			</li>
+			<li>
+				<strong>A goal update each month.</strong> The first tile on Today asks how last month went. Keep
+				going, ease off or step it up.
+			</li>
+			<li>
+				<strong>Where to find it.</strong> At the top of Tasks and Plans, or tap your face on Home, then
+				Your goal.
+			</li>
+		</ul>
+	</section>
 
 	<section id="version-1-6">
 		<h2>Version 1.6 · 16 December 2026</h2>

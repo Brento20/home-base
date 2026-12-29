@@ -10,7 +10,8 @@ const TABS: Record<string, Back> = {
 	'/': { href: '/', name: 'Today' },
 	'/home': HOME,
 	'/money': { href: '/money', name: 'Money' },
-	'/profile/preferences': { href: '/profile/preferences', name: 'Preferences' }
+	'/plans': { href: '/plans', name: 'Plans' },
+	'/lists/tasks': { href: '/lists/tasks', name: 'Tasks' }
 };
 let came = $state.raw<Back>(HOME);
 

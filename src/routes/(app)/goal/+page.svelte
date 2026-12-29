@@ -30,7 +30,6 @@
 	import GoalStart from '#lib/features/goals/GoalStart.svelte';
 	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
 	import GoalYear from '#lib/features/goals/GoalYear.svelte';
-	import LookBack from '#lib/features/goals/LookBack.svelte';
 	import { potOf, themeOf } from '#lib/features/goals/helpers.js';
 	import Support from '#lib/features/goals/Support.svelte';
 	import Reached from '#lib/features/goals/Reached.svelte';
@@ -69,6 +68,9 @@
 				href: `/plans/${encodeURIComponent(plan)}`,
 				to: 'See the plan'
 			};
+		const done = page.url.searchParams.get('done');
+		if (done && /^\d{4}-\d{2}-01$/.test(done))
+			return { line: `That’s ${monthName(done)} done. Nice one.`, href: null, to: '' };
 		return null;
 	});
 	const started = $derived(Boolean(goal && hasStarted(goal, data.today)));
@@ -120,7 +122,6 @@
 
 {#if !goal}
 	{#if settable}<GoalStart
-			year={settable}
 			again={letGoNow}
 			pot={letGoNow ? page.url.searchParams.get('pot') : null}
 		/>{/if}
@@ -128,7 +129,8 @@
 	<GoalHero {goal} today={data.today} {eyes} />
 	{#if added}
 		<p class="added" role="status">
-			{added.line} <a class="button-quiet" href={added.href}>{added.to}</a>
+			{added.line}
+			{#if added.href}<a class="button-quiet" href={added.href}>{added.to}</a>{/if}
 		</p>
 	{/if}
 	{#if ready}
@@ -140,11 +142,15 @@
 		{#if goal.why}<p class="why"><span class="muted">Why:</span> {goal.why}</p>{/if}
 
 		<div class="sections">
-			{#if heavy}<GoEasy {goal} {letGo} />{:else if due}<LookBack
-					{goal}
-					month={due}
-					today={data.today}
-				/>{/if}
+			{#if heavy}<GoEasy {goal} {letGo} />{:else if due}
+				<section aria-labelledby="update-heading">
+					<h2 id="update-heading" class="section-label section-heading">
+						How was {monthName(due)}?
+					</h2>
+					<p class="muted before-button">A minute to look back, if you like.</p>
+					<a class="button-primary" href="/goal/update">Do your goal update</a>
+				</section>
+			{/if}
 			{#if !started}
 				<p class="muted">{weekLine(goal, data.today)}</p>
 			{:else if !over && !reached}
@@ -290,6 +296,10 @@
 
 	.sections p {
 		margin-top: 0;
+	}
+
+	.sections .before-button {
+		margin-bottom: var(--space-m);
 	}
 
 	.goes {

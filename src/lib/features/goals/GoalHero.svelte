@@ -37,7 +37,7 @@
 				: gettingReady(goal) && !eyes
 					? 'Eyes still blank. Paint the first when you’re ready to begin.'
 					: isOver(goal, today)
-						? 'It kept one eye open all year. New year, new doll.'
+						? 'It kept one eye open the whole way. New goal, new doll.'
 						: hasStarted(goal, today)
 							? 'One eye’s on your goal. The other’s for when you get there.'
 							: 'You’ve painted one eye. The other’s for when you get there.'

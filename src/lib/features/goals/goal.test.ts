@@ -138,8 +138,8 @@ describe('which year', () => {
 	it('offers one only around New Year, once, and not to someone with one or who said no', () => {
 		expect(inviteYear([], null, '2026-12-25')).toBeNull();
 		expect(inviteYear([], null, '2026-12-26')).toBe(2027);
-		expect(inviteYear([], null, '2027-01-31')).toBe(2027);
-		expect(inviteYear([], null, '2027-02-01')).toBeNull();
+		expect(inviteYear([], null, '2027-01-04')).toBe(2027);
+		expect(inviteYear([], null, '2027-01-05')).toBeNull();
 		expect(inviteYear([], 2027, '2027-01-02')).toBeNull();
 		expect(inviteYear([goal()], null, '2027-01-02')).toBeNull();
 	});

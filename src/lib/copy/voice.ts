@@ -360,7 +360,7 @@ export const TRAINING = {
 	standard: 'Claude couldn’t plan this one, so here’s a solid standard split. Try again any time.'
 } as const;
 
-/** Goals for the year (features/goals). About what's next; a missed week is never told off. */
+/** Goals (features/goals), any time of year: never a New Year's resolution. About what's next; a missed week is never told off. */
 export const GOALS = {
 	why: 'Because I’ve wanted to for years',
 	note: 'What helped? What got in the way?',
@@ -375,9 +375,17 @@ export const GOALS = {
 	},
 	/** The Daruma, tipped over seven times. */
 	eight: 'Seven times down, eight times up. That’s the whole trick.',
+	/** Today's first tile, for a few days around New Year. Goals are for any time, so it never says so. */
+	invite: {
+		title: 'Got a goal in mind?',
+		line: 'One small step at a time',
+		cta: 'Set a goal'
+	},
+	/** On Tasks and Plans without one. */
+	row: { title: 'Set a goal', line: 'One small step at a time' },
 	/** The first page, before there's a goal (GoalStart.svelte). */
 	start: {
-		title: (year: number) => `Set your eyes on ${year}`,
+		title: 'Set your eyes on something',
 		intro:
 			'This is a Daruma, a good-luck doll from Japan. It comes with blank eyes, because filling them in is up to you.',
 		steps: [

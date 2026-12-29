@@ -30,7 +30,7 @@ export interface GoalDraft {
 	parts: Part[];
 }
 
-const SYSTEM = `You help someone turn a rough New Year's resolution into one they can keep. Australian English, warm and plain.
+const SYSTEM = `You help someone turn a rough goal into one they can keep. Australian English, warm and plain.
 
 - title: the goal in their words, tidied up with any typos fixed ("lear lead light" is learning leadlight, the stained glass craft), under 60 characters, sentence case, no full stop. Don't make it grander than they did.
 - step: the smallest useful thing that moves it along, something they could do in 10 to 30 minutes on a bad day. Under 50 characters, starts with a verb, no full stop. One thing, not two. It has to be about their goal: for a craft it's making, sketching or learning the first technique, never exercise or general self-care unless that's the goal.

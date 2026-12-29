@@ -6,7 +6,7 @@ paths:
 
 # Goals for the year
 
-- Not announced yet: `GOALS_READY` in `goal.ts` is false while Brenton tries it on the live app from a quiet link at the foot of Preferences. Setting a goal turns on its Today card, reminders and sharing as normal. To launch: make it true, date the 1.7 release note, and point the journey at the You sheet.
+- Goals are for any time of year (Brenton), so no copy calls them resolutions or says "your 2027 goal". The year is still how they're kept: one a year, ending on 31 December. Their home is the row at the top of Tasks and Plans (`GoalRow.svelte`) and the You sheet.
 - The goal is a Daruma (`Daruma.svelte`), Brenton's idea. Keep to the real custom: blank until it's set, the doll's left eye (our right) painted to start it, the other on getting there (`reached_on`), a new doll each year, and it always gets back up, which is the feature's whole attitude to a missed week. Its reds are its own tokens and don't follow the theme. No pretend Japanese writing or accents.
 - Getting there stops everything asking: Today's card, look backs and later weeks. It clears `remind_at`, since that's what the reminder function goes by, so Edit is hidden until the eye is taken back.
 - Optional, one a person a year. The point is that it survives a bad week: a goal, one small step, a few times a week. December sets next year's (it starts on 1 January); any other month sets this year's from today.
@@ -17,7 +17,7 @@ paths:
 - Copy never tells anyone off. A thin month suggests an easier pace; a good one doesn't suggest more, though it's offered.
 - `counts`: workouts and dinners tick days by themselves (`goal_done_days` in the migration, `withSampleDays` in sample mode: change both). A day counted that way can't be unticked on the goal's page.
 - The look back is for last month, once there's been a fortnight of it: `reviewMonth` and `claim_goal_reminders()` hold the same rule. Once answered it can't be answered again, or "easier" would drop the pace twice.
-- Today: the card is with the games, near the front on a day for it, last otherwise. The offer to set one shows only from 26 December to 31 January, never beside Getting started, and "Not this year" is a cookie (`hb_goal_no`), not a row, so the table holds only people who chose to have a goal.
+- Today: two things go ahead of everything due (Brenton): the offer to set a goal, 26 December to 4 January, gone once there's one (or "No thanks", a cookie, `hb_goal_no`, so the table holds only people who chose a goal), and the month's update until it's done, which opens `/goal/update`. When it feels heavy it asks that instead and waits its turn. Otherwise the card is with the games, near the front on a day for it.
 - Reminders go out with the task ones (`tasks/reminders.server.ts`), under the Jobs setting. With no usual days they only speak up when there are as many days left as goes left.
 - The step is never put in a URL or a plan for them: plans are seen by everyone at home.
 - Everything a goal switches on is private by default (Brenton's rule), and its money stays private even when the goal is shared: `home_goals()` must never return a pot, a tally or a treat. The push says "A nudge for your goal", never the goal or step, because phones light up on kitchen tables. New helpers (lists, plans) need an "Only me" version before a goal can use them.

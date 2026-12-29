@@ -28,7 +28,7 @@
 			'1 year'
 		],
 		['hb_started', 'That you’ve finished or hidden Getting started.', '1 year'],
-		['hb_goal_no', 'That you said “Not this year” to setting a goal.', '60 days'],
+		['hb_goal_no', 'That you said “No thanks” to setting a goal.', '60 days'],
 		['hb_bills', 'That repeating bills were checked today on this phone.', '2 days'],
 		['hb_invite', 'Holds an invite link while you sign up.', '7 days'],
 		['hb_friend', 'Holds a friend link until you can accept it.', '14 days']

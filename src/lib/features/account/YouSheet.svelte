@@ -8,7 +8,6 @@
 	 */
 	import type { ComponentProps } from 'svelte';
 	import { forgetData } from '#lib/data/client.js';
-	import { GOALS_READY } from '#lib/features/goals/goal.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
@@ -56,11 +55,7 @@
 					? `${requests} friend ${requests === 1 ? 'request' : 'requests'} waiting`
 					: 'Friends, postcards, friend codes'
 			)}
-			{#if GOALS_READY}{@render row(
-					'/goal',
-					'Your goal',
-					'One for the year, a small step at a time'
-				)}{/if}
+			{@render row('/goal', 'Your goal', 'Something you’d like to do, a small step at a time')}
 			{@render row(
 				'/profile/preferences',
 				'Preferences',

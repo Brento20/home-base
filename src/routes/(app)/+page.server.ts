@@ -56,7 +56,7 @@ export const actions: Actions = {
 		await tickGoal(locals, String(form.get('goalId') ?? ''), day, false);
 	},
 
-	/** "Not this year" on the offer to set a goal. */
+	/** "No thanks" on the offer to set a goal. */
 	goalLater: async ({ cookies }) => {
 		declineGoal(cookies);
 		return { declined: true };

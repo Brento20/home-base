@@ -1,7 +1,5 @@
 <script lang="ts">
 	import FeedSection from '#lib/features/feed/FeedSection.svelte';
-	import { GOALS_READY } from '#lib/features/goals/goal.js';
-	import GoalInvite from '#lib/features/goals/GoalInvite.svelte';
 	import ScoreAvatars from '#lib/features/points/ScoreAvatars.svelte';
 	import HomeShortcuts from '#lib/features/today/HomeShortcuts.svelte';
 	import ComingUp from '#lib/features/today/ComingUp.svelte';
@@ -137,15 +135,13 @@
 				baoyu={today.baoyu}
 				binchicken={today.binchicken}
 				goal={today.goal}
+				goalInvite={Boolean(today.goalInvite)}
 				me={data.me.id}
 				people={data.household.members}
 				today={data.today}
 				limit={display.todayCardLimit === 'all' ? null : display.todayCardLimit}
 				layout={display.todayCardLayout}
 			/>
-			{#if GOALS_READY && today.goalInvite && !today.start}<GoalInvite
-					year={today.goalInvite}
-				/>{/if}
 			{#if today.nudge && display.settleNudge}
 				<SettleNudge
 					nudge={today.nudge}

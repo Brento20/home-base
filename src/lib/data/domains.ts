@@ -93,6 +93,7 @@ export const PAGES = {
 	goalEdit: { route: '/goal/edit', domains: ['goals'], search: true },
 	goalGear: { route: '/goal/gear', domains: ['goals'], search: true },
 	goalMeasure: { route: '/goal/measure', domains: ['goals'], search: true },
+	goalUpdate: { route: '/goal/update', domains: ['goals'] },
 	goalPot: { route: '/goal/pot/[id]', domains: ['goals'] },
 	points: { route: '/points', domains: ['scores'] },
 	letterbox: { route: '/games/letterbox', domains: ['letterbox', 'people'] },

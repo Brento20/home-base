@@ -244,6 +244,13 @@ export const PAGES: MapPage[] = [
 		note: 'Measure it on the goal, once one is set; before that it goes to Your goal'
 	},
 	{
+		route: '/goal/update',
+		area: 'You',
+		name: 'Goal update, once a month',
+		reach: 'after',
+		note: 'Today’s first tile, once there’s a month to look back on; before that it goes to Your goal'
+	},
+	{
 		route: '/goal/pot/[id]',
 		area: 'Money',
 		name: 'A savings pot kept from a goal',

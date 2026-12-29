@@ -9,13 +9,6 @@
  */
 import { addDays, daysBetween, startOfWeekISO } from '#lib/time.js';
 
-/**
- * Whether goals are out. False, everything works but nothing points to it except a quiet link at
- * the foot of Preferences, for trying it on the live app. True brings the You sheet's row, the
- * New Year offer on Today and the release note. Keep e2e/journeys.spec.ts in step.
- */
-export const GOALS_READY: boolean = false;
-
 /** What counts by itself, besides a tap. */
 export const COUNTS = ['taps', 'workouts', 'dinners'] as const;
 export type Counts = (typeof COUNTS)[number];
@@ -184,13 +177,13 @@ export function mainGoal(goals: Goal[], today: string): Goal | null {
 }
 
 /**
- * Whether to offer setting one on Today, and for which year: from Boxing Day to the end of
- * January, to anyone without one who hasn't said not this year. The rest of the year it waits in
+ * Whether Today's first tile offers setting one, and for which year: 26 December to 4 January, to
+ * anyone without one who hasn't said no thanks. The rest of the year it waits on Tasks, Plans and
  * the You sheet.
  */
 export function inviteYear(goals: Goal[], declined: number | null, today: string): number | null {
 	const day = today.slice(5);
-	if (day < '12-26' && day > '01-31') return null;
+	if (day < '12-26' && day > '01-04') return null;
 	const year = goalYearFor(today);
 	return declined === year || goals.some((goal) => goal.year === year) ? null : year;
 }

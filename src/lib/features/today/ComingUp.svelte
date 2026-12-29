@@ -18,6 +18,7 @@
 	import { cardWords, type Day } from '#lib/features/binchicken/day.js';
 	import { feelsHeavy, isDayFor, reviewMonth, type Goal } from '#lib/features/goals/goal.js';
 	import GoalCard from '#lib/features/goals/GoalCard.svelte';
+	import GoalInvite from '#lib/features/goals/GoalInvite.svelte';
 	import LetterboxCard from '#lib/features/letterbox/LetterboxCard.svelte';
 	import type { LetterboxCardData } from '#lib/features/letterbox/types.js';
 	import BaoyuCard from '#lib/features/mahjong/BaoyuCard.svelte';
@@ -45,8 +46,10 @@
 		binchicken?: Day | null;
 		/** Who you are, for how you stand in it. */
 		me: string;
-		/** Your goal: up front on a day for it or when a month's to be looked back on, else at the end. */
+		/** Your goal: first when there's a monthly update to do, up front on a day for it, else at the end. */
 		goal?: Goal | null;
+		/** The offer to set one, always first. */
+		goalInvite?: boolean;
 	}
 
 	let {
@@ -59,7 +62,8 @@
 		baoyu = null,
 		binchicken = null,
 		me,
-		goal = null
+		goal = null,
+		goalInvite = false
 	}: Props = $props();
 	/** "Show N more" tapped: everything, until you leave Today. */
 	let expanded = $state(false);
@@ -87,10 +91,19 @@
 		| { kind: 'game'; game: LetterboxCardData }
 		| { kind: 'baoyu'; game: BaoyuCardData }
 		| { kind: 'binchicken'; day: Day }
-		| { kind: 'goal'; goal: Goal };
+		| { kind: 'goal'; goal: Goal }
+		| { kind: 'invite' };
 	const nameOf = (id: string) =>
 		people.find((person) => person.id === id)?.displayName ?? 'Someone';
 	const picnic = $derived(binchicken && cardWords(binchicken, me, nameOf));
+	/**
+	 * The one thing that goes ahead of what's due: setting a goal, or its monthly update.
+	 */
+	const lead = $derived.by((): Slide | null => {
+		if (goalInvite) return { kind: 'invite' };
+		if (goal && reviewMonth(goal, today) && !feelsHeavy(goal, today)) return { kind: 'goal', goal };
+		return null;
+	});
 	/**
 	 * Your goal and the day's games: second in the row while there's something to do (first when nothing's
 	 * on), and after everything else once they're done, so they never push what's due out of
@@ -98,10 +111,10 @@
 	 */
 	const games = $derived.by(() => {
 		const list: { slide: Slide; done: boolean }[] = [];
-		if (goal)
+		if (goal && lead?.kind !== 'goal')
 			list.push({
 				slide: { kind: 'goal', goal },
-				done: !isDayFor(goal, today) && !reviewMonth(goal, today) && !feelsHeavy(goal, today)
+				done: !isDayFor(goal, today) && !feelsHeavy(goal, today)
 			});
 		if (letterbox)
 			list.push({
@@ -119,7 +132,7 @@
 		const front = games.filter((game) => !game.done).map((game) => game.slide);
 		const back = games.filter((game) => game.done).map((game) => game.slide);
 		list.splice(Math.min(1, list.length), 0, ...front);
-		return [...list, ...back];
+		return [...(lead ? [lead] : []), ...list, ...back];
 	});
 	const slideKey = (slide: Slide) =>
 		slide.kind === 'item' ? slide.item.id : slide.kind === 'game' ? 'letterbox' : slide.kind;
@@ -131,7 +144,9 @@
 				? `${picnic?.title}|${picnic?.line}`
 				: slide.kind === 'goal'
 					? `${slide.goal.step}|${slide.goal.days.length}`
-					: slide.game.state;
+					: slide.kind === 'invite'
+						? ''
+						: slide.game.state;
 	// One dot per card, plus the closing "All plans / All tasks" card.
 	const pageCount = $derived(slides.length + 1);
 
@@ -235,7 +250,7 @@
 	}
 </script>
 
-{#if visible.length === 0 && !letterbox && !baoyu && !binchicken && !goal}
+{#if visible.length === 0 && !letterbox && !baoyu && !binchicken && !goal && !goalInvite}
 	<a class="empty" href="/plans/new">
 		<span class="empty-motif"><IconEtching icon="calendar" /></span>
 		<span class="empty-title">{emptyTitle}</span>
@@ -243,6 +258,7 @@
 	</a>
 {:else if layout === 'list'}
 	<section class="coming-list-wrap" aria-label="Coming up">
+		{#if goalInvite}<GoalInvite compact />{/if}
 		{#if goal}<GoalCard {goal} {today} compact />{/if}
 		{#if letterbox}
 			<a class="letterbox-line" href="/games/letterbox">
@@ -334,6 +350,8 @@
 							highlighted={index === active}
 							label="{index + 1} of {slides.length}, Bin Chicken"
 						/>
+					{:else if slide.kind === 'invite'}
+						<GoalInvite highlighted={index === active} label="{index + 1} of {slides.length}" />
 					{:else if slide.kind === 'goal'}
 						<GoalCard
 							goal={slide.goal}

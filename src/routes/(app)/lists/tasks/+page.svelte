@@ -1,4 +1,5 @@
 <script lang="ts">
+	import GoalRow from '#lib/features/goals/GoalRow.svelte';
 	import TaskAddForm from '#lib/features/tasks/TaskAddForm.svelte';
 	import TaskList from '#lib/features/tasks/TaskList.svelte';
 	import { kept } from '#lib/ui/kept.svelte.js';
@@ -31,7 +32,8 @@
 	gap={8}
 	label="Loading tasks"
 >
-	{#snippet children({ tasks })}
+	{#snippet children({ tasks, goal })}
+		<div class="goal"><GoalRow {goal} today={data.today} /></div>
 		<TaskList {tasks} people={data.household.members} today={data.today} meId={data.me.id} />
 	{/snippet}
 </Reveal>
@@ -44,3 +46,9 @@
 		fields={{ taskId: form.ticked.id }}
 	/>
 {/if}
+
+<style>
+	.goal {
+		margin-top: var(--space-l);
+	}
+</style>

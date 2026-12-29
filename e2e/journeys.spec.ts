@@ -2108,7 +2108,8 @@ test('Letterbox: the card on Today, two guesses, a hint, solving it, sharing and
 	const errors = watchErrors(page);
 	await open(page, '/');
 	// The second card in the row, with who's played (faces, never grids).
-	const card = page.locator('.coming-up .slide').nth(1).locator('.letterbox-card');
+	// Second, or third while the first tile offers setting a goal.
+	const card = page.locator('.coming-up .slide').locator('.letterbox-card');
 	await expect(card).toContainText('Letterbox');
 	await expect(card).toContainText('2 people played');
 	await card.locator('.cover').click();
@@ -2335,14 +2336,15 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	page
 }) => {
 	const errors = watchErrors(page);
-	// Being tried out: from the foot of Preferences only (GOALS_READY in features/goals/goal.ts).
-	await open(page, '/');
-	await expect(page.locator('.invite')).toHaveCount(0);
-	await open(page, '/profile/preferences');
-	await page.getByRole('link', { name: 'Goals, early' }).click();
+	// Goals live on Tasks, Plans and the You sheet, whatever the time of year.
+	for (const path of ['/plans', '/lists/tasks']) {
+		await open(page, path);
+		await page.getByRole('link', { name: /^Set a goal/ }).click();
+		await expect(page).toHaveURL(/\/goal$/);
+	}
 	await page.getByRole('link', { name: 'Start your goal' }).click();
 	const heading = page.getByRole('heading', { level: 1 });
-	await expect(heading).toHaveText(/^What’s your \d{4} goal\?$/);
+	await expect(heading).toHaveText('What’s your goal?');
 	await page.waitForLoadState('networkidle');
 
 	// Two screens: the goal, then one small step. The rest is behind chips.
@@ -2412,6 +2414,8 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	// Today only says it's waiting.
 	await open(page, '/');
 	await expect(page.locator('.goal-card')).toContainText('Ready when you are');
+	// Made one: the first tile isn't offering another.
+	await expect(page.getByText('Got a goal in mind?')).toHaveCount(0);
 	await open(page, '/goal');
 
 	// Painting the first eye is what starts it.

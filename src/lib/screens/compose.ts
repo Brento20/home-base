@@ -43,6 +43,12 @@ export function plansView(url: URL, remembered: string | null | undefined): Plan
 
 const nowISO = () => new Date().toISOString();
 
+/** For goals' row on Tasks and Plans. Null without one; undefined if it couldn't be read. */
+const goalRow = (pieces: Pieces) => {
+	const mine = piece(pieces, 'goals:mine');
+	return mine ? mainGoal(mine.goals, todayISO()) : undefined;
+};
+
 export const SCREENS = {
 	today: {
 		keys: (): DataKey[] => [
@@ -98,8 +104,10 @@ export const SCREENS = {
 		compose: (pieces: Pieces) => ({ feed: { ...piece(pieces, 'feed'), pageSize: FEED_PAGE } })
 	},
 	plans: {
-		keys: (_url: URL, view: PlansView, month: string): DataKey[] =>
-			view === 'list' ? ['plans:upcoming'] : [monthKey(month)],
+		keys: (_url: URL, view: PlansView, month: string): DataKey[] => [
+			view === 'list' ? 'plans:upcoming' : monthKey(month),
+			'goals:mine'
+		],
 		streams: ['list', 'entries'] as const,
 		// A month's grid needs no data, and the list can wait in placeholders.
 		guess: (_url: URL, view: PlansView, month: string) =>
@@ -111,7 +119,11 @@ export const SCREENS = {
 				const upcoming = piece(pieces, 'plans:upcoming');
 				return {
 					view: 'list' as const,
-					list: { plans: upcoming.slice(0, PLANS_PAGE), hasMore: upcoming.length > PLANS_PAGE },
+					list: {
+						plans: upcoming.slice(0, PLANS_PAGE),
+						hasMore: upcoming.length > PLANS_PAGE,
+						goal: goalRow(pieces)
+					},
 					today: todayISO(),
 					now: nowISO()
 				};
@@ -119,7 +131,7 @@ export const SCREENS = {
 			return {
 				view: 'calendar' as const,
 				month,
-				entries: piece(pieces, monthKey(month)),
+				entries: { ...piece(pieces, monthKey(month)), goal: goalRow(pieces) },
 				today: todayISO(),
 				now: nowISO()
 			};
@@ -135,11 +147,11 @@ export const SCREENS = {
 		})
 	},
 	tasks: {
-		keys: (): DataKey[] => ['tasks:open'],
+		keys: (): DataKey[] => ['tasks:open', 'goals:mine'],
 		streams: ['screen'] as const,
 		guess: () => ({ today: todayISO() }),
 		compose: (pieces: Pieces) => ({
-			screen: { tasks: piece(pieces, 'tasks:open') },
+			screen: { tasks: piece(pieces, 'tasks:open'), goal: goalRow(pieces) },
 			today: todayISO()
 		})
 	},
