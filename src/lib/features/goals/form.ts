@@ -1,11 +1,13 @@
 /** Reading the goal form: setting one, and changing it later. */
 import { parseMoney } from '#lib/features/expenses/money.js';
-import { isValidTime } from '#lib/time.js';
+import { isValidDateISO, isValidTime } from '#lib/time.js';
 import type { FieldErrors } from '#lib/types.js';
 import {
 	COUNTS,
 	KEPT_MAX_CENTS,
 	MILESTONE_MAX,
+	PART_MAX,
+	PARTS_MAX,
 	POT_MAX_CENTS,
 	STEP_MAX,
 	TITLE_MAX,
@@ -28,6 +30,7 @@ export type GoalInput = Pick<
 	| 'treat'
 	| 'potCents'
 	| 'keptCents'
+	| 'parts'
 	| 'shared'
 >;
 export type GoalField =
@@ -45,8 +48,24 @@ export const EMPTY_GOAL: GoalInput = {
 	treat: '',
 	potCents: null,
 	keptCents: null,
+	parts: [],
 	shared: false
 };
+
+/** The parts, in order. Blank ones are how you'd delete one without JavaScript. */
+function partsIn(form: FormData): Goal['parts'] {
+	const [titles, steps, dates] = ['part', 'partStep', 'partDone'].map((name) =>
+		form.getAll(name).map((value) => String(value).trim())
+	);
+	return titles
+		.map((title, at) => ({
+			title: title.slice(0, PART_MAX),
+			step: (steps[at] ?? '').slice(0, STEP_MAX),
+			doneOn: isValidDateISO(dates[at] ?? '') ? dates[at] : null
+		}))
+		.filter((part) => part.title)
+		.slice(0, PARTS_MAX);
+}
 
 export function parseGoalForm(form: FormData) {
 	const text = (name: string) => String(form.get(name) ?? '').trim();
@@ -65,6 +84,7 @@ export function parseGoalForm(form: FormData) {
 		treat: text('treat'),
 		potCents: text('pot') ? parseMoney(text('pot')) : null,
 		keptCents: text('kept') ? parseMoney(text('kept')) : null,
+		parts: partsIn(form),
 		shared: form.getAll('shared').includes('on')
 	};
 

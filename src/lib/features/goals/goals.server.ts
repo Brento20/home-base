@@ -24,6 +24,7 @@ import {
 	type SharedGoal
 } from './goal.js';
 import { potOf } from './helpers.js';
+import { finishPart } from './parts.js';
 import { canTick } from './words.js';
 
 /**
@@ -54,6 +55,7 @@ interface GoalRow {
 	let_go_at: string | null;
 	skipped_on: string[];
 	eased_on: string | null;
+	parts: Goal['parts'];
 	savings: Saving[];
 	days: string[];
 	ticked: string[];
@@ -83,6 +85,7 @@ const toGoal = (row: GoalRow): Goal => ({
 	letGo: Boolean(row.let_go_at),
 	skipped: row.skipped_on,
 	easedOn: row.eased_on,
+	parts: row.parts,
 	savings: row.savings,
 	days: row.days,
 	ticked: row.ticked,
@@ -205,6 +208,7 @@ const columns = (input: GoalInput) => ({
 	treat: input.treat,
 	pot_cents: input.potCents,
 	kept_cents: input.keptCents,
+	parts: input.parts,
 	shared: input.shared
 });
 
@@ -295,6 +299,17 @@ export async function updateGoal(locals: App.Locals, id: string, input: GoalInpu
 		...withNewTimes(goal, input.times, today),
 		milestoneBy: !input.milestone ? null : newStop ? milestoneDate(from) : goal.milestoneBy
 	});
+}
+
+/** A part done, or not after all; the goal's step moves with it. `title` guards against an old page. */
+export async function tickPart(
+	locals: App.Locals,
+	id: string,
+	{ index, title, done }: { index: number; title: string; done: boolean }
+) {
+	const goal = await getGoal(locals, id);
+	if (goal.parts[index]?.title !== title) error(409, 'That’s changed since. Have another look.');
+	await changeGoal(locals, id, finishPart(goal, index, done ? todayISO() : null));
 }
 
 /** Ticks a day (this week's, up to today), or takes the tick back. */
@@ -478,6 +493,7 @@ export async function letGoalGo(locals: App.Locals, id: string): Promise<boolean
 			weeksOff: [],
 			skipped: [],
 			easedOn: null,
+			parts: [],
 			shared: false,
 			reachedOn: null,
 			keptCents: null,

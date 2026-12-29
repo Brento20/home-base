@@ -10,7 +10,8 @@ import {
 	reachGoal,
 	restGoal,
 	skipGoal,
-	tickGoal
+	tickGoal,
+	tickPart
 } from '#lib/features/goals/goals.server.js';
 import { saveUpAction, unsaveAction } from '#lib/features/goals/pot-actions.server.js';
 import { isValidDateISO, todayISO } from '#lib/time.js';
@@ -48,6 +49,16 @@ export const actions: Actions = {
 			String(form.get('day') ?? ''),
 			form.get('skip') === 'yes'
 		);
+	},
+
+	/** One of its parts done, or not after all. */
+	part: async ({ request, locals }) => {
+		const form = await request.formData();
+		await tickPart(locals, String(form.get('goalId') ?? ''), {
+			index: Number(form.get('index')),
+			title: String(form.get('title') ?? ''),
+			done: form.get('done') === 'yes'
+		});
 	},
 
 	/** What to do about a goal that's been hard to get to. Letting go is `delete`. */

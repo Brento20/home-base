@@ -42,6 +42,7 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	potCents: null,
 	keptCents: null,
 	treat: '',
+	parts: [],
 	skipped: [],
 	easedOn: null,
 	letGo: false,

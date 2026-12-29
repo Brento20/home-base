@@ -16,6 +16,7 @@
 	action="?/save"
 	submitLabel="Save"
 	goalId={data.goal.id}
+	opens={data.opens}
 	values={data.goal}
 	year={data.goal.year}
 	startsOn={data.from}

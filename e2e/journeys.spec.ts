@@ -2360,6 +2360,10 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	await expect(page.getByLabel('One small step')).toHaveValue('');
 	await expect(page.getByRole('button', { name: 'Sketch one idea' })).toBeVisible();
 	await expect(page.locator('input[name=counts]')).toHaveValue('taps');
+	// Broken down, the step is the first part's. A goal typed afresh loses them.
+	await page.getByText('Break it down', { exact: true }).click();
+	await expect(page.getByLabel('Part 2')).toHaveValue('Save up for materials');
+	await expect(page.getByLabel('One small step')).toHaveValue('Watch one how-to');
 	await page.getByRole('button', { name: 'Back' }).click();
 	await page.locator('#goal-title').fill(`Swim a kilometre ${run}`);
 	await next.click();
@@ -2456,6 +2460,16 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await page.getByText('Share with home', { exact: false }).first().click();
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page).toHaveURL(/\/goal$/);
+
+	// In parts, and the step moves on with them.
+	await page.getByRole('link', { name: /^Break it down/ }).click();
+	await expect(page.getByLabel('Part 1')).toHaveValue('Look into it');
+	await page.getByRole('button', { name: 'Remove Finish the first bit' }).click();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await page.getByRole('button', { name: /^Look into it/ }).click();
+	await expect(page.getByText(/^Tick one thing off the list, /)).toBeVisible();
+	await page.getByRole('button', { name: /^Look into it/ }).click();
+	await expect(page.getByText(/^Bring lunch from home, /)).toBeVisible();
 
 	const amount = page.getByLabel('Put away, or took out');
 	await amount.fill('200');

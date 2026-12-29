@@ -6,7 +6,7 @@
 	 * where every goal starts out private. It's one form either way, so without JavaScript the two
 	 * screens simply stack.
 	 */
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { pick } from '#lib/copy/pick.js';
 	import { GOALS } from '#lib/copy/voice.js';
@@ -25,8 +25,19 @@
 	import type { FieldErrors } from '#lib/types.js';
 	import Daruma from './Daruma.svelte';
 	import type { GoalField, GoalInput } from './form.js';
-	import { MILESTONE_MAX, STEP_MAX, TITLE_MAX, TREAT_MAX, WHY_MAX, type Counts } from './goal.js';
+	import {
+		MILESTONE_MAX,
+		PART_MAX,
+		PARTS_MAX,
+		STEP_MAX,
+		TITLE_MAX,
+		TREAT_MAX,
+		WHY_MAX,
+		type Counts,
+		type Part
+	} from './goal.js';
 	import { potOf, themeOf } from './helpers.js';
+	import { suggestedParts } from './parts.js';
 	import { countsFor, hintsFor, suits } from './hints.js';
 	import { IDEAS, type Idea } from './ideas.js';
 	import Support from './Support.svelte';
@@ -48,6 +59,8 @@
 		guided?: boolean;
 		/** What the AI helper came back with, to fill in. */
 		draft?: Partial<GoalInput> | null;
+		/** An extra to have open from the start, and in view. */
+		opens?: 'parts' | 'money' | null;
 		/** The AI helper, over the step, given the goal as typed. */
 		assist?: Snippet<[string]>;
 		/** The goal being changed. */
@@ -67,6 +80,7 @@
 		message = null,
 		guided = false,
 		draft = null,
+		opens = null,
 		assist,
 		goalId
 	}: Props = $props();
@@ -86,14 +100,43 @@
 	let kept = $state(box(start.keptCents));
 	let shared = $state(start.shared);
 
+	let parts = $state<Part[]>(start.parts.map((part) => ({ ...part })));
+	/** The goal these were suggested for, until they change one. */
+	let partsFor = $state<string | null>(null);
+	/** The AI's, when it was asked: it only offers them, and "Break it down" brings them in. */
+	const suggestions = $derived(draft?.parts?.length ? draft.parts : suggestedParts(title));
+
+	/** Opens the parts with some to start from. A blank step, or one we suggested, follows. */
+	function breakDown() {
+		if (parts.length) return;
+		const ours = [picked?.step, draft?.step, ...hintsFor(title).steps];
+		parts = suggestions.map((part) => ({ ...part }));
+		partsFor = title;
+		if (parts[0]?.step && (!step || ours.includes(step))) step = parts[0].step;
+	}
+
+	/** Reworded, it's theirs, so our step for it goes. */
+	function reword(part: Part) {
+		part.step = '';
+		partsFor = null;
+	}
+
+	function removePart(index: number) {
+		parts.splice(index, 1);
+		partsFor = null;
+		if (!parts.length) open.parts = false;
+	}
+
 	/** The extras that are open: the ones with something in them, to begin with. */
 	let open = $state({
 		reminder: Boolean(start.weekdays.length || start.remindAt),
+		parts: start.parts.length > 0,
 		money: Boolean(start.potCents || start.keptCents),
 		stop: Boolean(start.milestone || start.treat),
 		why: Boolean(start.why)
 	});
 	const EXTRAS = [
+		['parts', 'Break it down'],
 		['reminder', 'Reminder'],
 		['money', 'Savings'],
 		['stop', 'First stop'],
@@ -120,7 +163,15 @@
 
 	let onStep = $state(false);
 	let enhanced = $state(false);
-	onMount(() => (enhanced = true));
+	onMount(() => {
+		enhanced = true;
+		if (!opens) return;
+		open[opens] = true;
+		if (opens === 'parts') breakDown();
+		void tick().then(() =>
+			document.querySelector(`.goal-form .extra.${opens}`)?.scrollIntoView({ block: 'center' })
+		);
+	});
 	const stepping = $derived(guided && enhanced);
 	const showGoal = $derived(!stepping || !onStep);
 	const showStep = $derived(!stepping || onStep);
@@ -176,6 +227,13 @@
 	const saving = save();
 
 	function next() {
+		// Parts suggested for the last thing they typed.
+		if (partsFor && partsFor !== title) {
+			if (step === parts[0]?.step) step = '';
+			parts = [];
+			partsFor = null;
+			open.parts = false;
+		}
 		// They tapped one, then typed a goal of their own over it: none of it carries over.
 		if (picked && !suits(picked, title)) {
 			if (step === picked.step) step = '';
@@ -269,7 +327,7 @@
 			/>
 			{#if errors.step}<span class="field-error">{errors.step}</span>{/if}
 		</label>
-		{#if guided && suggested.length}
+		{#if guided && suggested.length && !open.parts}
 			<div class="suggestions" role="group" aria-label="Or pick one">
 				{#each suggested as other (other)}
 					<button type="button" class="suggestion" onclick={() => (step = other)}>{other}</button>
@@ -320,6 +378,43 @@
 				</div>
 			</fieldset>
 		{/if}
+
+		<fieldset class="field extra parts">
+			<legend class="field-label">One part at a time</legend>
+			<div class="part-list">
+				{#each parts as part, index (part)}
+					<div class="part">
+						<input
+							class="field-input"
+							name="part"
+							aria-label="Part {index + 1}"
+							bind:value={part.title}
+							oninput={() => reword(part)}
+							maxlength={PART_MAX}
+							autocomplete="off"
+						/>
+						<input type="hidden" name="partStep" value={part.step} />
+						<input type="hidden" name="partDone" value={part.doneOn ?? ''} />
+						<button
+							type="button"
+							class="remove"
+							aria-label="Remove {part.title || `part ${index + 1}`}"
+							onclick={() => removePart(index)}><Icon name="close" size={16} /></button
+						>
+					</div>
+				{/each}
+			</div>
+			{#if parts.length < PARTS_MAX}
+				<button
+					type="button"
+					class="button-quiet"
+					onclick={() => {
+						parts.push({ title: '', step: '', doneOn: null });
+						partsFor = null;
+					}}>Add a part</button
+				>
+			{/if}
+		</fieldset>
 
 		<div class="fields extra reminder">
 			<fieldset class="field">
@@ -439,12 +534,13 @@
 		</label>
 
 		<div class="extras" class:hidden={Object.values(open).every(Boolean)}>
-			{#each EXTRAS as [name, label] (name)}
+			{#each EXTRAS.filter(([name]) => name !== 'parts' || open.parts || suggestions.length) as [name, label] (name)}
 				<input
 					class="extra-toggle visually-hidden"
 					type="checkbox"
 					id="goal-add-{name}"
 					bind:checked={open[name]}
+					onchange={() => name === 'parts' && breakDown()}
 				/>
 				<label class="extra-chip" for="goal-add-{name}"
 					><Icon name="plus" size={16} /> {label}</label
@@ -524,11 +620,40 @@
 		text-wrap: balance;
 	}
 
+	.goal-form:has(#goal-add-parts:not(:checked)) .parts,
 	.goal-form:has(#goal-add-reminder:not(:checked)) .reminder,
 	.goal-form:has(#goal-add-money:not(:checked)) .money,
 	.goal-form:has(#goal-add-stop:not(:checked)) .stop,
 	.goal-form:has(#goal-add-why:not(:checked)) .why {
 		display: none;
+	}
+
+	.part-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-s);
+	}
+
+	.part {
+		display: flex;
+		align-items: center;
+	}
+
+	.part .field-input {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.remove {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: var(--tap-target);
+		height: var(--tap-target);
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--colour-text-muted);
 	}
 
 	.suggestions {

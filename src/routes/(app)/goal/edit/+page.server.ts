@@ -13,7 +13,10 @@ export const _read = (async ({ locals, url }) => {
 	const goal = year ? goals.find((entry) => entry.year === year) : mainGoal(goals, today);
 	if (!goal) redirect(303, '/goal');
 	const from = today > goal.startsOn ? today : goal.startsOn;
+	const open = url.searchParams.get('open');
 	return {
+		/** Something to have open: sent here from the goal's page to add it. */
+		opens: open === 'parts' ? ('parts' as const) : open === 'money' ? ('money' as const) : null,
 		goal,
 		from,
 		stopBy: milestoneDue(goal, today) ? milestoneDate(from) : goal.milestoneBy!

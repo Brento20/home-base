@@ -35,6 +35,17 @@ export interface Saving {
 	on: string;
 }
 
+/** One part of a bigger goal (parts.ts). */
+export interface Part {
+	title: string;
+	/** The weekly step while they're on it; empty keeps whatever it was. */
+	step: string;
+	doneOn: string | null;
+}
+
+export const PARTS_MAX = 8;
+export const PART_MAX = 60;
+
 export interface Goal {
 	id: string;
 	year: number;
@@ -64,6 +75,8 @@ export interface Goal {
 	keptCents: number | null;
 	/** How they'll celebrate. */
 	treat: string;
+	/** What it breaks down into, in order; empty for most. */
+	parts: Part[];
 	/** Days they said "Not today", the last month of them. Only ever used to go easier. */
 	skipped: string[];
 	/** The day they last answered the offer to go easier. */

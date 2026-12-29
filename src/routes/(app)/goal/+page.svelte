@@ -23,6 +23,7 @@
 	import Daruma from '#lib/features/goals/Daruma.svelte';
 	import GoEasy from '#lib/features/goals/GoEasy.svelte';
 	import GoalHero from '#lib/features/goals/GoalHero.svelte';
+	import GoalParts from '#lib/features/goals/GoalParts.svelte';
 	import GoalMoney from '#lib/features/goals/GoalMoney.svelte';
 	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
 	import GoalYear from '#lib/features/goals/GoalYear.svelte';
@@ -115,6 +116,8 @@
 		{:else if !over && !reached}
 			<GoalWeek {goal} today={data.today} />
 		{/if}
+
+		{#if !over && !reached && !heavy}<GoalParts {goal} />{/if}
 
 		<GoalMoney {goal} today={data.today} problem={form?.savings} />
 

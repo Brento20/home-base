@@ -1,0 +1,92 @@
+/**
+ * Breaking a big goal down: a few parts in order (research, save for materials, design, make),
+ * each with a small step of its own. The goal's weekly step follows the part they're on, so Today
+ * asks for the right thing. No dates and no score: parts are done when they say so, in any order.
+ */
+import type { Goal, Part } from './goal.js';
+import { kindOf, type Kind } from './hints.js';
+
+const part = ([title, step]: [string, string]): Part => ({ title, step, doneOn: null });
+
+const PARTS: Record<Kind, [string, string][]> = {
+	craft: [
+		['Do some research', 'Watch one how-to'],
+		['Save up for materials', 'Put some money away'],
+		['Design something small', 'Sketch one idea'],
+		['Make it', 'Spend 20 minutes making']
+	],
+	learn: [
+		['Find a good way to learn it', 'Look at one class or course'],
+		['Get the basics down', 'Practise for 15 minutes'],
+		['Try something harder', 'Try one new thing'],
+		['Show someone', 'Practise what I’ll show']
+	],
+	work: [
+		['Talk to people who’ve done it', 'Message one person'],
+		['Work out the numbers', 'Spend 30 minutes on the numbers'],
+		['Make a first version', 'Spend 30 minutes on it'],
+		['Get a first yes', 'Show it to one person']
+	],
+	save: [
+		['Work out what it’ll cost', 'Price up one thing'],
+		['Find some money to put away', 'Look at one bill'],
+		['Fill the pot', 'Put some money away']
+	],
+	move: [
+		['Find something I like', 'Try one thing'],
+		['Make it a habit', 'Move for 20 minutes'],
+		['Go a bit further', 'Do a little more than last time']
+	],
+	cook: [
+		['Pick four dinners', 'Save one recipe'],
+		['Learn them one at a time', 'Cook dinner'],
+		['Cook for someone', 'Cook dinner']
+	],
+	read: [
+		['Make a list', 'Pick one book'],
+		['Make it a habit', 'Read ten pages'],
+		['Finish the list', 'Read ten pages']
+	],
+	// Not projects with an end to them, and a list of stages would only be pressure.
+	drinking: [],
+	mind: []
+};
+
+const ANYTHING: [string, string][] = [
+	['Look into it', 'Spend 20 minutes reading up'],
+	['Get what I need', 'Tick one thing off the list'],
+	['Make a start', 'Spend 20 minutes on it'],
+	['Finish the first bit', 'Spend 20 minutes on it']
+];
+
+/** Parts to start from, to change or bin. None for goals that aren't something you finish. */
+export function suggestedParts(title: string): Part[] {
+	const kind = kindOf(title);
+	return (kind ? PARTS[kind] : ANYTHING).map(part);
+}
+
+/** The part they're on: the first that isn't done, or -1. */
+export const nowPart = (parts: Part[]) => parts.findIndex((entry) => !entry.doneOn);
+
+/**
+ * A part done, or not after all, and the step that goes with where that leaves them. The step
+ * they were on is kept with its part, so going back brings back any changes to it.
+ */
+export function finishPart(
+	goal: Pick<Goal, 'parts' | 'step'>,
+	index: number,
+	doneOn: string | null
+): Pick<Goal, 'parts' | 'step'> {
+	const before = nowPart(goal.parts);
+	const parts = goal.parts.map((entry, at) => ({
+		...entry,
+		step: at === before ? goal.step : entry.step,
+		doneOn: at === index ? doneOn : entry.doneOn
+	}));
+	const now = nowPart(parts);
+	return { parts, step: (now !== before && parts[now]?.step) || goal.step };
+}
+
+/** Whether a part is about money, so it can offer a savings pot. */
+export const isSaving = ({ title }: Part) =>
+	/\b(sav(e|ing)|afford|budget|money|pot)\b/i.test(title);

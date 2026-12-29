@@ -4,7 +4,7 @@
  * Only the typed words are sent.
  */
 import { askForJson } from '#lib/server/ai.js';
-import { KEPT_MAX_CENTS, POT_MAX_CENTS, STEP_MAX, TITLE_MAX } from './goal.js';
+import { KEPT_MAX_CENTS, PART_MAX, POT_MAX_CENTS, STEP_MAX, TITLE_MAX, type Part } from './goal.js';
 import { amountsIn } from './helpers.js';
 
 export interface GoalDraft {
@@ -15,6 +15,8 @@ export interface GoalDraft {
 	potCents: number | null;
 	/** What a usual night costs them, when they said. */
 	keptCents: number | null;
+	/** What it breaks down into, offered behind "Break it down". */
+	parts: Part[];
 }
 
 const SYSTEM = `You help someone turn a rough New Year's resolution into one they can keep. Australian English, warm and plain.
@@ -29,6 +31,7 @@ Rules:
 - No medical, legal or investment advice. No promises, no pep talk.
 - Drinking or going out less: the step is a good night in or a night off, never a number of drinks. No tone of judgement anywhere.
 - Mental health: one ordinary kind thing (outside, rest, a friend). Never treatment, never advice about medicine.
+- parts: only for something they build up to and finish (learning a craft, starting a business, a trip): 3 to 5 stages in order, each a title under 40 characters and its own small weekly step, following the rules for step. The first is usually finding out more. Include saving for materials or gear if it plainly costs money. For a habit, drinking, or mental health, leave it empty.
 - saving: the total they want to save up, in dollars, only if they typed a figure for it. Otherwise 0. Never suggest one.
 - nightCost: what a usual night out or takeaway costs them, in dollars, only if they typed it. Otherwise 0.
 - care: true only if their words suggest they might hurt themselves or are in danger. Then leave the rest empty.
@@ -41,6 +44,7 @@ interface Answer {
 	saving: number;
 	nightCost: number;
 	care: boolean;
+	parts?: { title: string; step: string }[];
 }
 
 /** 'care' when someone sounds like they need a person, not a goal. */
@@ -51,17 +55,26 @@ export async function draftGoal(text: string): Promise<GoalDraft | 'care' | null
 		schema: {
 			type: 'object',
 			additionalProperties: false,
-			required: ['title', 'step', 'times', 'saving', 'nightCost', 'care'],
+			required: ['title', 'step', 'times', 'saving', 'nightCost', 'care', 'parts'],
 			properties: {
 				title: { type: 'string' },
 				step: { type: 'string' },
 				times: { type: 'integer' },
 				saving: { type: 'number' },
 				nightCost: { type: 'number' },
-				care: { type: 'boolean' }
+				care: { type: 'boolean' },
+				parts: {
+					type: 'array',
+					items: {
+						type: 'object',
+						additionalProperties: false,
+						required: ['title', 'step'],
+						properties: { title: { type: 'string' }, step: { type: 'string' } }
+					}
+				}
 			}
 		},
-		maxTokens: 300,
+		maxTokens: 600,
 		timeoutMs: 15_000
 	});
 	if (answer?.care) return 'care';
@@ -77,6 +90,14 @@ export async function draftGoal(text: string): Promise<GoalDraft | 'care' | null
 	return {
 		potCents,
 		keptCents,
+		parts: (answer.parts ?? [])
+			.map((part) => ({
+				title: part.title.trim().slice(0, PART_MAX),
+				step: part.step.trim().slice(0, STEP_MAX),
+				doneOn: null
+			}))
+			.filter((part) => part.title)
+			.slice(0, 5),
 		title: answer.title.trim().slice(0, TITLE_MAX),
 		step: answer.step.trim().slice(0, STEP_MAX),
 		times: Math.min(7, Math.max(1, Math.round(answer.times) || 2))
