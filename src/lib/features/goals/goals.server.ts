@@ -56,6 +56,7 @@ interface GoalRow {
 	skipped_on: string[];
 	eased_on: string | null;
 	parts: Goal['parts'];
+	gear: Goal['gear'];
 	savings: Saving[];
 	days: string[];
 	ticked: string[];
@@ -86,6 +87,7 @@ const toGoal = (row: GoalRow): Goal => ({
 	skipped: row.skipped_on,
 	easedOn: row.eased_on,
 	parts: row.parts,
+	gear: row.gear,
 	savings: row.savings,
 	days: row.days,
 	ticked: row.ticked,
@@ -233,6 +235,7 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 			letGo: false,
 			skipped: [],
 			easedOn: null,
+			gear: [],
 			savings: [],
 			days: [],
 			ticked: [],
@@ -252,7 +255,14 @@ type Change = Partial<
 	GoalInput &
 		Pick<
 			Goal,
-			'times' | 'earlierTimes' | 'milestoneBy' | 'weeksOff' | 'reachedOn' | 'skipped' | 'easedOn'
+			| 'times'
+			| 'earlierTimes'
+			| 'milestoneBy'
+			| 'weeksOff'
+			| 'reachedOn'
+			| 'skipped'
+			| 'easedOn'
+			| 'gear'
 		> & {
 			/** Set to today, it holds back today's reminder (claim_goal_reminders). */
 			remindedOn: string | null;
@@ -310,6 +320,17 @@ export async function tickPart(
 	const goal = await getGoal(locals, id);
 	if (goal.parts[index]?.title !== title) error(409, 'That’s changed since. Have another look.');
 	await changeGoal(locals, id, finishPart(goal, index, done ? todayISO() : null));
+}
+
+/** What it needs, and its savings pot's target when they asked for that to follow. */
+export async function setGear(
+	locals: App.Locals,
+	id: string,
+	gear: Goal['gear'],
+	potCents: number | null
+) {
+	await getGoal(locals, id);
+	await changeGoal(locals, id, { gear, ...(potCents ? { potCents } : {}) });
 }
 
 /** Ticks a day (this week's, up to today), or takes the tick back. */

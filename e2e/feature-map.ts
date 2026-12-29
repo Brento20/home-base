@@ -230,6 +230,13 @@ export const PAGES: MapPage[] = [
 		note: 'Edit on the goal, once one is set; before that it goes to Your goal'
 	},
 	{
+		route: '/goal/gear',
+		area: 'You',
+		name: 'What a goal needs, with rough prices',
+		reach: 'after',
+		note: 'What you’ll need on the goal, once one is set; before that it goes to Your goal'
+	},
+	{
 		route: '/goal/pot/[id]',
 		area: 'Money',
 		name: 'A savings pot kept from a goal',

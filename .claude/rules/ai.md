@@ -3,7 +3,7 @@ paths:
   - 'src/lib/server/ai*.ts'
   - 'src/lib/ui/{AssistBox.svelte,ai-fill.ts}'
   - 'src/lib/styles/ai.css'
-  - 'src/lib/features/**/{quick,import,place-lookup,week,builder}.server.ts'
+  - 'src/lib/features/**/{quick,import,place-lookup,week,builder,gear}.server.ts'
 ---
 
 # AI helpers: how they ask, fill, wait and are marked

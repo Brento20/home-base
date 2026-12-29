@@ -216,7 +216,7 @@
 			/>
 			<p class="goes">
 				{heavy ? `${GOALS.heavy.letGo} ` : ''}{saved > 0
-					? `Reminders, ticks and look backs go too. The ${formatMoney(saved)} in your savings pot stays in Money.`
+					? `Reminders, ticks and look backs go too. The ${formatMoney(saved)} in your savings pot stays in Money${goal.gear?.length ? ', with your list of what you need' : ''}.`
 					: 'Reminders, ticks and look backs go too.'}
 			</p>
 		{/key}

@@ -43,6 +43,14 @@ export interface Part {
 	doneOn: string | null;
 }
 
+/** Something a goal needs (gear.ts). */
+export interface Need {
+	name: string;
+	/** A rough price, or null when there isn't one yet. */
+	cents: number | null;
+	got: boolean;
+}
+
 export const PARTS_MAX = 8;
 export const PART_MAX = 60;
 
@@ -77,6 +85,8 @@ export interface Goal {
 	treat: string;
 	/** What it breaks down into, in order; empty for most. */
 	parts: Part[];
+	/** What it needs bought, with rough prices; empty for most. */
+	gear: Need[];
 	/** Days they said "Not today", the last month of them. Only ever used to go easier. */
 	skipped: string[];
 	/** The day they last answered the offer to go easier. */

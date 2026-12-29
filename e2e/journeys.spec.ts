@@ -2471,6 +2471,21 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await page.getByRole('button', { name: /^Look into it/ }).click();
 	await expect(page.getByText(/^Bring lunch from home, /)).toBeVisible();
 
+	// What it needs, added up without what's already there. The pot only follows when asked.
+	await page.getByRole('link', { name: /^What you’ll need/ }).click();
+	await page.waitForLoadState('networkidle');
+	await page.getByLabel('Thing 1', { exact: true }).fill('Suitcase');
+	await page.getByLabel('Rough price of Suitcase').fill('150');
+	await page.getByRole('button', { name: 'Add a thing' }).click();
+	await page.getByLabel('Thing 2', { exact: true }).fill('Rail pass');
+	await page.getByLabel('Rough price of Rail pass').fill('520');
+	await expect(page.getByText('About $670 still to get')).toBeVisible();
+	await page.getByText('Got it').first().click();
+	await expect(page.getByText('About $520 still to get')).toBeVisible();
+	await expect(page.getByRole('switch', { name: /Change my savings pot/ })).not.toBeChecked();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByRole('link', { name: /About \$520 still to get/ })).toBeVisible();
+
 	const amount = page.getByLabel('Put away, or took out');
 	await amount.fill('200');
 	await page.getByRole('button', { name: 'Put in' }).click();
@@ -2488,12 +2503,17 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 
 	await open(page, '/goal');
 	await page.getByRole('button', { name: 'Let this goal go' }).click();
-	await expect(page.getByText('The $200.00 in your savings pot stays in Money.')).toBeVisible();
+	await expect(
+		page.getByText(
+			'The $200.00 in your savings pot stays in Money, with your list of what you need.'
+		)
+	).toBeVisible();
 	await page.getByRole('button', { name: 'Tap again to let it go' }).click();
 	// The goal's gone; the pot has a page of its own.
 	await expect(page).toHaveURL(/\/money$/);
 	await page.locator('.goal-money').click();
 	await expect(page).toHaveURL(/\/goal\/pot/);
+	await expect(page.getByText('Rail pass')).toBeVisible();
 	await page.getByLabel('Put away, or took out').fill('50');
 	await page.getByRole('button', { name: 'Put in' }).click();
 	await expect(page.getByText('$250.00 of $5,000')).toBeVisible();
