@@ -2391,6 +2391,10 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 		await today.click();
 		await expect(page.getByText('0 of 2 this week')).toBeVisible();
 	}
+	// Tip it over seven times and it gets up an eighth.
+	const doll = page.getByRole('button', { name: 'Tip the Daruma over' });
+	for (let tip = 0; tip < 8; tip++) await doll.click({ force: true });
+	await expect(page.getByText(/^Seven times down, eight times up/)).toBeVisible();
 	const paint = page.getByRole('button', { name: 'Paint the second eye' });
 	if (await paint.count()) {
 		await paint.click();

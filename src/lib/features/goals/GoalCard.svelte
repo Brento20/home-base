@@ -56,7 +56,12 @@
 {#if compact}
 	<div class="row" class:done>
 		<a href="/goal">
-			<Daruma eyes={eyesOf(goal)} size={30} rocks={live.days.length} />
+			<Daruma
+				eyes={eyesOf(goal)}
+				size={30}
+				rocks={live.days.length}
+				whole={week.state === 'good'}
+			/>
 			<span class="row-text">{title}<span class="row-line">{eyebrow}</span></span>
 		</a>
 		{@render tick()}
@@ -66,7 +71,14 @@
 		<GlassSurface radius={28} squish lit />
 		<a class="cover" href="/goal" aria-label="{label ?? 'Your goal'}: {title}"></a>
 		<div class="body">
-			<span class="doll"><Daruma eyes={eyesOf(goal)} size={76} rocks={live.days.length} /></span>
+			<span class="doll"
+				><Daruma
+					eyes={eyesOf(goal)}
+					size={76}
+					rocks={live.days.length}
+					whole={week.state === 'good'}
+				/></span
+			>
 			<span class="when caption-label">{eyebrow}</span>
 			<span class="title">{title}</span>
 			<span class="footer">

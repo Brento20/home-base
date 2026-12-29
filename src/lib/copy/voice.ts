@@ -385,6 +385,8 @@ export const GOALS = {
 	why: 'So I can keep up with the kids at Christmas',
 	note: 'What helped? What got in the way?',
 	treat: 'Go out for the good dumplings',
+	/** The Daruma, tipped over seven times. */
+	eight: 'Seven times down, eight times up. That’s the whole trick.',
 	empty: ['No goal yet, and no rush.', 'Nothing on the go. That’s fine too.']
 } as const;
 

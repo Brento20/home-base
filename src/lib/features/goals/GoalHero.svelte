@@ -3,10 +3,11 @@
 	 * The top of your goal's page: its Daruma, one eye painted when it was set and the other when
 	 * you get there, over the goal and its step. Tap the doll and it gets back up.
 	 */
+	import { GOALS } from '#lib/copy/voice.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import { formatTimeOfDay } from '#lib/time.js';
 	import Daruma from './Daruma.svelte';
-	import { hasStarted, isOver, type Goal } from './goal.js';
+	import { hasStarted, isOver, thisWeek, type Goal } from './goal.js';
 	import { daysLine, monthName, timesAWeek } from './words.js';
 
 	interface Props {
@@ -17,21 +18,40 @@
 	}
 
 	let { goal, today, eyes }: Props = $props();
+	/** Tipped over seven times and up again: it says so, for a little while. */
+	let up = $state(false);
+	let quiet: ReturnType<typeof setTimeout> | undefined;
+	function gotUp() {
+		up = true;
+		clearTimeout(quiet);
+		quiet = setTimeout(() => (up = false), 6000);
+	}
+	$effect(() => () => clearTimeout(quiet));
+
 	const line = $derived(
-		goal.reachedOn
-			? `Both eyes open. You got there on ${Number(goal.reachedOn.slice(8))} ${monthName(goal.reachedOn)}.`
-			: isOver(goal, today)
-				? 'It kept one eye open all year. New year, new doll.'
-				: hasStarted(goal, today)
-					? 'One eye’s on your goal. The other’s for when you get there.'
-					: 'You’ve painted one eye. The other’s for when you get there.'
+		up
+			? GOALS.eight
+			: goal.reachedOn
+				? `Both eyes open. You got there on ${Number(goal.reachedOn.slice(8))} ${monthName(goal.reachedOn)}.`
+				: isOver(goal, today)
+					? 'It kept one eye open all year. New year, new doll.'
+					: hasStarted(goal, today)
+						? 'One eye’s on your goal. The other’s for when you get there.'
+						: 'You’ve painted one eye. The other’s for when you get there.'
 	);
 </script>
 
 <section class="hero">
 	<GlassSurface radius={28} lit glow={!isOver(goal, today)} />
 	<div class="body">
-		<Daruma {eyes} size={148} tippable rocks={goal.days.length} />
+		<Daruma
+			{eyes}
+			size={148}
+			tippable
+			rocks={goal.days.length}
+			whole={thisWeek(goal, today).state === 'good'}
+			onup={gotUp}
+		/>
 		<span class="caption-label eyebrow"
 			>{goal.year} · {goal.shared ? 'Shared with home' : 'Just you'}</span
 		>
@@ -41,7 +61,7 @@
 				? `, usually ${daysLine(goal.weekdays)}`
 				: ''}.{goal.remindAt ? ` Nudge at ${formatTimeOfDay(goal.remindAt)}.` : ''}
 		</p>
-		<p class="eyes">{line}</p>
+		<p class="eyes" aria-live="polite">{line}</p>
 	</div>
 </section>
 

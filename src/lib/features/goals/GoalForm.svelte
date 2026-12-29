@@ -186,7 +186,7 @@
 {#if stepping && onStep}
 	<PageHeader back={saving.busy ? back : { name: 'Back', onclick: () => (onStep = false) }} />
 	<div class="set-out">
-		<Daruma eyes={0} size={96} tippable />
+		<Daruma eyes={0} size={96} tippable arrives />
 		<h1 class="page-title">{title}</h1>
 	</div>
 	{#if assist && !picked}{@render assist(title)}{/if}
