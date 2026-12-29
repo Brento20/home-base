@@ -10,7 +10,8 @@
  * code), and until it has finished. Then, sitting still on Today for five seconds: how busy
  * the main thread is and how much the page repaints (the snow and the backdrop drift).
  */
-import { chromium, devices } from '@playwright/test';
+import { devices } from '@playwright/test';
+import { launchBrowser } from './browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -23,7 +24,7 @@ const SNOW = args.includes('--snow');
 const ROUNDS = Number(flag('rounds', '2'));
 
 const { defaultBrowserType: _, ...phone } = devices['iPhone 15'];
-const browser = await chromium.launch();
+const browser = await launchBrowser();
 // The service worker fetches for itself, out of reach of page.route's delay, so it's off here.
 const context = await browser.newContext({ ...phone, hasTouch: true, serviceWorkers: 'block' });
 await context.addCookies([
@@ -38,7 +39,7 @@ const cdp = await context.newCDPSession(page);
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
 // Every screen's data waits DELAY ms, as it would on a phone.
-await page.route(/\/__data\.json|\/screen\//, async (route) => {
+await page.route(/\/data\?|\/__data\.json/, async (route) => {
 	await new Promise((resolve) => setTimeout(resolve, DELAY));
 	await route.continue();
 });
@@ -67,7 +68,7 @@ await page.addInitScript(() => {
 });
 
 await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-await page.waitForTimeout(4500); // past the launch screen and the tabs' code preloading
+await page.waitForTimeout(4500); // past the launch screen, with every tab's data in
 
 const tabs = ['/plans', '/lists', '/money', '/home', '/'];
 const rows = [];

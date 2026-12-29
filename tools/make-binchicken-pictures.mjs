@@ -11,12 +11,12 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser.mjs';
 
 const base = process.argv.find((arg) => arg.startsWith('http')) ?? 'http://localhost:5173';
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-const browser = await chromium.launch();
+const browser = await launchBrowser();
 const page = await browser.newPage({
 	bypassCSP: true,
 	// The app's service worker reloads the page when it takes over; it isn't needed here.

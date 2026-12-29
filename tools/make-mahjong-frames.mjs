@@ -14,7 +14,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser.mjs';
 import { MAHOGANY, paintWool } from '../src/lib/features/mahjong/board/grain.ts';
 
 const out = fileURLToPath(new URL('../static/mahjong/frames/', import.meta.url));
@@ -82,8 +82,7 @@ void main() {
 	pixel = vec4(pow(c, vec3(1.0 / 2.2)), cover);
 }`;
 
-const browser = await chromium.launch({
-	channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+const browser = await launchBrowser({
 	args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 });
 const page = await browser.newPage();

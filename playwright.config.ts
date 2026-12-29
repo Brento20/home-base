@@ -1,4 +1,5 @@
-import { defineConfig, devices } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { chromium, defineConfig, devices } from '@playwright/test';
 
 /**
  * End-to-end journeys at phone size, in sample mode (no real database). Sample data lives in
@@ -21,6 +22,8 @@ export default defineConfig({
 		baseURL: `http://127.0.0.1:${port}`,
 		...devices['iPhone 15'],
 		browserName: 'chromium',
+		// Playwright's own browser when it's installed (CI), otherwise this computer's Chrome.
+		channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
 		trace: 'retain-on-failure'
 	},
 	webServer: {

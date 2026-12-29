@@ -1100,7 +1100,7 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await expect(page.locator('.week')).toHaveCount(1);
 	const allCards = await page
 		.locator(
-			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card))'
+			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card, .goal-card))'
 		)
 		.count();
 	expect(allCards).toBeGreaterThan(3);
@@ -1121,7 +1121,7 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await expect(page.locator('.week')).toHaveCount(0);
 	await expect(
 		page.locator(
-			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card))'
+			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card, .goal-card))'
 		)
 	).toHaveCount(3);
 	const more = page.getByRole('button', { name: `Show ${allCards - 3} more` });
@@ -1131,7 +1131,7 @@ test('Display preferences: glow, steady placeholders, summary, cards shown and a
 	await more.click();
 	await expect(
 		page.locator(
-			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card))'
+			'.coming-up .slide:not(.slide-more):not(:has(.letterbox-card, .baoyu-card, .picnic-card, .goal-card))'
 		)
 	).toHaveCount(allCards);
 
@@ -2318,8 +2318,10 @@ test('bin chicken: a friend’s picnic from their postcard, then a challenge of 
 	await today.locator('.cover').click();
 	await card.getByRole('button', { name: 'Pick tomorrow’s place' }).click();
 	const sheet = page.locator('dialog.sheet[open]');
-	await sheet.getByRole('button', { name: 'Tokyo' }).click();
-	await expect(sheet).toContainText('Tokyo it is.');
+	// Anywhere but today's place, which isn't offered twice running.
+	const next = day.place === 'tokyo' ? 'Paris' : 'Tokyo';
+	await sheet.getByRole('button', { name: next }).click();
+	await expect(sheet).toContainText(`${next} it is.`);
 	await sheet.getByRole('button', { name: 'Close' }).click();
 
 	// Then a postcard to Sam.
@@ -2350,6 +2352,9 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	// Two screens: the goal, then one small step. The rest is behind chips.
 	const next = page.getByRole('button', { name: 'Next' });
 	await expect(next).toHaveCount(0);
+	// Brushing the way back loads that page ahead. It mustn't be what's shown once this is saved.
+	await page.getByRole('link', { name: 'Your goal' }).hover();
+	await page.waitForTimeout(300);
 	// An idea is an answer: one tap and it's on the next screen, step and all.
 	await page.getByRole('button', { name: 'Need an idea?' }).click();
 	await page.getByRole('button', { name: 'Move more' }).click();

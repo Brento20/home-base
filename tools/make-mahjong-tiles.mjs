@@ -11,7 +11,7 @@
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser.mjs';
 
 const base = process.argv.find((arg) => arg.startsWith('http')) ?? 'http://localhost:5173';
 const all = process.argv.includes('--all');
@@ -20,9 +20,8 @@ const src = `${root}src/`;
 const out = `${root}static/mahjong/tiles/`;
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch({
+const browser = await launchBrowser({
 	// Without Playwright's own browser, PLAYWRIGHT_CHANNEL=chrome uses Chrome.
-	channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
 	// Software WebGL works everywhere (and gives the same picture on every machine).
 	args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 });

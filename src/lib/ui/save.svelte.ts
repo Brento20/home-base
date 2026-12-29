@@ -236,7 +236,8 @@ export class SaveEach<P = true> {
 						// With the landing page's data in hand, just go: SvelteKit's own redirect
 						// would reload every load on the way, the layout's included.
 						if (deleted || (landed && touched !== 'all')) {
-							await goto(result.location, { replaceState: deleted });
+							await dropPreload();
+							await goto(result.location, { replace: deleted });
 							return;
 						}
 					}
@@ -279,6 +280,13 @@ async function savedAfterLeaving(
 export const saveProblem = $state<{ current: { href: string; at: number } | null }>({
 	current: null
 });
+
+/**
+ * Brushing a link loads its page ahead, and SvelteKit opens that copy whatever has been saved
+ * since: a goal just set landed on "Set a goal" when the way back there had been touched first.
+ * Reloading something nothing depends on is its only way to let go of one.
+ */
+const dropPreload = () => invalidate('hb:preload', true);
 
 /** An action that deletes what its page is about ("?/delete", "?/remove"). */
 const isDelete = (action: URL) => /^\?\/(delete|remove)/i.test(action.search);

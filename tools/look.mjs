@@ -11,7 +11,7 @@
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { chromium } from '@playwright/test';
+import { launchBrowser } from './browser.mjs';
 
 const args = process.argv.slice(2);
 const has = (name) => args.includes(`--${name}`);
@@ -42,7 +42,7 @@ const server = spawn(
 		env: { ...process.env, SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '', ANTHROPIC_API_KEY: '' }
 	}
 );
-const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser({ args: ['--enable-unsafe-swiftshader'] });
 const shots = [];
 try {
 	for (let tries = 0; ; tries++) {
