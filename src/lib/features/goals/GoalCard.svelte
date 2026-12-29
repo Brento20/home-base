@@ -10,7 +10,15 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
 	import Daruma from './Daruma.svelte';
-	import { eyesOf, feelsHeavy, hasStarted, reviewMonth, thisWeek, type Goal } from './goal.js';
+	import {
+		eyesOf,
+		feelsHeavy,
+		gettingReady,
+		hasStarted,
+		reviewMonth,
+		thisWeek,
+		type Goal
+	} from './goal.js';
 	import { countLine, monthName, weekLine } from './words.js';
 
 	interface Props {
@@ -35,7 +43,13 @@
 	const month = $derived(heavy ? null : reviewMonth(goal, today));
 	const asking = $derived(heavy || Boolean(month));
 	const title = $derived(
-		heavy ? GOALS.heavy.cardTitle : month ? `How was ${monthName(month)}?` : goal.step
+		heavy
+			? GOALS.heavy.cardTitle
+			: month
+				? `How was ${monthName(month)}?`
+				: gettingReady(goal)
+					? 'Ready when you are'
+					: goal.step
 	);
 	/** Anything it asks can be put off, and that's one tap with no reasons given. */
 	const skippable = $derived(started && !done && (asking || week.state === 'now'));

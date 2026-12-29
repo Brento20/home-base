@@ -4,6 +4,13 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	const HEADINGS = {
+		reminder: 'When will you do it?',
+		parts: 'Break it down',
+		money: 'Savings',
+		stop: 'Where to first?',
+		why: 'Why it matters'
+	};
 </script>
 
 <svelte:head>
@@ -11,7 +18,7 @@
 </svelte:head>
 
 <GoalForm
-	heading="Change your goal"
+	heading={data.opens ? HEADINGS[data.opens] : 'Change your goal'}
 	back={{ href: '/goal', name: 'Your goal' }}
 	action="?/save"
 	submitLabel="Save"

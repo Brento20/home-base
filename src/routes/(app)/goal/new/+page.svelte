@@ -19,7 +19,7 @@
 	heading="What’s your {data.year} goal?"
 	back={{ href: '/goal', name: 'Your goal' }}
 	action="?/create"
-	submitLabel="Paint the first eye"
+	submitLabel="Next: get it ready"
 	values={EMPTY_GOAL}
 	year={data.year}
 	startsOn={data.startsOn}

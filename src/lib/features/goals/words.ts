@@ -3,7 +3,7 @@
  * what's next: a missed week is never told off, and nothing here counts streaks.
  */
 import { addDays, daysBetween, formatDayLabel, startOfWeekISO } from '#lib/time.js';
-import { hasStarted, thisWeek, weeksOf, type Goal, type Review } from './goal.js';
+import { gettingReady, hasStarted, thisWeek, weeksOf, type Goal, type Review } from './goal.js';
 
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
@@ -57,6 +57,7 @@ export const countLine = (done: number, times: number) =>
 
 /** Where the week is, in a sentence or two. */
 export function weekLine(goal: Goal, today: string): string {
+	if (gettingReady(goal)) return 'Paint the first eye to begin.';
 	if (!hasStarted(goal, today))
 		return `Starts ${formatDayLabel(goal.startsOn, today)}. Nothing to do till then.`;
 	const week = thisWeek(goal, today);
@@ -117,6 +118,7 @@ export function monthLine(goal: Goal, today: string): string | null {
 
 /** Whether today is in the week a day belongs to, so it can still be ticked or unticked. */
 export const canTick = (goal: Goal, day: string, today: string) =>
+	!gettingReady(goal) &&
 	day <= today &&
 	day >= goal.startsOn &&
 	day >= startOfWeekISO(today) &&

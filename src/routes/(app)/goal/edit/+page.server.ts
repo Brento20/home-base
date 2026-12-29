@@ -5,6 +5,8 @@ import { myGoals, updateGoal } from '#lib/features/goals/goals.server.js';
 import { todayISO } from '#lib/time.js';
 import type { Actions, PageServerLoad } from './$types';
 
+const EXTRAS = ['reminder', 'parts', 'money', 'stop', 'why'] as const;
+
 /** Changing a goal: the one that's on, or with ?year= the one that's coming (in December). */
 export const _read = (async ({ locals, url }) => {
 	const today = todayISO();
@@ -13,10 +15,9 @@ export const _read = (async ({ locals, url }) => {
 	const goal = year ? goals.find((entry) => entry.year === year) : mainGoal(goals, today);
 	if (!goal) redirect(303, '/goal');
 	const from = today > goal.startsOn ? today : goal.startsOn;
-	const open = url.searchParams.get('open');
 	return {
-		/** Something to have open: sent here from the goal's page to add it. */
-		opens: open === 'parts' ? ('parts' as const) : open === 'money' ? ('money' as const) : null,
+		/** Just one of the extras, sent here from the goal's page to add it. */
+		opens: EXTRAS.find((extra) => extra === url.searchParams.get('open')) ?? null,
 		goal,
 		from,
 		stopBy: milestoneDue(goal, today) ? milestoneDate(from) : goal.milestoneBy!

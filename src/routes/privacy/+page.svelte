@@ -160,10 +160,11 @@
 				Your goal for the year, if you set one: the goal, why it matters to you, the small step and
 				how often, any parts you’ve broken it into, your usual days and reminder time, the days
 				you’ve done it, days you’ve skipped in the last month, weeks off, your monthly look backs
-				and notes, how you’ll celebrate, and the day you got there. If you use them, a list of what
-				you need with rough prices, a savings target with what you’ve put in or taken out, and what
-				a usual night costs you. Let a goal go and all of it is deleted, except a savings pot with
-				money in it: that stays in Money with its list, under the goal’s name, until you delete it.
+				and notes, how you’ll celebrate, and the days you painted each eye. If you use them, a list
+				of what you need with rough prices, a savings target with what you’ve put in or taken out,
+				and what a usual night costs you. Let a goal go and all of it is deleted, except a savings
+				pot with money in it: that stays in Money with its list, under the goal’s name, until you
+				delete it.
 			</li>
 		</ul>
 

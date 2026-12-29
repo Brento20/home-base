@@ -4,13 +4,12 @@
 	 * when it's due, where you're heading, and the year so far. Only you see this page; a shared
 	 * goal shows on Home without the why, the notes or which days.
 	 */
-	import { afterNavigate } from '$app/navigation';
 	import { formatMoney } from '#lib/features/expenses/money.js';
-	import { pick } from '#lib/copy/pick.js';
 	import { GOALS } from '#lib/copy/voice.js';
 	import {
 		eyesOf,
 		feelsHeavy,
+		gettingReady,
 		goalYearFor,
 		hasStarted,
 		isOver,
@@ -20,11 +19,12 @@
 		weeksOf,
 		type Goal
 	} from '#lib/features/goals/goal.js';
-	import Daruma from '#lib/features/goals/Daruma.svelte';
 	import GoEasy from '#lib/features/goals/GoEasy.svelte';
+	import GetReady from '#lib/features/goals/GetReady.svelte';
 	import GoalHero from '#lib/features/goals/GoalHero.svelte';
 	import GoalParts from '#lib/features/goals/GoalParts.svelte';
 	import GoalMoney from '#lib/features/goals/GoalMoney.svelte';
+	import GoalStart from '#lib/features/goals/GoalStart.svelte';
 	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
 	import GoalYear from '#lib/features/goals/GoalYear.svelte';
 	import LookBack from '#lib/features/goals/LookBack.svelte';
@@ -39,25 +39,19 @@
 
 	let { data, form }: PageProps = $props();
 
-	const empty = pick(GOALS.empty);
 	const goal = $derived(data.goal);
 	const started = $derived(Boolean(goal && hasStarted(goal, data.today)));
 	const over = $derived(Boolean(goal && isOver(goal, data.today)));
 	const theme = $derived(goal ? themeOf(goal) : null);
+	/** Its first eye isn't painted: all that's asked is getting it ready. */
+	const ready = $derived(Boolean(goal && gettingReady(goal) && !over));
 	const reached = $derived(Boolean(goal?.reachedOn));
 	const saved = $derived((goal && potOf(goal, data.today)?.saved) || 0);
 
-	// Straight from setting it, the first eye is painted as you watch.
-	let fresh = $state(false);
-	afterNavigate(({ from }) => {
-		if (from?.route.id !== '/(app)/goal/new') return;
-		fresh = true;
-		setTimeout(() => (fresh = false), 700);
-	});
-	/** The second eye, while it's being saved. */
+	/** An eye being painted (or taken back), while it's being saved. */
 	let painting = $state<boolean | null>(null);
 	const eyes = $derived<0 | 1 | 2>(
-		fresh || !goal ? 0 : painting === null ? eyesOf(goal) : painting ? 2 : 1
+		!goal ? 0 : painting === null ? eyesOf(goal) : ready ? 1 : painting ? 2 : 1
 	);
 	/** Been hard to get to: that's asked first, and the look back waits. */
 	const heavy = $derived(Boolean(goal && feelsHeavy(goal, data.today)));
@@ -88,96 +82,91 @@
 </PageHeader>
 
 {#if !goal}
-	<div class="empty">
-		<div class="doll"><Daruma eyes={0} size={172} tippable /></div>
-		<h2 class="section-heading">{empty}</h2>
-		<p class="muted">
-			This is a Daruma, a good-luck doll from Japan. It comes with blank eyes: paint one when you
-			set a goal, and the other when you get there. Knock it over and it gets back up.
-		</p>
-		<p class="muted">
-			We’ll help you find one small step you can do most weeks, and look back with you once a month.
-			It’s just for you unless you share it.
-		</p>
-		<a class="button-primary" href="/goal/new">Set a {settable} goal</a>
-	</div>
+	{#if settable}<GoalStart year={settable} />{/if}
 {:else}
 	<GoalHero {goal} today={data.today} {eyes} />
-	{#if goal.why}<p class="why"><span class="muted">Why:</span> {goal.why}</p>{/if}
+	{#if ready}
+		<div class="sections">
+			<GetReady {goal} today={data.today} onpaint={(value) => (painting = value)} />
+			{#if theme}<Support {theme} />{/if}
+		</div>
+	{:else}
+		{#if goal.why}<p class="why"><span class="muted">Why:</span> {goal.why}</p>{/if}
 
-	<div class="sections">
-		{#if heavy}<GoEasy {goal} {letGo} />{:else if due}<LookBack
-				{goal}
-				month={due}
-				today={data.today}
-			/>{/if}
-		{#if !started}
-			<p class="muted">{weekLine(goal, data.today)}</p>
-		{:else if !over && !reached}
-			<GoalWeek {goal} today={data.today} />
-		{/if}
+		<div class="sections">
+			{#if heavy}<GoEasy {goal} {letGo} />{:else if due}<LookBack
+					{goal}
+					month={due}
+					today={data.today}
+				/>{/if}
+			{#if !started}
+				<p class="muted">{weekLine(goal, data.today)}</p>
+			{:else if !over && !reached}
+				<GoalWeek {goal} today={data.today} />
+			{/if}
 
-		{#if !over && !reached && !heavy}<GoalParts {goal} />{/if}
+			{#if !over && !reached && !heavy}<GoalParts {goal} />{/if}
 
-		<GoalMoney {goal} today={data.today} problem={form?.savings} />
+			<GoalMoney {goal} today={data.today} problem={form?.savings} />
 
-		{#if goal.milestone && goal.milestoneBy && !over && !reached && !heavy}
-			<section aria-labelledby="stop-heading">
-				<h2 id="stop-heading" class="section-label section-heading">
-					By {endOf(goal.milestoneBy)}
-				</h2>
-				<p>{goal.milestone}</p>
-				{#if goal.treat}<p class="muted">Then: {goal.treat}</p>{/if}
-				{#if milestoneDue(goal, data.today) && !due}
-					<a class="button-secondary" href="/goal/edit?year={goal.year}">Pick the next stop</a>
-				{/if}
-			</section>
-		{/if}
+			{#if goal.milestone && goal.milestoneBy && !over && !reached && !heavy}
+				<section aria-labelledby="stop-heading">
+					<h2 id="stop-heading" class="section-label section-heading">
+						By {endOf(goal.milestoneBy)}
+					</h2>
+					<p>{goal.milestone}</p>
+					{#if goal.treat}<p class="muted">Then: {goal.treat}</p>{/if}
+					{#if milestoneDue(goal, data.today) && !due}
+						<a class="button-secondary" href="/goal/edit?year={goal.year}">Pick the next stop</a>
+					{/if}
+				</section>
+			{/if}
 
-		{#if started && !over && !reached && !heavy}
-			<ul class="grouped">
-				<li>
-					<a class="grouped-row" href="/plans/new">
-						<span class="grouped-icon" style:--icon-colour="var(--colour-accent)"
-							><Icon name="calendar" size={18} /></span
-						>
-						<span class="grouped-label"
-							>Put a time in Plans<span class="grouped-sub"
-								>People at home can see plans, so call it what you like</span
-							></span
-						>
-						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
-					</a>
-				</li>
-			</ul>
-		{/if}
-
-		<!-- When it's all a bit much, the page is shorter too. -->
-		{#if !heavy}<GoalYear {goal} today={data.today} />{/if}
-
-		{#if started && !heavy}<Reached {goal} onpaint={(value) => (painting = value)} />{/if}
-
-		{#if theme && !over}<Support {theme} />{/if}
-
-		{#if goal.checkIns.length}
-			<section aria-labelledby="back-heading">
-				<h2 id="back-heading" class="section-label section-heading">Looking back</h2>
+			{#if started && !over && !reached && !heavy}
 				<ul class="grouped">
-					{#each goal.checkIns as entry (entry.month)}
-						<li>
-							<div class="grouped-row">
-								<span class="grouped-label"
-									>{monthName(entry.month)}<span class="grouped-sub"
-										>{ANSWER[entry.answer]}{entry.note ? `. ${entry.note}` : ''}</span
-									></span
-								>
-							</div>
-						</li>
-					{/each}
+					<li>
+						<a class="grouped-row" href="/plans/new">
+							<span class="grouped-icon" style:--icon-colour="var(--colour-accent)"
+								><Icon name="calendar" size={18} /></span
+							>
+							<span class="grouped-label"
+								>Put a time in Plans<span class="grouped-sub"
+									>People at home can see plans, so call it what you like</span
+								></span
+							>
+							<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+						</a>
+					</li>
 				</ul>
-			</section>
-		{/if}
-	</div>
+			{/if}
+
+			<!-- When it's all a bit much, the page is shorter too. -->
+			{#if !heavy}<GoalYear {goal} today={data.today} />{/if}
+
+			{#if started && !heavy}<Reached {goal} onpaint={(value) => (painting = value)} />{/if}
+
+			{#if theme && !over}<Support {theme} />{/if}
+
+			{#if goal.checkIns.length}
+				<section aria-labelledby="back-heading">
+					<h2 id="back-heading" class="section-label section-heading">Looking back</h2>
+					<ul class="grouped">
+						{#each goal.checkIns as entry (entry.month)}
+							<li>
+								<div class="grouped-row">
+									<span class="grouped-label"
+										>{monthName(entry.month)}<span class="grouped-sub"
+											>{ANSWER[entry.answer]}{entry.note ? `. ${entry.note}` : ''}</span
+										></span
+									>
+								</div>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+		</div>
+	{/if}
 {/if}
 
 {#if data.others.length || (goal && settable)}
@@ -215,9 +204,11 @@
 				confirmLabel={over || reached ? 'Tap again to delete it' : 'Tap again to let it go'}
 			/>
 			<p class="goes">
-				{heavy ? `${GOALS.heavy.letGo} ` : ''}{saved > 0
-					? `Reminders, ticks and look backs go too. The ${formatMoney(saved)} in your savings pot stays in Money${goal.gear?.length ? ', with your list of what you need' : ''}.`
-					: 'Reminders, ticks and look backs go too.'}
+				{heavy ? `${GOALS.heavy.letGo} ` : ''}{ready
+					? 'What you’ve set up goes with it.'
+					: saved > 0
+						? `Reminders, ticks and look backs go too. The ${formatMoney(saved)} in your savings pot stays in Money${goal.gear?.length ? ', with your list of what you need' : ''}.`
+						: 'Reminders, ticks and look backs go too.'}
 			</p>
 		{/key}
 	{/if}
@@ -227,22 +218,6 @@
 <style>
 	.muted {
 		color: var(--colour-text-muted);
-	}
-
-	.empty {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-m);
-	}
-
-	.empty p,
-	.empty h2 {
-		margin: 0;
-	}
-
-	.doll {
-		align-self: center;
 	}
 
 	.why {

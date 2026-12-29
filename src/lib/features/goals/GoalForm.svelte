@@ -1,12 +1,12 @@
 <script lang="ts">
 	/**
 	 * Setting a goal, and changing it. `guided` is two screens: say the goal (or tap one), then one
-	 * small step and how often. That's a whole goal. Reminders, savings, a first stop and the why
-	 * wait behind chips, as on a new plan, and what counts and sharing are only on the change page,
-	 * where every goal starts out private. It's one form either way, so without JavaScript the two
+	 * small step and how often. The rest is added from the goal's page while it's got ready
+	 * (GetReady), each on a page of its own (`opens`), or all together on the change page, where
+	 * every goal starts out private. It's one form either way, so without JavaScript the two
 	 * screens simply stack.
 	 */
-	import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
+	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -45,6 +45,8 @@
 	import Support from './Support.svelte';
 	import { DAY_NAMES, endOf, WEEK_ORDER } from './words.js';
 
+	type Extra = 'reminder' | 'parts' | 'money' | 'stop' | 'why';
+
 	interface Props {
 		heading: string;
 		back: Back;
@@ -61,8 +63,8 @@
 		guided?: boolean;
 		/** What the AI helper came back with, to fill in. */
 		draft?: Partial<GoalInput> | null;
-		/** An extra to have open from the start, and in view. */
-		opens?: 'parts' | 'money' | null;
+		/** Only this extra, on a page of its own: one thing at a time, from the goal's page. */
+		opens?: Extra | null;
 		/** The AI helper, over the step, given the goal as typed. */
 		assist?: Snippet<[string]>;
 		/** The goal being changed. */
@@ -105,8 +107,11 @@
 	let parts = $state<Part[]>(start.parts.map((part) => ({ ...part })));
 	/** The goal these were suggested for, until they change one. */
 	let partsFor = $state<string | null>(null);
-	/** The AI's, when it was asked: it only offers them, and "Break it down" brings them in. */
-	const suggestions = $derived(draft?.parts?.length ? draft.parts : suggestedParts(title));
+	/** The AI's, when it was asked on the way in: it only offers them, and "Break it down" brings them in. */
+	const offered = untrack(() =>
+		opens === 'parts' ? takeUnfinished<Part[]>(`parts:${start.title}`) : null
+	);
+	const suggestions = $derived(offered ?? suggestedParts(title));
 
 	/** Opens the parts with some to start from. A blank step, or one we suggested, follows. */
 	function breakDown() {
@@ -126,16 +131,18 @@
 	function removePart(index: number) {
 		parts.splice(index, 1);
 		partsFor = null;
-		if (!parts.length) open.parts = false;
+		if (!parts.length && !opens) open.parts = false;
 	}
 
+	const is = (extra: Extra) => untrack(() => opens) === extra;
+	const off = (extra: Extra) => Boolean(opens && opens !== extra);
 	/** The extras that are open: the ones with something in them, to begin with. */
 	let open = $state({
-		reminder: Boolean(start.weekdays.length || start.remindAt),
-		parts: start.parts.length > 0,
-		money: Boolean(start.potCents || start.keptCents),
-		stop: Boolean(start.milestone || start.treat),
-		why: Boolean(start.why)
+		reminder: is('reminder') || Boolean(start.weekdays.length || start.remindAt),
+		parts: is('parts') || start.parts.length > 0,
+		money: is('money') || Boolean(start.potCents || start.keptCents),
+		stop: is('stop') || Boolean(start.milestone || start.treat),
+		why: is('why') || Boolean(start.why)
 	});
 	const EXTRAS = [
 		['reminder', 'Days and reminder'],
@@ -173,12 +180,7 @@
 	let enhanced = $state(false);
 	onMount(() => {
 		enhanced = true;
-		if (!opens) return;
-		open[opens] = true;
 		if (opens === 'parts') breakDown();
-		void tick().then(() =>
-			document.querySelector(`.goal-form .extra.${opens}`)?.scrollIntoView({ block: 'center' })
-		);
 	});
 	const stepping = $derived(guided && enhanced);
 	const showGoal = $derived(!stepping || !onStep);
@@ -232,7 +234,9 @@
 
 	const saving = save({
 		answered: (result) => {
-			if (result.type === 'redirect' || result.type === 'success') done = true;
+			if (result.type !== 'redirect' && result.type !== 'success') return;
+			done = true;
+			if (guided && draft?.parts?.length) keepUnfinished(`parts:${title.trim()}`, draft.parts);
 		}
 	});
 
@@ -340,7 +344,7 @@
 >
 	{#if goalId}<input type="hidden" name="goalId" value={goalId} />{/if}
 
-	<div class="fields" class:hidden={!showGoal}>
+	<div class="fields" class:hidden={!showGoal || opens}>
 		<label class="field">
 			<span class="field-label">{stepping ? 'Type it, or tap one to start' : 'The goal'}</span>
 			<input
@@ -368,7 +372,7 @@
 		{/if}
 	</div>
 
-	<div class="fields" class:hidden={!showStep}>
+	<div class="fields" class:only={opens} class:hidden={!showStep}>
 		<label class="field">
 			<span class="field-label">One small step</span>
 			<input
@@ -440,7 +444,7 @@
 			</fieldset>
 		{/if}
 
-		<fieldset class="field extra parts">
+		<fieldset class="field extra parts" class:off={off('parts')}>
 			<legend class="field-label">One part at a time</legend>
 			<div class="part-list">
 				{#each parts as part, index (part)}
@@ -477,7 +481,7 @@
 			{/if}
 		</fieldset>
 
-		<div class="fields extra reminder">
+		<div class="fields extra reminder" class:off={off('reminder')}>
 			<fieldset class="field">
 				<legend class="field-label">Usual days</legend>
 				<div class="days">
@@ -510,7 +514,7 @@
 			</label>
 		</div>
 
-		<div class="fields extra money">
+		<div class="fields extra money" class:off={off('money')}>
 			<label class="field" class:hidden={stepping && picked?.money === 'kept' && !pot}>
 				<span class="field-label">I’m saving up to</span>
 				<span class="money-input">
@@ -551,7 +555,7 @@
 			</label>
 		</div>
 
-		<div class="fields extra stop">
+		<div class="fields extra stop" class:off={off('stop')}>
 			<label class="field">
 				<span class="field-label">By {endOf(stopBy)}, I’d like to</span>
 				<input
@@ -580,7 +584,7 @@
 			</label>
 		</div>
 
-		<label class="field extra why">
+		<label class="field extra why" class:off={off('why')}>
 			<span class="field-label">Why it matters to you</span>
 			<input
 				class="field-input"
@@ -595,10 +599,10 @@
 		</label>
 
 		<!-- Days first: deciding when is the extra most likely to help. -->
-		<p class="field-label optional" class:hidden={Object.values(open).every(Boolean)}>
-			{guided ? 'Optional, now or later' : 'Optional'}
+		<p class="field-label optional" class:hidden={stepping || Object.values(open).every(Boolean)}>
+			Optional
 		</p>
-		<div class="extras" class:hidden={Object.values(open).every(Boolean)}>
+		<div class="extras" class:hidden={stepping || Object.values(open).every(Boolean)}>
 			{#each EXTRAS.filter(([name]) => name !== 'parts' || open.parts || suggestions.length) as [name, label] (name)}
 				<input
 					class="extra-toggle visually-hidden"
@@ -664,6 +668,9 @@
 		border: 0;
 	}
 
+	/* On its own page, just the one thing. The rest is still sent, as it was. */
+	.only > :not(.extra),
+	.extra.off,
 	.fields.hidden,
 	.field.hidden,
 	.optional.hidden,

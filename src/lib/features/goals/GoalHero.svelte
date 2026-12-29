@@ -7,7 +7,7 @@
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import { formatTimeOfDay } from '#lib/time.js';
 	import Daruma from './Daruma.svelte';
-	import { hasStarted, isOver, thisWeek, type Goal } from './goal.js';
+	import { gettingReady, hasStarted, isOver, thisWeek, type Goal } from './goal.js';
 	import { daysLine, monthName, timesAWeek } from './words.js';
 
 	interface Props {
@@ -33,11 +33,13 @@
 			? GOALS.eight
 			: goal.reachedOn
 				? `Both eyes open. You got there on ${Number(goal.reachedOn.slice(8))} ${monthName(goal.reachedOn)}.`
-				: isOver(goal, today)
-					? 'It kept one eye open all year. New year, new doll.'
-					: hasStarted(goal, today)
-						? 'One eye’s on your goal. The other’s for when you get there.'
-						: 'You’ve painted one eye. The other’s for when you get there.'
+				: gettingReady(goal) && !eyes
+					? 'Eyes still blank. Paint the first when you’re ready to begin.'
+					: isOver(goal, today)
+						? 'It kept one eye open all year. New year, new doll.'
+						: hasStarted(goal, today)
+							? 'One eye’s on your goal. The other’s for when you get there.'
+							: 'You’ve painted one eye. The other’s for when you get there.'
 	);
 </script>
 

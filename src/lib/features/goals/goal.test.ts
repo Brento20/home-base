@@ -36,6 +36,7 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	milestone: '',
 	milestoneBy: null,
 	startsOn: '2027-01-01',
+	paintedOn: '2026-12-29',
 	weeksOff: [],
 	shared: false,
 	reachedOn: null,
@@ -140,6 +141,7 @@ describe('getting there', () => {
 		expect(tally(weeksOf(there, '2027-06-01'))).toEqual({ good: 1, of: 1 });
 		expect(eyesOf(there)).toBe(2);
 		expect(eyesOf(goal())).toBe(1);
+		expect(eyesOf(goal({ paintedOn: null }))).toBe(0);
 	});
 });
 
@@ -235,5 +237,16 @@ describe('the form', () => {
 	it('accepts every place to start as it comes', () => {
 		for (const { title, step, times, counts } of IDEAS.filter((idea) => idea.title))
 			expect(read({ title, step, times: String(times), counts }).valid).toBe(true);
+	});
+});
+
+describe('a goal being got ready', () => {
+	const blank = goal({ paintedOn: null });
+	it('asks nothing until its first eye is painted', () => {
+		expect(isDayFor(blank, '2027-02-02')).toBe(false);
+		expect(feelsHeavy(blank, '2027-02-02')).toBe(false);
+		expect(reviewMonth(blank, '2027-02-02')).toBeNull();
+		expect(canTick(blank, '2027-02-02', '2027-02-02')).toBe(false);
+		expect(weekLine(blank, '2027-02-02')).toBe('Paint the first eye to begin.');
 	});
 });

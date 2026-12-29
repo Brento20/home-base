@@ -17,6 +17,7 @@ const {
 	letGoalGo,
 	myGoals,
 	myPots,
+	paintGoal,
 	reachGoal,
 	removeSaving,
 	restGoal,
@@ -41,6 +42,19 @@ describe('a goal through the year', () => {
 		expect(await createGoal(locals, input)).toMatch(/already got a goal for 2027/);
 		const [{ id }] = await myGoals(locals);
 		await expect(tickGoal(locals, id, '2026-12-29', true)).rejects.toMatchObject({ status: 400 });
+
+		// Shared or not, it's nobody's business and nothing starts until the first eye's painted.
+		at('2027-01-04');
+		await updateGoal(locals, id, { ...input, shared: true });
+		expect(await homeGoals(locals)).toEqual([]);
+		await expect(tickGoal(locals, id, '2027-01-04', true)).rejects.toMatchObject({ status: 400 });
+		await updateGoal(locals, id, input);
+		await paintGoal(locals, id);
+		expect((await myGoals(locals))[0]).toMatchObject({
+			paintedOn: '2027-01-04',
+			startsOn: '2027-01-04',
+			milestoneBy: '2027-03-31'
+		});
 
 		at('2027-01-05');
 		await tickGoal(locals, id, '2027-01-05', true);
@@ -105,6 +119,7 @@ describe('a goal through the year', () => {
 		await createGoal(locals, input);
 		const mine = async () => (await myGoals(locals))[0];
 		const { id } = await mine();
+		await paintGoal(locals, id);
 		await skipGoal(locals, id, '2027-03-02', true);
 		await expect(skipGoal(locals, id, '2027-03-01', true)).rejects.toMatchObject({ status: 400 });
 		expect((await mine()).skipped).toEqual(['2027-03-02']);

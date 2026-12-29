@@ -105,7 +105,7 @@
 			<ul>
 				<li>
 					<strong>A goal for the year.</strong> Each one gets a Daruma, the good-luck doll from Japan:
-					paint one eye when you set your goal and the other when you get there. home base helps you find
+					paint one eye to start your goal and the other when you get there. home base helps you find
 					one small step for most weeks, and it turns up on Today when it’s a day for it. Workouts and
 					dinners you cook can count by themselves, and once a month you look back and keep going, ease
 					off or step it up. It’s just for you unless you share it with home. Tap your face on Home, then

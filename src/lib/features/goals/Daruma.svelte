@@ -138,6 +138,8 @@
 		if (now.eyes !== was.eyes) {
 			clearTimeout(cheer);
 			if (now.eyes === 2) cheer = setTimeout(flourish, PAINTING - 250);
+			// Set going: a hop, with the gold kept for getting there.
+			else if (now.eyes === 1 && was.eyes === 0) cheer = setTimeout(jump, PAINTING - 250);
 		}
 		was = now;
 	});

@@ -72,6 +72,11 @@ export interface Goal {
 	milestone: string;
 	milestoneBy: string | null;
 	startsOn: string;
+	/**
+	 * The day the first eye was painted, which is what starts it. Null while it's being got ready
+	 * (GetReady.svelte): nothing's asked, reminded or shared until then.
+	 */
+	paintedOn: string | null;
 	/** Mondays of weeks taken off. */
 	weeksOff: string[];
 	shared: boolean;
@@ -233,10 +238,15 @@ export function tally(weeks: Week[]): { good: number; of: number } {
 	return { good: counted.filter((week) => week.state === 'good').length, of: counted.length };
 }
 
-/** The Daruma's painted eyes: one for setting it, both for getting there. */
-export const eyesOf = (goal: Pick<Goal, 'reachedOn'>) => (goal.reachedOn ? 2 : 1);
+/** Set, but its first eye isn't painted yet. A copy an older version left on the phone has no say. */
+export const gettingReady = (goal: Pick<Goal, 'paintedOn'>) => goal.paintedOn === null;
 
-export const hasStarted = (goal: Goal, today: string) => goal.startsOn <= today;
+/** The Daruma's painted eyes: one for starting it, both for getting there. */
+export const eyesOf = (goal: Pick<Goal, 'reachedOn' | 'paintedOn'>) =>
+	goal.reachedOn ? 2 : gettingReady(goal) ? 0 : 1;
+
+export const hasStarted = (goal: Goal, today: string) =>
+	!gettingReady(goal) && goal.startsOn <= today;
 export const isOver = (goal: Goal, today: string) => yearOf(today) > goal.year;
 
 /** Whether today is a day for it: a usual day, or with none picked, any day it's still needed. */
@@ -286,7 +296,7 @@ export function lastMonth(today: string): string {
  */
 export function reviewMonth(goal: Goal, today: string): string | null {
 	const month = lastMonth(today);
-	if (goal.reachedOn) return null;
+	if (goal.reachedOn || gettingReady(goal)) return null;
 	if (yearOf(today) !== goal.year || yearOf(month) !== goal.year) return null;
 	if (goal.startsOn > addDays(`${today.slice(0, 7)}-01`, -14)) return null;
 	return goal.checkIns.some((entry) => entry.month === month) ? null : month;

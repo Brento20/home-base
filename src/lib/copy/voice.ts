@@ -375,7 +375,27 @@ export const GOALS = {
 	},
 	/** The Daruma, tipped over seven times. */
 	eight: 'Seven times down, eight times up. That’s the whole trick.',
-	empty: ['No goal yet, and no rush.', 'Nothing on the go. That’s fine too.']
+	/** The first page, before there's a goal (GoalStart.svelte). */
+	start: {
+		title: (year: number) => `Set your eyes on ${year}`,
+		intro:
+			'This is a Daruma, a good-luck doll from Japan. It comes with blank eyes, because filling them in is up to you.',
+		steps: [
+			{
+				title: 'Say what you’re after',
+				line: 'We’ll help you find one small step, and get whatever you need ready.'
+			},
+			{
+				title: 'Paint the first eye',
+				line: 'That’s you saying you mean it, and your goal begins. The blank one waits with you.'
+			},
+			{
+				title: 'Get there, paint the second',
+				line: 'However long it takes. Knock a Daruma over and it always gets back up.'
+			}
+		],
+		private: 'Just for you, unless you choose to share it.'
+	}
 } as const;
 
 /** Editing one day of a repeating event from Apple Calendar. */

@@ -7,8 +7,10 @@ import { sampleProfiles, sampleTasks } from '#lib/server/sample-data.js';
 import { addDays, todayISO, zonedParts } from '#lib/time.js';
 import type { GoalInput } from './form.js';
 import {
+	gettingReady,
 	goalYearFor,
 	hasStarted,
+	isOver,
 	milestoneDate,
 	milestoneDue,
 	reviewMonth,
@@ -46,6 +48,7 @@ interface GoalRow {
 	milestone: string;
 	milestone_by: string | null;
 	starts_on: string;
+	painted_on: string | null;
 	weeks_off: string[];
 	shared: boolean;
 	reached_on: string | null;
@@ -77,6 +80,7 @@ const toGoal = (row: GoalRow): Goal => ({
 	milestone: row.milestone,
 	milestoneBy: row.milestone_by,
 	startsOn: row.starts_on,
+	paintedOn: row.painted_on,
 	weeksOff: row.weeks_off,
 	shared: row.shared,
 	reachedOn: row.reached_on,
@@ -174,7 +178,9 @@ export async function homeGoals(locals: App.Locals): Promise<SharedGoal[]> {
 	if (!locals.supabase) {
 		const today = todayISO();
 		return (await myGoals(locals))
-			.filter((goal) => goal.shared && goal.year >= Number(today.slice(0, 4)))
+			.filter(
+				(goal) => goal.shared && !gettingReady(goal) && goal.year >= Number(today.slice(0, 4))
+			)
 			.slice(-1)
 			.map((goal) => ({
 				profileId: myId(locals),
@@ -214,7 +220,10 @@ const columns = (input: GoalInput) => ({
 	shared: input.shared
 });
 
-/** Locks one in: for this year, or from December for next. Says why when there's already one. */
+/**
+ * A new one, for this year or from December for next, with its eyes still blank: `paintGoal` starts
+ * it. Says why when there's already one.
+ */
 export async function createGoal(locals: App.Locals, input: GoalInput): Promise<string | null> {
 	const today = todayISO();
 	const year = goalYearFor(today);
@@ -228,6 +237,7 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 			id: crypto.randomUUID(),
 			year,
 			startsOn,
+			paintedOn: null,
 			milestoneBy,
 			earlierTimes: [],
 			weeksOff: [],
@@ -243,9 +253,14 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 		});
 		return null;
 	}
-	const { error: problem } = await locals.supabase
-		.from('goals')
-		.insert({ ...columns(input), year, starts_on: startsOn, milestone_by: milestoneBy });
+	const { error: problem } = await locals.supabase.from('goals').insert({
+		...columns(input),
+		year,
+		starts_on: startsOn,
+		// Said out loud: left out, the database takes it as painted today.
+		painted_on: null,
+		milestone_by: milestoneBy
+	});
 	if (problem?.code === '23505') return already;
 	if (problem) dbError(problem);
 	return null;
@@ -258,6 +273,8 @@ type Change = Partial<
 			| 'times'
 			| 'earlierTimes'
 			| 'milestoneBy'
+			| 'startsOn'
+			| 'paintedOn'
 			| 'weeksOff'
 			| 'reachedOn'
 			| 'skipped'
@@ -272,6 +289,8 @@ type Change = Partial<
 const COLUMN: Record<string, string> = {
 	earlierTimes: 'earlier_times',
 	milestoneBy: 'milestone_by',
+	startsOn: 'starts_on',
+	paintedOn: 'painted_on',
 	weeksOff: 'weeks_off',
 	remindAt: 'remind_at',
 	reachedOn: 'reached_on',
@@ -297,6 +316,25 @@ async function changeGoal(locals: App.Locals, id: string, change: Change) {
 		.select('id');
 	if (problem) dbError(problem);
 	if (!data?.length) error(404, 'That goal isn’t here any more.');
+}
+
+/**
+ * The first eye: the goal starts now, or on New Year's Day when it's for the year coming. Days
+ * spent getting it ready don't count, so the start moves up to today.
+ */
+export async function paintGoal(locals: App.Locals, id: string) {
+	const goal = await getGoal(locals, id);
+	// Twice, or on another phone: once is enough.
+	if (!gettingReady(goal)) return;
+	const today = todayISO();
+	if (isOver(goal, today)) error(400, 'That year’s been and gone. Set a new one instead.');
+	const startsOn = startFor(goal.year, today);
+	await changeGoal(locals, id, {
+		paintedOn: today,
+		startsOn,
+		earlierTimes: [],
+		milestoneBy: goal.milestone ? milestoneDate(startsOn) : null
+	});
 }
 
 export async function updateGoal(locals: App.Locals, id: string, input: GoalInput) {

@@ -1,12 +1,19 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { Answer } from '#lib/features/goals/goal.js';
-import { mainGoal, MILESTONE_MAX, NOTE_MAX } from '#lib/features/goals/goal.js';
+import {
+	gettingReady,
+	isOver,
+	mainGoal,
+	MILESTONE_MAX,
+	NOTE_MAX
+} from '#lib/features/goals/goal.js';
 import {
 	checkInGoal,
 	goEasy,
 	declineGoal,
 	letGoalGo,
 	myGoals,
+	paintGoal,
 	reachGoal,
 	restGoal,
 	skipGoal,
@@ -22,7 +29,11 @@ export const _read = (async ({ locals, url }) => {
 	const today = todayISO();
 	const goals = await myGoals(locals);
 	const year = Number(url.searchParams.get('year'));
-	const goal = goals.find((entry) => entry.year === year) ?? mainGoal(goals, today);
+	const goal =
+		goals.find((entry) => entry.year === year) ??
+		// In December, the one they're in the middle of setting up comes before this year's.
+		goals.find((entry) => gettingReady(entry) && !isOver(entry, today)) ??
+		mainGoal(goals, today);
 	return { today, goal, others: goals.filter((entry) => entry !== goal) };
 }) satisfies PageServerLoad;
 
@@ -75,6 +86,11 @@ export const actions: Actions = {
 
 	saveUp: saveUpAction,
 	unsave: unsaveAction,
+
+	/** The Daruma's first eye: the goal starts. */
+	paint: async ({ request, locals }) => {
+		await paintGoal(locals, String((await request.formData()).get('goalId') ?? ''));
+	},
 
 	/** The Daruma's second eye, painted or taken back. */
 	reach: async ({ request, locals }) => {
