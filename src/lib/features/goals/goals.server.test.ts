@@ -12,6 +12,7 @@ const {
 	checkInGoal,
 	createGoal,
 	deleteGoal,
+	goEasy,
 	homeGoals,
 	letGoalGo,
 	myGoals,
@@ -20,6 +21,7 @@ const {
 	removeSaving,
 	restGoal,
 	saveUp,
+	skipGoal,
 	tickGoal,
 	updateGoal
 } = await import('./goals.server.js');
@@ -97,5 +99,30 @@ describe('a goal through the year', () => {
 		await deleteGoal(locals, id);
 		expect(await myPots(locals)).toEqual([]);
 		expect(await myGoals(locals)).toEqual([]);
+	});
+	it('can be put off, and shrunk, rested or kept when that adds up', async () => {
+		at('2027-03-02');
+		await createGoal(locals, input);
+		const mine = async () => (await myGoals(locals))[0];
+		const { id } = await mine();
+		await skipGoal(locals, id, '2027-03-02', true);
+		await expect(skipGoal(locals, id, '2027-03-01', true)).rejects.toMatchObject({ status: 400 });
+		expect((await mine()).skipped).toEqual(['2027-03-02']);
+		// Did it after all.
+		await tickGoal(locals, id, '2027-03-02', true);
+		expect((await mine()).skipped).toEqual([]);
+
+		await skipGoal(locals, id, '2027-03-02', true);
+		at('2027-04-20');
+		await skipGoal(locals, id, '2027-04-20', true);
+		expect((await mine()).skipped).toEqual(['2027-04-20']);
+		await skipGoal(locals, id, '2027-04-20', false);
+		expect((await mine()).skipped).toEqual([]);
+
+		await goEasy(locals, id, 'smaller');
+		expect(await mine()).toMatchObject({ times: 2, easedOn: '2027-04-20', weeksOff: [] });
+		await goEasy(locals, id, 'break');
+		expect((await mine()).weeksOff).toEqual(['2027-04-19', '2027-04-26']);
+		await deleteGoal(locals, id);
 	});
 });

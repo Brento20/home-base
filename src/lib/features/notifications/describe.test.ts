@@ -147,7 +147,10 @@ describe('goal reminders', () => {
 	it('say the step and where the week is, or ask for the look back', () => {
 		expect(
 			describeNotification(facts('goal_reminder', { subject: 'Swim', detail: '1:3' }), 'UTC')
-		).toEqual({ title: 'A nudge for your goal', body: '1 of 3 so far this week.' });
+		).toEqual({
+			title: 'A nudge for your goal',
+			body: '1 done this week. Another, if today suits.'
+		});
 		expect(
 			describeNotification(facts('goal_reminder', { subject: 'Swim', detail: 'look_back' }), 'UTC')
 				.title

@@ -2389,7 +2389,12 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 		await today.click();
 		await expect(page.getByText('1 of 2 this week')).toBeVisible();
 		await today.click();
-		await expect(page.getByText('0 of 2 this week')).toBeVisible();
+		await expect(page.getByText('2 planned', { exact: true })).toBeVisible();
+		// Not today, and maybe after all.
+		await page.getByRole('button', { name: 'Not today' }).click();
+		await expect(page.getByText('Skipped for today, and that’s fine.')).toBeVisible();
+		await page.getByRole('button', { name: 'Maybe today after all' }).click();
+		await expect(page.getByRole('button', { name: 'Not today' })).toBeVisible();
 	}
 	// Tip it over seven times and it gets up an eighth.
 	const doll = page.getByRole('button', { name: 'Tip the Daruma over' });

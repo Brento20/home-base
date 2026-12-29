@@ -4,7 +4,7 @@ import { getHouseholdId, myId } from '#lib/features/household/household.server.j
 import { myWorkouts } from '#lib/features/training/training.server.js';
 import { dbError } from '#lib/server/db.js';
 import { sampleProfiles, sampleTasks } from '#lib/server/sample-data.js';
-import { todayISO, zonedParts } from '#lib/time.js';
+import { addDays, todayISO, zonedParts } from '#lib/time.js';
 import type { GoalInput } from './form.js';
 import {
 	goalYearFor,
@@ -12,6 +12,7 @@ import {
 	milestoneDate,
 	milestoneDue,
 	reviewMonth,
+	SKIPS_KEPT_DAYS,
 	startFor,
 	thisWeek,
 	timesAfter,
@@ -51,6 +52,8 @@ interface GoalRow {
 	kept_cents: number | null;
 	treat: string;
 	let_go_at: string | null;
+	skipped_on: string[];
+	eased_on: string | null;
 	savings: Saving[];
 	days: string[];
 	ticked: string[];
@@ -78,6 +81,8 @@ const toGoal = (row: GoalRow): Goal => ({
 	keptCents: row.kept_cents,
 	treat: row.treat,
 	letGo: Boolean(row.let_go_at),
+	skipped: row.skipped_on,
+	easedOn: row.eased_on,
 	savings: row.savings,
 	days: row.days,
 	ticked: row.ticked,
@@ -222,6 +227,8 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 			weeksOff: [],
 			reachedOn: null,
 			letGo: false,
+			skipped: [],
+			easedOn: null,
 			savings: [],
 			days: [],
 			ticked: [],
@@ -238,7 +245,14 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 }
 
 type Change = Partial<
-	GoalInput & Pick<Goal, 'times' | 'earlierTimes' | 'milestoneBy' | 'weeksOff' | 'reachedOn'>
+	GoalInput &
+		Pick<
+			Goal,
+			'times' | 'earlierTimes' | 'milestoneBy' | 'weeksOff' | 'reachedOn' | 'skipped' | 'easedOn'
+		> & {
+			/** Set to today, it holds back today's reminder (claim_goal_reminders). */
+			remindedOn: string | null;
+		}
 >;
 
 const COLUMN: Record<string, string> = {
@@ -247,6 +261,9 @@ const COLUMN: Record<string, string> = {
 	weeksOff: 'weeks_off',
 	remindAt: 'remind_at',
 	reachedOn: 'reached_on',
+	skipped: 'skipped_on',
+	easedOn: 'eased_on',
+	remindedOn: 'reminded_on',
 	potCents: 'pot_cents',
 	keptCents: 'kept_cents'
 };
@@ -284,6 +301,9 @@ export async function updateGoal(locals: App.Locals, id: string, input: GoalInpu
 export async function tickGoal(locals: App.Locals, id: string, day: string, done: boolean) {
 	const goal = await getGoal(locals, id);
 	if (!canTick(goal, day, todayISO())) error(400, 'Only this week’s days can be ticked.');
+	// Did it after all.
+	if (done && goal.skipped.includes(day))
+		await changeGoal(locals, id, { skipped: goal.skipped.filter((entry) => entry !== day) });
 	if (!locals.supabase) {
 		const sample = sampleGoals.find((entry) => entry.id === id)!;
 		sample.ticked = sample.ticked.filter((entry) => entry !== day);
@@ -339,6 +359,36 @@ export async function removeSaving(locals: App.Locals, id: string, entry: string
 		.eq('goal_id', id)
 		.eq('id', entry);
 	if (problem) dbError(problem);
+}
+
+/**
+ * "Not today": the card goes till tomorrow and today's reminder doesn't come. Or not after all,
+ * when the reminder's put back if its time is still ahead.
+ */
+export async function skipGoal(locals: App.Locals, id: string, day: string, skip: boolean) {
+	const goal = await getGoal(locals, id);
+	const now = zonedParts(new Date());
+	if (day !== now.date) error(400, 'Only today can be skipped.');
+	const others = goal.skipped.filter(
+		(entry) => entry !== day && entry > addDays(day, -SKIPS_KEPT_DAYS)
+	);
+	const change: Change = { skipped: skip ? [...others, day] : others };
+	if (skip) change.remindedOn = day;
+	else if (goal.remindAt && goal.remindAt > now.time) change.remindedOn = null;
+	await changeGoal(locals, id, change);
+}
+
+/** Their answer when it's been hard to get to: smaller, two weeks off, or as it is. */
+export async function goEasy(locals: App.Locals, id: string, to: 'smaller' | 'break' | 'keep') {
+	const goal = await getGoal(locals, id);
+	const today = todayISO();
+	const { monday } = thisWeek(goal, today);
+	const change: Change = { easedOn: today };
+	if (to === 'smaller')
+		Object.assign(change, withNewTimes(goal, timesAfter(goal.times, 'easier'), today));
+	if (to === 'break')
+		change.weeksOff = [...new Set([...goal.weeksOff, monday, addDays(monday, 7)])];
+	await changeGoal(locals, id, change);
 }
 
 /** This week off, or back on. */
@@ -426,6 +476,8 @@ export async function letGoalGo(locals: App.Locals, id: string): Promise<boolean
 			milestone: '',
 			milestoneBy: null,
 			weeksOff: [],
+			skipped: [],
+			easedOn: null,
 			shared: false,
 			reachedOn: null,
 			keptCents: null,

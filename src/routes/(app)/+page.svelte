@@ -183,6 +183,14 @@
 		fields={{ goalId: form.goalTicked.id, day: form.goalTicked.day }}
 	/>
 {/if}
+{#if form && 'goalSkipped' in form && form.goalSkipped}
+	<UndoToast
+		key="skip-{form.goalSkipped.id}-{form.goalSkipped.day}"
+		message="No worries. Not today."
+		action="?/unskipGoal"
+		fields={{ goalId: form.goalSkipped.id, day: form.goalSkipped.day }}
+	/>
+{/if}
 
 <style>
 	.heading {

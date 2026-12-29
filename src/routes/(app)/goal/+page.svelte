@@ -10,6 +10,7 @@
 	import { GOALS } from '#lib/copy/voice.js';
 	import {
 		eyesOf,
+		feelsHeavy,
 		goalYearFor,
 		hasStarted,
 		isOver,
@@ -20,6 +21,7 @@
 		type Goal
 	} from '#lib/features/goals/goal.js';
 	import Daruma from '#lib/features/goals/Daruma.svelte';
+	import GoEasy from '#lib/features/goals/GoEasy.svelte';
 	import GoalHero from '#lib/features/goals/GoalHero.svelte';
 	import GoalMoney from '#lib/features/goals/GoalMoney.svelte';
 	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
@@ -56,6 +58,8 @@
 	const eyes = $derived<0 | 1 | 2>(
 		fresh || !goal ? 0 : painting === null ? eyesOf(goal) : painting ? 2 : 1
 	);
+	/** Been hard to get to: that's asked first, and the look back waits. */
+	const heavy = $derived(Boolean(goal && feelsHeavy(goal, data.today)));
 	const due = $derived(goal ? reviewMonth(goal, data.today) : null);
 
 	/** The year a goal can be set for now, when there isn't one. */
@@ -101,7 +105,11 @@
 	{#if goal.why}<p class="why"><span class="muted">Why:</span> {goal.why}</p>{/if}
 
 	<div class="sections">
-		{#if due}<LookBack {goal} month={due} today={data.today} />{/if}
+		{#if heavy}<GoEasy {goal} {letGo} />{:else if due}<LookBack
+				{goal}
+				month={due}
+				today={data.today}
+			/>{/if}
 		{#if !started}
 			<p class="muted">{weekLine(goal, data.today)}</p>
 		{:else if !over && !reached}
@@ -110,7 +118,7 @@
 
 		<GoalMoney {goal} today={data.today} problem={form?.savings} />
 
-		{#if goal.milestone && goal.milestoneBy && !over && !reached}
+		{#if goal.milestone && goal.milestoneBy && !over && !reached && !heavy}
 			<section aria-labelledby="stop-heading">
 				<h2 id="stop-heading" class="section-label section-heading">
 					By {endOf(goal.milestoneBy)}
@@ -123,7 +131,7 @@
 			</section>
 		{/if}
 
-		{#if started && !over && !reached}
+		{#if started && !over && !reached && !heavy}
 			<ul class="grouped">
 				<li>
 					<a class="grouped-row" href="/plans/new">
@@ -141,9 +149,10 @@
 			</ul>
 		{/if}
 
-		<GoalYear {goal} today={data.today} />
+		<!-- When it's all a bit much, the page is shorter too. -->
+		{#if !heavy}<GoalYear {goal} today={data.today} />{/if}
 
-		{#if started}<Reached {goal} onpaint={(value) => (painting = value)} />{/if}
+		{#if started && !heavy}<Reached {goal} onpaint={(value) => (painting = value)} />{/if}
 
 		{#if theme && !over}<Support {theme} />{/if}
 
@@ -194,20 +203,23 @@
 	</section>
 {/if}
 
-{#if goal}
-	{#key goal.id}
-		<ConfirmDelete
-			action="?/delete&id={goal.id}"
-			label={over || reached ? 'Delete this goal' : 'Let this goal go'}
-			confirmLabel={over || reached ? 'Tap again to delete it' : 'Tap again to let it go'}
-		/>
-		<p class="goes">
-			{saved > 0
-				? `Reminders, ticks and look backs go too. The ${formatMoney(saved)} in your savings pot stays in Money.`
-				: 'Reminders, ticks and look backs go too.'}
-		</p>
-	{/key}
-{/if}
+{#snippet letGo()}
+	{#if goal}
+		{#key goal.id}
+			<ConfirmDelete
+				action="?/delete&id={goal.id}"
+				label={over || reached ? 'Delete this goal' : 'Let this goal go'}
+				confirmLabel={over || reached ? 'Tap again to delete it' : 'Tap again to let it go'}
+			/>
+			<p class="goes">
+				{heavy ? `${GOALS.heavy.letGo} ` : ''}{saved > 0
+					? `Reminders, ticks and look backs go too. The ${formatMoney(saved)} in your savings pot stays in Money.`
+					: 'Reminders, ticks and look backs go too.'}
+			</p>
+		{/key}
+	{/if}
+{/snippet}
+{#if !heavy}{@render letGo()}{/if}
 
 <style>
 	.muted {

@@ -183,9 +183,12 @@ export function describeNotification(facts: NotificationFacts, timeZone: string)
 			// "look_back" on the 1st of the month, else "1:3", done and planned this week.
 			if (facts.detail === 'look_back')
 				return { title: 'How did last month go?', body: 'A minute to look back on your goal.' };
-			const [done, times] = facts.detail.split(':');
+			const done = Number(facts.detail.split(':')[0]);
 			// Never the goal or its step: phones light up on the kitchen table, and goals are private.
-			return { title: 'A nudge for your goal', body: `${done} of ${times} so far this week.` };
+			return {
+				title: 'A nudge for your goal',
+				body: done ? `${done} done this week. Another, if today suits.` : 'Only if today suits.'
+			};
 		}
 	}
 }

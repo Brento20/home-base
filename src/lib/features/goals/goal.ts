@@ -64,6 +64,10 @@ export interface Goal {
 	keptCents: number | null;
 	/** How they'll celebrate. */
 	treat: string;
+	/** Days they said "Not today", the last month of them. Only ever used to go easier. */
+	skipped: string[];
+	/** The day they last answered the offer to go easier. */
+	easedOn: string | null;
 	/** Let go, with only its savings pot kept (let_goal_go, 20261231001500). Never shown as a goal. */
 	letGo: boolean;
 	/** Money put in the pot, or taken out (below zero), newest first. */
@@ -216,9 +220,35 @@ export const isOver = (goal: Goal, today: string) => yearOf(today) > goal.year;
 export function isDayFor(goal: Goal, today: string): boolean {
 	const week = thisWeek(goal, today);
 	if (goal.reachedOn || !hasStarted(goal, today) || isOver(goal, today)) return false;
+	if (goal.skipped.includes(today)) return false;
 	if (goal.days.includes(today) || week.state === 'good' || week.state === 'off') return false;
 	const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
 	return !goal.weekdays.length || goal.weekdays.includes(weekday);
+}
+
+/** How long skips are kept, and how long an answer to the offer keeps it quiet. */
+export const SKIPS_KEPT_DAYS = 30;
+const QUIET_DAYS = 28;
+
+/**
+ * Whether it's been hard to get to, so it's kinder to ask than to keep reminding: three or more
+ * "Not today"s in a fortnight that outnumber the times it was done, or two whole weeks gone by
+ * without it (someone overwhelmed doesn't stop to tap skip). Not in a week off, nor for a month
+ * after they've answered.
+ */
+export function feelsHeavy(goal: Goal, today: string): boolean {
+	if (goal.reachedOn || !hasStarted(goal, today) || isOver(goal, today)) return false;
+	if (goal.easedOn && today < addDays(goal.easedOn, QUIET_DAYS)) return false;
+	const now = thisWeek(goal, today);
+	if (now.state === 'off') return false;
+	const since = addDays(today, -13);
+	const lately = (days: string[]) => days.filter((day) => day >= since && day <= today).length;
+	const skips = lately(goal.skipped);
+	if (skips >= 3 && skips > lately(goal.days)) return true;
+	const last = weeksOf(goal, today)
+		.filter((week) => week.monday < now.monday)
+		.slice(-2);
+	return !now.done && last.length === 2 && last.every((week) => week.state === 'none');
 }
 
 /** The first of the month before the one `today` is in. */

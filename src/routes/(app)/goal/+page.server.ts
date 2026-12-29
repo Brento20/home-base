@@ -3,11 +3,13 @@ import type { Answer } from '#lib/features/goals/goal.js';
 import { mainGoal, MILESTONE_MAX, NOTE_MAX } from '#lib/features/goals/goal.js';
 import {
 	checkInGoal,
+	goEasy,
 	declineGoal,
 	letGoalGo,
 	myGoals,
 	reachGoal,
 	restGoal,
+	skipGoal,
 	tickGoal
 } from '#lib/features/goals/goals.server.js';
 import { saveUpAction, unsaveAction } from '#lib/features/goals/pot-actions.server.js';
@@ -35,6 +37,29 @@ export const actions: Actions = {
 	rest: async ({ request, locals }) => {
 		const form = await request.formData();
 		await restGoal(locals, String(form.get('goalId') ?? ''), form.get('off') === 'yes');
+	},
+
+	/** "Not today", or maybe after all. */
+	skip: async ({ request, locals }) => {
+		const form = await request.formData();
+		await skipGoal(
+			locals,
+			String(form.get('goalId') ?? ''),
+			String(form.get('day') ?? ''),
+			form.get('skip') === 'yes'
+		);
+	},
+
+	/** What to do about a goal that's been hard to get to. Letting go is `delete`. */
+	goEasy: async ({ request, locals }) => {
+		const form = await request.formData();
+		const said = String(form.get('to') ?? '');
+		const to = said === 'smaller' || said === 'break' ? said : 'keep';
+		const id = String(form.get('goalId') ?? '');
+		const goal = (await myGoals(locals)).find((entry) => entry.id === id);
+		await goEasy(locals, id, to);
+		// Once a week can't get smaller, but the step can, and only they can pick it.
+		if (to === 'smaller' && goal?.times === 1) redirect(303, `/goal/edit?year=${goal.year}`);
 	},
 
 	saveUp: saveUpAction,

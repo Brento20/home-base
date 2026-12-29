@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseGoalForm } from './form.js';
 import {
+	feelsHeavy,
 	eyesOf,
 	goalYearFor,
 	inviteYear,
@@ -19,7 +20,7 @@ import {
 	type Goal
 } from './goal.js';
 import { IDEAS } from './ideas.js';
-import { canTick, daysLine, weekLine, yearLine } from './words.js';
+import { canTick, countLine, daysLine, weekLine, yearLine } from './words.js';
 
 const goal = (extra: Partial<Goal> = {}): Goal => ({
 	id: 'g',
@@ -41,6 +42,8 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	potCents: null,
 	keptCents: null,
 	treat: '',
+	skipped: [],
+	easedOn: null,
 	letGo: false,
 	savings: [],
 	days: [],
@@ -162,15 +165,46 @@ describe('looking back', () => {
 	});
 });
 
+describe('going easy', () => {
+	const at = (skipped: string[], extra: Partial<Goal> = {}) =>
+		feelsHeavy(goal({ skipped, ...extra }), '2027-01-14');
+	const skips = ['2027-01-09', '2027-01-11', '2027-01-13'];
+	const days = ['2027-01-05', '2027-01-06', '2027-01-08', '2027-01-12'];
+
+	it('asks after a run of skips, unless it is getting done anyway', () => {
+		expect(at(skips.slice(1), { days: ['2027-01-05'] })).toBe(false);
+		expect(at(skips, { days: ['2027-01-05'] })).toBe(true);
+		expect(at(skips, { days })).toBe(false);
+	});
+
+	it('asks after two quiet weeks, since nobody swamped stops to tap skip', () => {
+		expect(feelsHeavy(goal(), '2027-01-12')).toBe(false);
+		expect(feelsHeavy(goal(), '2027-01-19')).toBe(true);
+		expect(feelsHeavy(goal({ weeksOff: ['2027-01-11'] }), '2027-01-19')).toBe(false);
+	});
+
+	it('asks once, then leaves it a month', () => {
+		expect(at(skips, { easedOn: '2027-01-13' })).toBe(false);
+		expect(feelsHeavy(goal({ easedOn: '2027-01-19' }), '2027-02-15')).toBe(false);
+		expect(feelsHeavy(goal({ easedOn: '2027-01-19' }), '2027-02-16')).toBe(true);
+	});
+
+	it('never scores a week or a year that has gone badly', () => {
+		expect(countLine(0, 3)).toBe('3 planned');
+		expect(yearLine(goal({ days: ['2027-01-05'] }), { good: 1, of: 9 })).toBe('Done once');
+		expect(isDayFor(goal({ skipped: ['2027-01-14'] }), '2027-01-14')).toBe(false);
+	});
+});
+
 describe('words', () => {
 	it('say where the week is without telling anyone off', () => {
 		expect(weekLine(goal(), '2026-12-29')).toMatch(/^Starts /);
-		expect(weekLine(goal(), '2027-01-04')).toBe('Two to go, 7 days left.');
-		expect(weekLine(goal({ times: 1 }), '2027-01-10')).toBe('One to go, and today’s the day.');
-		expect(weekLine(goal(), '2027-01-10')).toBe('One is better than none this week.');
-		expect(weekLine(goal(), '2027-01-12')).toBe(
-			'Last week got away. Fall seven times, get up eight.'
+		expect(weekLine(goal(), '2027-01-04')).toBe('Two this week, whenever suits.');
+		expect(weekLine(goal({ times: 1 }), '2027-01-10')).toBe('One this week, whenever suits.');
+		expect(weekLine(goal(), '2027-01-10')).toBe(
+			'Even one counts this week. If not, there’s next week.'
 		);
+		expect(weekLine(goal(), '2027-01-12')).toBe('New week, fresh start.');
 		expect(thisWeek(goal({ days: ['2027-01-04', '2027-01-05'] }), '2027-01-05').state).toBe('good');
 		expect(yearLine(goal({ days: ['2027-01-05'] }), { good: 0, of: 51 })).toBe('Done once');
 		const there = goal({ days: ['2027-01-05', '2027-01-06'], reachedOn: '2027-01-13' });

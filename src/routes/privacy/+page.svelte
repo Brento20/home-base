@@ -158,11 +158,12 @@
 			<li>Work marks: which expenses you paid that were for work, and what share.</li>
 			<li>
 				Your goal for the year, if you set one: the goal, why it matters to you, the small step and
-				how often, your usual days and reminder time, the days you’ve done it, weeks off, your
-				monthly look backs and notes, how you’ll celebrate, and the day you got there. If you use
-				them, a savings target with what you’ve put in or taken out, and what a usual night costs
-				you. Let a goal go and all of it is deleted, except a savings pot with money in it: that
-				stays in Money, under the goal’s name, until you delete it.
+				how often, your usual days and reminder time, the days you’ve done it, days you’ve skipped
+				in the last month, weeks off, your monthly look backs and notes, how you’ll celebrate, and
+				the day you got there. If you use them, a savings target with what you’ve put in or taken
+				out, and what a usual night costs you. Let a goal go and all of it is deleted, except a
+				savings pot with money in it: that stays in Money, under the goal’s name, until you delete
+				it.
 			</li>
 		</ul>
 

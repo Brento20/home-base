@@ -5,11 +5,12 @@
 	 * last one went instead. Only you see it, and it earns no points: it isn't a chore.
 	 */
 	import { enhance } from '$app/forms';
+	import { GOALS } from '#lib/copy/voice.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
 	import Daruma from './Daruma.svelte';
-	import { eyesOf, hasStarted, reviewMonth, thisWeek, type Goal } from './goal.js';
+	import { eyesOf, feelsHeavy, hasStarted, reviewMonth, thisWeek, type Goal } from './goal.js';
 	import { countLine, monthName, weekLine } from './words.js';
 
 	interface Props {
@@ -29,16 +30,28 @@
 	);
 	const week = $derived(thisWeek(live, today));
 	const started = $derived(hasStarted(goal, today));
-	const month = $derived(reviewMonth(goal, today));
-	const title = $derived(month ? `How was ${monthName(month)}?` : goal.step);
-	const eyebrow = $derived(
-		started && !month ? `Your goal · ${countLine(week.done, week.times)}` : `Your ${goal.year} goal`
+	/** It's been hard to get to: it asks, instead of asking for more. */
+	const heavy = $derived(!done && feelsHeavy(goal, today));
+	const month = $derived(heavy ? null : reviewMonth(goal, today));
+	const asking = $derived(heavy || Boolean(month));
+	const title = $derived(
+		heavy ? GOALS.heavy.cardTitle : month ? `How was ${monthName(month)}?` : goal.step
 	);
-	const line = $derived(month ? 'A minute to look back, then on you go.' : weekLine(live, today));
+	/** Anything it asks can be put off, and that's one tap with no reasons given. */
+	const skippable = $derived(started && !done && (asking || week.state === 'now'));
+	const skipping = save();
+	const eyebrow = $derived(
+		started && !asking
+			? `Your goal · ${countLine(week.done, week.times)}`
+			: `Your ${goal.year} goal`
+	);
+	const line = $derived(
+		heavy ? GOALS.heavy.card : month ? 'A minute to look back, if you like.' : weekLine(live, today)
+	);
 </script>
 
 {#snippet tick()}
-	{#if started && !month}
+	{#if started && !asking}
 		<form method="POST" action="?/goalDone" use:enhance={ticking.enhance}>
 			<input type="hidden" name="goalId" value={goal.id} />
 			<button
@@ -49,6 +62,15 @@
 			>
 				<Icon name="check" size={18} />
 			</button>
+		</form>
+	{/if}
+{/snippet}
+
+{#snippet skip()}
+	{#if skippable}
+		<form method="POST" action="?/skipGoal" use:enhance={skipping.enhance}>
+			<input type="hidden" name="goalId" value={goal.id} />
+			<button class="button-quiet" disabled={skipping.busy}>Not today</button>
 		</form>
 	{/if}
 {/snippet}
@@ -64,10 +86,11 @@
 			/>
 			<span class="row-text">{title}<span class="row-line">{eyebrow}</span></span>
 		</a>
+		{@render skip()}
 		{@render tick()}
 	</div>
 {:else}
-	<div class="goal-card" class:highlighted class:done>
+	<div class="goal-card" class:highlighted class:done class:asking>
 		<GlassSurface radius={28} squish lit />
 		<a class="cover" href="/goal" aria-label="{label ?? 'Your goal'}: {title}"></a>
 		<div class="body">
@@ -82,7 +105,9 @@
 			<span class="when caption-label">{eyebrow}</span>
 			<span class="title">{title}</span>
 			<span class="footer">
-				<span class="line">{line}</span>
+				<!-- With something to tick, the step says it all: the line gives way to the way out. -->
+				{#if !skippable || asking}<span class="line">{line}</span>{/if}
+				{@render skip()}
 				{@render tick()}
 			</span>
 		</div>
@@ -178,6 +203,11 @@
 		gap: var(--space-m);
 		margin-top: auto;
 		padding-top: 12px;
+	}
+
+	/* At Larger Text the question and the way out are enough. */
+	:global([data-text-size='large']) .asking .line {
+		display: none;
 	}
 
 	.line {

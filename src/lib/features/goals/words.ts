@@ -46,9 +46,14 @@ export function daysLine(weekdays: number[]): string {
 		: (names[0] ?? '');
 }
 
-/** "1 of 3 this week" */
+/** "1 of 3 this week", or "3 planned" */
 export const countLine = (done: number, times: number) =>
-	done > times ? `${done} this week, ${times} planned` : `${done} of ${times} this week`;
+	// Never "0 of 3": a week that hasn't started isn't a score.
+	!done
+		? `${times} planned`
+		: done > times
+			? `${done} this week, ${times} planned`
+			: `${done} of ${times} this week`;
 
 /** Where the week is, in a sentence or two. */
 export function weekLine(goal: Goal, today: string): string {
@@ -60,19 +65,22 @@ export function weekLine(goal: Goal, today: string): string {
 	if (left < 0) return 'More than you planned. Nice.';
 	if (left === 0) return 'That’s your week done. Anything else is a bonus.';
 
+	if (goal.skipped.includes(today) && !goal.days.includes(today))
+		return 'Skipped for today, and that’s fine.';
+
 	const sunday = addDays(week.monday, 6);
 	const doneToday = goal.days.includes(today);
 	const days = daysBetween(today, sunday) + (doneToday ? 0 : 1);
-	const toGo = `${NUMBERS[left][0].toUpperCase()}${NUMBERS[left].slice(1)} to go`;
 	if (left > days)
 		return week.done
 			? 'Not every one this week, and that’s fine. Any you do still counts.'
-			: 'One is better than none this week.';
+			: 'Even one counts this week. If not, there’s next week.';
 	// Right after a missed week, the only thing that matters is this one.
 	const before = weeksOf(goal, today).find((entry) => entry.monday === addDays(week.monday, -7));
-	if (!week.done && before && before.state === 'none')
-		return 'Last week got away. Fall seven times, get up eight.';
-	return `${toGo}, ${days === 1 ? (doneToday ? 'one day left' : 'and today’s the day') : `${days} days left`}.`;
+	if (!week.done && before && before.state === 'none') return 'New week, fresh start.';
+	// No countdown: how many are left, not how long they've got.
+	const more = NUMBERS[left][0].toUpperCase() + NUMBERS[left].slice(1);
+	return `${more}${week.done ? ' more' : ''} this week, whenever suits.`;
 }
 
 /** "You had 3 good weeks out of 4." */
@@ -81,6 +89,8 @@ export function reviewLine({ good, of }: Review): string {
 	if (good === of) return of === 1 ? 'A good week.' : `Every week was a good one, all ${of}.`;
 	if (!good)
 		return 'No full weeks this time. That says the goal’s too big, not that you’re too slack.';
+	if (good * 2 < of)
+		return `${good} good ${good === 1 ? 'week' : 'weeks'}. Smaller might suit you better.`;
 	return `${good} good ${good === 1 ? 'week' : 'weeks'} out of ${of}.`;
 }
 
@@ -90,7 +100,8 @@ export function yearLine(goal: Goal, { good, of }: { good: number; of: number })
 		return goal.days.length === 1
 			? 'Done once on the way'
 			: `Done ${goal.days.length} times on the way`;
-	if (good && of) return `${good} good ${good === 1 ? 'week' : 'weeks'} out of ${of}`;
+	// Out of how many only while it's a nice thing to hear.
+	if (good && good * 2 >= of) return `${good} good ${good === 1 ? 'week' : 'weeks'} out of ${of}`;
 	const times = goal.days.length;
 	return times
 		? `Done ${times === 1 ? 'once' : `${times} times`}`

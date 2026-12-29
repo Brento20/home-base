@@ -8,7 +8,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import { save, SaveEach } from '#lib/ui/save.svelte.js';
 	import { addDays, formatDayLabel } from '#lib/time.js';
-	import { thisWeek, type Goal } from './goal.js';
+	import { isDayFor, thisWeek, type Goal } from './goal.js';
 	import { themeOf } from './helpers.js';
 	import { canTick, countLine, DAY_NAMES, monthLine, weekLine, WEEK_ORDER } from './words.js';
 
@@ -20,6 +20,7 @@
 		optimistic: ({ formData }) => formData.get('done') === 'yes'
 	});
 	const resting = save();
+	const skipping = save();
 
 	const monday = $derived(thisWeek(goal, today).monday);
 	const days = $derived(
@@ -45,6 +46,7 @@
 		]
 	});
 	const week = $derived(thisWeek(live, today));
+	const skipped = $derived(goal.skipped.includes(today) && !live.days.includes(today));
 </script>
 
 <section aria-labelledby="week-heading">
@@ -91,15 +93,27 @@
 				today
 			)}{/if}
 	</p>
-	{#if week.state === 'now' || week.state === 'off'}
-		<form method="POST" action="?/rest" use:enhance={resting.enhance}>
-			<input type="hidden" name="goalId" value={goal.id} />
-			<input type="hidden" name="off" value={week.state === 'off' ? 'no' : 'yes'} />
-			<button class="button-quiet rest" disabled={resting.busy}
-				>{week.state === 'off' ? 'Back on this week' : 'Take this week off'}</button
-			>
-		</form>
-	{/if}
+	<div class="outs">
+		{#if skipped || isDayFor(live, today)}
+			<form method="POST" action="?/skip" use:enhance={skipping.enhance}>
+				<input type="hidden" name="goalId" value={goal.id} />
+				<input type="hidden" name="day" value={today} />
+				<input type="hidden" name="skip" value={skipped ? 'no' : 'yes'} />
+				<button class="button-quiet rest" disabled={skipping.busy}
+					>{skipped ? 'Maybe today after all' : 'Not today'}</button
+				>
+			</form>
+		{/if}
+		{#if week.state === 'now' || week.state === 'off'}
+			<form method="POST" action="?/rest" use:enhance={resting.enhance}>
+				<input type="hidden" name="goalId" value={goal.id} />
+				<input type="hidden" name="off" value={week.state === 'off' ? 'no' : 'yes'} />
+				<button class="button-quiet rest" disabled={resting.busy}
+					>{week.state === 'off' ? 'Back on this week' : 'Take this week off'}</button
+				>
+			</form>
+		{/if}
+	</div>
 </section>
 
 <style>
@@ -180,6 +194,12 @@
 	.line {
 		margin: var(--space-m) 0 0;
 		color: var(--colour-text-muted);
+	}
+
+	.outs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-l);
 	}
 
 	.rest {

@@ -16,7 +16,7 @@
 	import PlanHeroCard from './PlanHeroCard.svelte';
 	import BinChickenCard from '#lib/features/binchicken/BinChickenCard.svelte';
 	import { cardWords, type Day } from '#lib/features/binchicken/day.js';
-	import { isDayFor, reviewMonth, type Goal } from '#lib/features/goals/goal.js';
+	import { feelsHeavy, isDayFor, reviewMonth, type Goal } from '#lib/features/goals/goal.js';
 	import GoalCard from '#lib/features/goals/GoalCard.svelte';
 	import LetterboxCard from '#lib/features/letterbox/LetterboxCard.svelte';
 	import type { LetterboxCardData } from '#lib/features/letterbox/types.js';
@@ -101,7 +101,7 @@
 		if (goal)
 			list.push({
 				slide: { kind: 'goal', goal },
-				done: !isDayFor(goal, today) && !reviewMonth(goal, today)
+				done: !isDayFor(goal, today) && !reviewMonth(goal, today) && !feelsHeavy(goal, today)
 			});
 		if (letterbox)
 			list.push({

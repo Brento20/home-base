@@ -385,6 +385,14 @@ export const GOALS = {
 	why: 'So I can keep up with the kids at Christmas',
 	note: 'What helped? What got in the way?',
 	treat: 'Go out for the good dumplings',
+	/** When it's been hard to get to. The goal's the wrong size, never the person. */
+	heavy: {
+		title: 'Is this one still for you?',
+		line: 'It’s been hard to get to lately. That happens. You could change it, rest it or let it go, and any of those is a good call.',
+		cardTitle: 'Still for you?',
+		card: 'Change, rest or let go.',
+		letGo: 'Letting go isn’t failing. It makes room.'
+	},
 	/** The Daruma, tipped over seven times. */
 	eight: 'Seven times down, eight times up. That’s the whole trick.',
 	empty: ['No goal yet, and no rush.', 'Nothing on the go. That’s fine too.']

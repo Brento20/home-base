@@ -74,11 +74,11 @@ export const SCREENS = {
 					baoyu: piece(pieces, 'baoyu'),
 					binchicken: piece(pieces, 'binchicken'),
 					// Your goal's card, or the offer to set one (only around New Year).
-					// Once they've got there, it has nothing left to ask.
+					// Once they've got there, or said not today, it has nothing to ask.
 					goal:
 						mine &&
 						mainGoal(
-							mine.goals.filter((goal) => !goal.reachedOn),
+							mine.goals.filter((goal) => !goal.reachedOn && !goal.skipped?.includes(todayISO())),
 							todayISO()
 						),
 					goalInvite: mine && inviteYear(mine.goals, mine.declined, todayISO()),
