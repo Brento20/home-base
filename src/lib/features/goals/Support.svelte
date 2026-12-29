@@ -7,7 +7,14 @@
 	import { homeSettings } from '#lib/home.js';
 	import type { Theme } from './helpers.js';
 
-	let { theme, heavy = false }: { theme: Theme; heavy?: boolean } = $props();
+	interface Props {
+		theme: Theme;
+		/** Someone may need this now: bigger, and it says so. */
+		heavy?: boolean;
+		/** While setting a goal: just what matters before starting. The rest is on its page. */
+		brief?: boolean;
+	}
+	let { theme, heavy = false, brief = false }: Props = $props();
 	const here = $derived(homeSettings().timeZone.startsWith('Australia/'));
 </script>
 
@@ -15,7 +22,7 @@
 	{#if theme === 'drinking'}
 		If you drink heavily most days, see a GP before you stop or cut right back, because stopping
 		suddenly can make you unwell.
-		{#if here}
+		{#if here && !brief}
 			For a chat any time, the National Alcohol and Other Drug Hotline is
 			<a href="tel:1800250015">1800 250 015</a>.
 		{/if}

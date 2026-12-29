@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Setting a goal for the year, one question at a time (GoalForm). */
+	/** Setting a goal for the year, in two screens (GoalForm). */
 	import { EMPTY_GOAL } from '#lib/features/goals/form.js';
 	import GoalForm from '#lib/features/goals/GoalForm.svelte';
 	import Support from '#lib/features/goals/Support.svelte';
@@ -16,7 +16,7 @@
 
 <GoalForm
 	guided
-	heading="Your {data.year} goal"
+	heading="What’s your {data.year} goal?"
 	back={{ href: '/goal', name: 'Your goal' }}
 	action="?/create"
 	submitLabel="Paint the first eye"
@@ -30,18 +30,18 @@
 	assist={data.ai ? helper : undefined}
 />
 
-{#snippet helper()}
+{#snippet helper(words: string)}
 	{#if care}<Support theme="mind" heavy />{/if}
 	<AssistBox
 		action="?/describe"
 		target=".goal-form"
-		label="Not sure how to put it? Say it roughly, and get a goal, one small step and anything that could help."
-		placeholder="Save $5,000 but I love going out"
-		submitLabel="Help me shape it"
+		label="Suggest a small step"
+		{words}
+		submitLabel="Suggest a step"
 		busyLabel="Finding the small version…"
-		filledNote="Filled in here and on the next few questions."
+		filledNote="Filled in for you."
 		outcome={form && 'assist' in form ? form.assist : null}
 		failedNote={care ? 'The goal’s here whenever you want it.' : undefined}
-		focusOnFail="#goal-title"
+		focusOnFail=".goal-form [name=step]"
 	/>
 {/snippet}

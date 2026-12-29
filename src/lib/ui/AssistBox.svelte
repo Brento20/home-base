@@ -61,6 +61,11 @@
 		autostart?: boolean;
 		/** More to send with the words (the workout builder's time, gear and goal), under the box. */
 		extra?: Snippet;
+		/**
+		 * Words already typed elsewhere on the page (a goal, before its step): no box and no label,
+		 * just the button, which sends these.
+		 */
+		words?: string;
 		/** It can go with the box empty: the extra choices are enough to work from. */
 		allowEmpty?: boolean;
 	}
@@ -84,6 +89,7 @@
 		initial = '',
 		autostart = false,
 		extra,
+		words,
 		allowEmpty = false
 	}: Props = $props();
 
@@ -103,7 +109,7 @@
 	let form = $state<HTMLFormElement>();
 	let before: Snapshot | null = null;
 	const oops = pick(AI_OOPS);
-	const ready = $derived(Boolean(allowEmpty || text.trim() || chosen));
+	const ready = $derived(Boolean(allowEmpty || text.trim() || words?.trim() || chosen));
 	const working = $derived(
 		chosen ? photoBusyLabel : /^https?:\/\/\S+$/i.test(text.trim()) ? linkBusyLabel : busyLabel
 	);
@@ -215,15 +221,20 @@
 <form
 	bind:this={form}
 	class="assist"
+	class:slim={words !== undefined}
 	method="POST"
 	action={withQuery(action)}
 	enctype="multipart/form-data"
 	use:enhance={reading.enhance}
 	aria-busy={busy}
 >
-	<p class="label">{label}</p>
+	{#if words !== undefined}
+		<input type="hidden" name="text" value={words} />
+	{:else}
+		<p class="label">{label}</p>
+	{/if}
 
-	{#if photo !== 'only'}
+	{#if photo !== 'only' && words === undefined}
 		<div class="box">
 			{#if multiline}
 				<textarea
@@ -316,6 +327,11 @@
 		margin-bottom: var(--space-l);
 		padding-bottom: var(--space-l);
 		border-bottom: var(--hairline) solid var(--colour-separator);
+	}
+
+	.slim {
+		padding-bottom: 0;
+		border-bottom: 0;
 	}
 
 	.label {

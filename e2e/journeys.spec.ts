@@ -2331,7 +2331,7 @@ test('bin chicken: a friend’s picnic from their postcard, then a challenge of 
 	expect(errors).toEqual([]);
 });
 
-test('A goal: set one step at a time, see it on Today, share it, ease it off, let it go', async ({
+test('A goal: set in two screens, see it on Today, share it, ease it off, let it go', async ({
 	page
 }) => {
 	const errors = watchErrors(page);
@@ -2342,27 +2342,31 @@ test('A goal: set one step at a time, see it on Today, share it, ease it off, le
 	await page.getByRole('link', { name: 'Goals, early' }).click();
 	await page.getByRole('link', { name: /^Set a \d{4} goal/ }).click();
 	const heading = page.getByRole('heading', { level: 1 });
-	await expect(heading).toHaveText(/^Your \d{4} goal$/);
+	await expect(heading).toHaveText(/^What’s your \d{4} goal\?$/);
 	await page.waitForLoadState('networkidle');
 
+	// Two screens: the goal, then one small step. The rest is behind chips.
 	const next = page.getByRole('button', { name: 'Next' });
 	await expect(next).toBeDisabled();
-	await page.getByText('Move more').click();
-	await next.click();
+	await page.getByRole('button', { name: 'Move more' }).click();
+	await expect(page.getByRole('button', { name: 'Move more' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
 	await expect(page.locator('#goal-title')).not.toHaveValue('');
 	await page.locator('#goal-title').fill(`Swim a kilometre ${run}`);
-	await page.getByLabel(/^Why it matters/).fill('For the lake at Easter');
 	await next.click();
+	await expect(heading).toHaveText(`Swim a kilometre ${run}`);
 	await page.getByLabel('One small step').fill('Swim ten laps');
-	await next.click();
+	await page.locator('label.day', { hasText: '2' }).first().click();
+	await expect(page.getByLabel('Remind me at')).toBeHidden();
+	await page.getByText('Reminder', { exact: true }).click();
 	await page.getByLabel(/^Remind me at/).fill('07:00');
-	await next.click();
+	await page.getByText('First stop', { exact: true }).click();
 	await page.getByLabel(/^By the end of/).fill('Swim 500 metres');
-	await next.click();
-	// Not sure? It offers fewer.
-	await expect(page.getByText(/3 times a week/)).toBeVisible();
-	await page.getByText('Honestly, not sure').click();
-	await page.getByRole('button', { name: 'Make it twice a week' }).click();
+	await page.getByText('Why', { exact: true }).click();
+	await page.getByLabel(/^Why it matters/).fill('For the lake at Easter');
+	await expect(page.getByText('Share with home')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Paint the first eye' }).click();
 
 	await expect(page).toHaveURL(/\/goal$/);
@@ -2419,23 +2423,22 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await open(page, '/goal/new');
 	await page.waitForLoadState('networkidle');
 	const next = page.getByRole('button', { name: 'Next' });
-	await page.getByText('Save up').click();
-	await next.click();
+	await page.getByRole('button', { name: 'Save up' }).click();
 	await page.locator('#goal-title').fill(`Japan ${run}`);
 	await next.click();
 	await page.getByRole('button', { name: 'Bring lunch from home' }).click();
 	await expect(page.getByLabel('One small step')).toHaveValue('Bring lunch from home');
-	await next.click();
 	await page.getByLabel(/^I’m saving up to/).fill('5,000');
 	await expect(page.getByText(/a week by the end of December/)).toBeVisible();
-	await page.getByLabel(/^Each time I skip it/).fill('15');
-	await next.click();
-	await next.click();
-	await page.getByLabel(/^And to celebrate/).fill('Ramen');
-	await next.click();
+	await page.getByRole('button', { name: 'Paint the first eye' }).click();
+	await expect(page).toHaveURL(/\/goal$/);
+	// Nobody else sees it until it's shared, from the change page.
+	await expect(page.getByText(/· Just you/)).toBeVisible();
+	await page.getByRole('link', { name: 'Edit' }).click();
+	await expect(page.getByLabel(/^I’m saving up to/)).toHaveValue('5000');
 	await expect(page.getByRole('switch', { name: /Share with home/ })).not.toBeChecked();
 	await page.getByText('Share with home', { exact: false }).first().click();
-	await page.getByRole('button', { name: 'Paint the first eye' }).click();
+	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page).toHaveURL(/\/goal$/);
 
 	const amount = page.getByLabel('Put away, or took out');

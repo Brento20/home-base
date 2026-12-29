@@ -362,16 +362,6 @@ export const TRAINING = {
 
 /** Goals for the year (features/goals). About what's next; a missed week is never told off. */
 export const GOALS = {
-	/** Setting one asks one thing a screen. */
-	questions: {
-		idea: ['What do you want more of?', 'What’s this year for?', 'Where do we start?'],
-		goal: ['Say it in your own words', 'So what’s the goal?', 'What are we going for?'],
-		step: ['What’s the smallest version?', 'What’s one small step?'],
-		money: ['Is there money in it?', 'Want to keep an eye on the money?'],
-		when: ['When suits?', 'Which days?'],
-		stop: ['Where to first?', 'What’s the first stop?'],
-		sure: ['On a bad week, could you still do it?', 'Would this survive a bad week?']
-	},
 	titles: [
 		'Run the City2Surf without walking',
 		'Read more than the back of the cereal box',

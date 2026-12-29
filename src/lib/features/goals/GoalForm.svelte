@@ -1,36 +1,35 @@
 <script lang="ts">
 	/**
-	 * Setting a goal, and changing it. `guided` asks one question a screen, as training setup does:
-	 * pick a place to start, say it, shrink it to one small step, pick days, a first stop, then the
-	 * honest one ("on a bad week, could you still do it?"), which offers an easier pace to anyone
-	 * who isn't sure. Changing it later shows the same fields as one page. It's one form either
-	 * way, so without JavaScript the questions simply stack.
+	 * Setting a goal, and changing it. `guided` is two screens: say the goal (or tap one), then one
+	 * small step and how often. That's a whole goal. Reminders, savings, a first stop and the why
+	 * wait behind chips, as on a new plan, and what counts and sharing are only on the change page,
+	 * where every goal starts out private. It's one form either way, so without JavaScript the two
+	 * screens simply stack.
 	 */
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { pick } from '#lib/copy/pick.js';
 	import { GOALS } from '#lib/copy/voice.js';
-	import ChoiceCard from '#lib/features/training/ChoiceCard.svelte';
-	import ActionDock from '#lib/ui/ActionDock.svelte';
-	import type { Back } from '#lib/ui/back.js';
-	import PageHeader from '#lib/ui/PageHeader.svelte';
-	import { save } from '#lib/ui/save.svelte.js';
-	import SaveDock from '#lib/ui/SaveDock.svelte';
-	import { formatTimeOfDay, isValidTime } from '#lib/time.js';
-	import type { FieldErrors } from '#lib/types.js';
 	import {
 		centsToInput,
 		currencySymbol,
 		formatMoneyShort,
 		parseMoney
 	} from '#lib/features/expenses/money.js';
+	import ActionDock from '#lib/ui/ActionDock.svelte';
+	import type { Back } from '#lib/ui/back.js';
+	import Icon from '#lib/ui/Icon.svelte';
+	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import { save } from '#lib/ui/save.svelte.js';
+	import SaveDock from '#lib/ui/SaveDock.svelte';
+	import type { FieldErrors } from '#lib/types.js';
+	import Daruma from './Daruma.svelte';
 	import type { GoalField, GoalInput } from './form.js';
 	import { MILESTONE_MAX, STEP_MAX, TITLE_MAX, TREAT_MAX, WHY_MAX, type Counts } from './goal.js';
 	import { potOf, themeOf } from './helpers.js';
+	import { IDEAS, type Idea } from './ideas.js';
 	import Support from './Support.svelte';
-	import Daruma from './Daruma.svelte';
-	import { IDEAS } from './ideas.js';
-	import { DAY_NAMES, daysLine, endOf, timesAWeek, WEEK_ORDER } from './words.js';
+	import { DAY_NAMES, endOf, WEEK_ORDER } from './words.js';
 
 	interface Props {
 		heading: string;
@@ -40,16 +39,16 @@
 		values: GoalInput;
 		/** The day the next stop is for. */
 		stopBy: string;
+		/** The year it's for, and the day it starts. */
+		year: number;
+		startsOn: string;
 		errors?: FieldErrors<GoalField>;
 		message?: string | null;
 		guided?: boolean;
 		/** What the AI helper came back with, to fill in. */
-		draft?: (Partial<GoalInput> & { money?: boolean }) | null;
-		/** The year it's for, and the day it starts. */
-		year: number;
-		startsOn: string;
-		/** The AI helper, over the goal question. */
-		assist?: Snippet;
+		draft?: Partial<GoalInput> | null;
+		/** The AI helper, over the step, given the goal as typed. */
+		assist?: Snippet<[string]>;
 		/** The goal being changed. */
 		goalId?: string;
 	}
@@ -61,18 +60,18 @@
 		submitLabel,
 		values,
 		stopBy,
+		year,
+		startsOn,
 		errors = {},
 		message = null,
 		guided = false,
 		draft = null,
-		year,
-		startsOn,
 		assist,
 		goalId
 	}: Props = $props();
 
 	const start = untrack(() => values);
-	let idea = $state('');
+	const box = (cents: number | null) => (cents ? centsToInput(cents).replace(/\.00$/, '') : '');
 	let title = $state(start.title);
 	let why = $state(start.why);
 	let step = $state(start.step);
@@ -82,51 +81,48 @@
 	let remindAt = $state(start.remindAt ?? '');
 	let milestone = $state(start.milestone);
 	let treat = $state(start.treat);
-	const box = (cents: number | null) => (cents ? centsToInput(cents).replace(/\.00$/, '') : '');
 	let pot = $state(box(start.potCents));
 	let kept = $state(box(start.keptCents));
 	let shared = $state(start.shared);
-	let sure = $state('');
 
-	const ALL = ['idea', 'goal', 'step', 'money', 'when', 'stop', 'sure'] as const;
-	type Step = (typeof ALL)[number];
-	const picked = $derived(IDEAS.find((entry) => entry.id === idea));
-	/** The money question, only for a goal it suits. */
-	const asksMoney = $derived(
-		Boolean(picked?.money || idea === 'own' || draft?.money || pot || kept)
-	);
-	const STEPS = $derived(ALL.filter((name) => name !== 'money' || asksMoney));
+	/** The extras that are open: the ones with something in them, to begin with. */
+	let open = $state({
+		reminder: Boolean(start.weekdays.length || start.remindAt),
+		money: Boolean(start.potCents || start.keptCents),
+		stop: Boolean(start.milestone || start.treat),
+		why: Boolean(start.why)
+	});
+	const EXTRAS = [
+		['reminder', 'Reminder'],
+		['money', 'Savings'],
+		['stop', 'First stop'],
+		['why', 'Why']
+	] as const;
+
+	let picked = $state.raw<Idea | null>(null);
 	const theme = $derived(themeOf({ title, step }));
-	const potCents = $derived(parseMoney(pot));
 	const weekly = $derived(
-		potOf({ potCents, savings: [], year, startsOn }, startsOn)?.weekly ?? null
+		potOf({ potCents: parseMoney(pot), savings: [], year, startsOn }, startsOn)?.weekly ?? null
 	);
-	const question = Object.fromEntries(
-		ALL.map((name) => [name, pick(GOALS.questions[name])])
-	) as Record<Step, string>;
-	let at = $state(0);
+	const n = $derived(Number(times));
+
+	let onStep = $state(false);
 	let enhanced = $state(false);
 	onMount(() => (enhanced = true));
 	const stepping = $derived(guided && enhanced);
-	const last = $derived(!stepping || at === STEPS.length - 1);
-	const shown = (name: Step) =>
-		stepping ? STEPS[at] === name : guided || (name !== 'idea' && name !== 'sure');
+	const showGoal = $derived(!stepping || !onStep);
+	const showStep = $derived(!stepping || onStep);
 
 	/** A place to start fills in what's still blank, or what the last one filled in. */
-	let filledFrom = '';
-	$effect(() => {
-		const id = idea;
-		untrack(() => {
-			const before = IDEAS.find((entry) => entry.id === filledFrom);
-			const next = IDEAS.find((entry) => entry.id === id);
-			if (!next || next === before) return;
-			filledFrom = id;
-			if (!title || title === before?.title) title = next.title;
-			if (!step || step === before?.step) step = next.step;
-			times = String(next.times);
-			counts = next.counts;
-		});
-	});
+	function startFrom(idea: Idea) {
+		if (!title || title === picked?.title) title = idea.title;
+		if (!step || step === picked?.step) step = idea.step;
+		times = String(idea.times);
+		counts = idea.counts;
+		if (picked?.money === 'pot' && !pot) open.money = false;
+		if (idea.money === 'pot') open.money = true;
+		picked = idea;
+	}
 
 	$effect(() => {
 		if (!draft) return;
@@ -135,64 +131,49 @@
 			title = filled.title ?? title;
 			step = filled.step ?? step;
 			times = String(filled.times ?? times);
-			milestone = filled.milestone ?? milestone;
 			pot = filled.potCents ? box(filled.potCents) : pot;
 			kept = filled.keptCents ? box(filled.keptCents) : kept;
+			if (pot || kept) open.money = true;
 			counts = 'taps';
 		});
 	});
 
-	// Something's wrong with an answer: back to its question.
-	const FIELD_STEP: Record<string, Step> = {
-		title: 'goal',
-		why: 'goal',
-		step: 'step',
-		times: 'step',
-		remindAt: 'when',
+	// Something's wrong with an answer: back to where it was asked.
+	const EXTRA_OF: Partial<Record<GoalField, keyof typeof open>> = {
+		remindAt: 'reminder',
+		pot: 'money',
+		kept: 'money',
 		milestone: 'stop',
 		treat: 'stop',
-		pot: 'money',
-		kept: 'money'
+		why: 'why'
 	};
 	$effect(() => {
-		const wrong = Object.keys(errors)[0];
-		if (wrong && untrack(() => stepping)) at = STEPS.indexOf(FIELD_STEP[wrong]);
+		const wrong = Object.keys(errors) as GoalField[];
+		if (!wrong.length) return;
+		untrack(() => {
+			onStep = !wrong.includes('title');
+			for (const field of wrong) {
+				const extra = EXTRA_OF[field];
+				if (extra) open[extra] = true;
+			}
+		});
 	});
 
 	// One line, not a reel: a place to start fills this in, and a reel only clears for typing.
 	const titleHint = pick(GOALS.titles);
 	const saving = save();
-	const n = $derived(Number(times));
-	const ready = $derived(
-		!stepping ||
-			(STEPS[at] === 'idea'
-				? Boolean(idea)
-				: STEPS[at] === 'goal'
-					? Boolean(title.trim())
-					: STEPS[at] === 'step'
-						? Boolean(step.trim())
-						: true)
-	);
-	const room = $derived(
-		n === 1
-			? 'Once a week. Small is how things stick.'
-			: n <= 3
-				? 'Leaves room for a bad day or two.'
-				: n <= 5
-					? 'That’s most weekdays. Fewer is fine, and you can always go over.'
-					: 'That leaves no room for a bad day. Could it be fewer? You can always go over.'
-	);
 
 	function next() {
-		at++;
+		onStep = true;
 		window.scrollTo({ top: 0 });
 	}
 
-	/** Return on the keyboard moves on a question rather than saving half a goal. */
+	/** Return on the keyboard moves on rather than saving half a goal. */
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key !== 'Enter' || last || !(event.target instanceof HTMLInputElement)) return;
+		if (event.key !== 'Enter' || !stepping || onStep) return;
+		if (!(event.target instanceof HTMLInputElement)) return;
 		event.preventDefault();
-		if (ready) next();
+		if (title.trim()) next();
 	}
 
 	function toggleDay(day: number) {
@@ -200,33 +181,18 @@
 			? weekdays.filter((entry) => entry !== day)
 			: [...weekdays, day];
 	}
-
-	const SURE = [
-		{ value: 'yes', label: 'Easy', line: 'I could do it with a cold' },
-		{ value: 'think', label: 'I think so', line: 'Most weeks, anyway' },
-		{ value: 'no', label: 'Honestly, not sure', line: 'Good to know now, not in March' }
-	];
 </script>
 
-<PageHeader
-	title={heading}
-	back={stepping && at > 0 && !saving.busy ? { name: 'Back', onclick: () => at-- } : back}
-/>
-
-{#if stepping}
-	<div
-		class="progress"
-		role="progressbar"
-		aria-label="Setting your goal"
-		aria-valuemin={1}
-		aria-valuemax={STEPS.length}
-		aria-valuenow={at + 1}
-	>
-		<span style:transform="scaleX({(at + 1) / STEPS.length})"></span>
+{#if stepping && onStep}
+	<PageHeader back={saving.busy ? back : { name: 'Back', onclick: () => (onStep = false) }} />
+	<div class="set-out">
+		<Daruma eyes={0} size={96} tippable />
+		<h1 class="page-title">{title}</h1>
 	</div>
+	{#if assist && !picked}{@render assist(title)}{/if}
+{:else}
+	<PageHeader title={heading} {back} />
 {/if}
-
-{#if assist && shown('goal')}{@render assist()}{/if}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <form
@@ -240,106 +206,81 @@
 >
 	{#if goalId}<input type="hidden" name="goalId" value={goalId} />{/if}
 
-	{#if guided}
-		<fieldset class:hidden={!shown('idea')}>
-			<legend class="question">{question.idea}</legend>
-			<div class="choices">
-				{#each IDEAS as entry (entry.id)}
-					<ChoiceCard
-						name="idea"
-						value={entry.id}
-						bind:group={idea}
-						label={entry.label}
-						line={entry.line}
-						icon={entry.icon}
-					/>
+	<div class="fields" class:hidden={!showGoal}>
+		<label class="field">
+			<span class="field-label" class:visually-hidden={stepping}>The goal</span>
+			<input
+				id="goal-title"
+				class="field-input"
+				name="title"
+				bind:value={title}
+				placeholder={titleHint}
+				maxlength={TITLE_MAX}
+				autocomplete="off"
+				aria-invalid={errors.title ? 'true' : undefined}
+			/>
+			{#if errors.title}<span class="field-error">{errors.title}</span>{/if}
+		</label>
+		{#if stepping}
+			<div class="suggestions" role="group" aria-label="Or start from one of these">
+				{#each IDEAS as idea (idea.id)}
+					<button
+						type="button"
+						class="suggestion"
+						aria-pressed={picked === idea}
+						onclick={() => startFrom(idea)}>{idea.label}</button
+					>
 				{/each}
 			</div>
+		{/if}
+	</div>
+
+	<div class="fields" class:hidden={!showStep}>
+		<label class="field">
+			<span class="field-label">One small step</span>
+			<input
+				class="field-input"
+				name="step"
+				bind:value={step}
+				placeholder={GOALS.steps[0]}
+				maxlength={STEP_MAX}
+				autocomplete="off"
+				aria-invalid={errors.step ? 'true' : undefined}
+			/>
+			{#if errors.step}<span class="field-error">{errors.step}</span>{/if}
+		</label>
+		{#if picked?.steps}
+			<div class="suggestions" role="group" aria-label="Or pick one">
+				{#each picked.steps.filter((other) => other !== step) as other (other)}
+					<button type="button" class="suggestion" onclick={() => (step = other)}>{other}</button>
+				{/each}
+			</div>
+		{/if}
+		<fieldset class="field">
+			<legend class="field-label">Times a week, even a bad week</legend>
+			<div class="days">
+				{#each [1, 2, 3, 4, 5, 6, 7] as value (value)}
+					<label class="day" class:on={n === value}>
+						<input
+							class="visually-hidden"
+							type="radio"
+							name="times"
+							value={String(value)}
+							bind:group={times}
+						/>
+						<span>{value}</span>
+					</label>
+				{/each}
+			</div>
+			<span class="field-hint" aria-live="polite"
+				>{n > 5 ? 'That leaves no room for a bad day. You can always go over.' : ''}</span
+			>
+			{#if errors.times}<span class="field-error">{errors.times}</span>{/if}
 		</fieldset>
-	{/if}
 
-	<fieldset class:hidden={!shown('goal')}>
-		{#if guided}<legend class="question">{question.goal}</legend>{/if}
-		<div class="fields">
-			<label class="field">
-				<span class="field-label">The goal</span>
-				<input
-					id="goal-title"
-					class="field-input"
-					name="title"
-					bind:value={title}
-					placeholder={titleHint}
-					maxlength={TITLE_MAX}
-					autocomplete="off"
-					aria-invalid={errors.title ? 'true' : undefined}
-				/>
-				{#if errors.title}<span class="field-error">{errors.title}</span>{/if}
-			</label>
-			<label class="field">
-				<span class="field-label">Why it matters to you (optional)</span>
-				<input
-					class="field-input"
-					name="why"
-					bind:value={why}
-					placeholder={GOALS.why}
-					maxlength={WHY_MAX}
-					autocomplete="off"
-				/>
-				<span class="field-hint">Only ever shown to you, for the weeks you need it.</span>
-				{#if errors.why}<span class="field-error">{errors.why}</span>{/if}
-			</label>
-		</div>
-	</fieldset>
-
-	<fieldset class:hidden={!shown('step')}>
-		{#if guided}<legend class="question">{question.step}</legend>{/if}
-		<div class="fields">
-			<label class="field">
-				<span class="field-label">One small step</span>
-				<input
-					class="field-input"
-					name="step"
-					bind:value={step}
-					placeholder={GOALS.steps[0]}
-					maxlength={STEP_MAX}
-					autocomplete="off"
-					aria-invalid={errors.step ? 'true' : undefined}
-				/>
-				<span class="field-hint">Small enough to do tired, busy or in the rain.</span>
-				{#if errors.step}<span class="field-error">{errors.step}</span>{/if}
-			</label>
-			{#if picked?.steps}
-				<div class="suggestions" role="group" aria-label="Or pick one">
-					{#each picked.steps as other (other)}
-						<button
-							type="button"
-							class="suggestion"
-							aria-pressed={step === other}
-							onclick={() => (step = other)}>{other}</button
-						>
-					{/each}
-				</div>
-			{/if}
-			{#if theme}<Support {theme} />{/if}
-			<fieldset class="field">
-				<legend class="field-label">How many times a week?</legend>
-				<div class="days">
-					{#each [1, 2, 3, 4, 5, 6, 7] as value (value)}
-						<label class="day" class:on={n === value}>
-							<input
-								class="visually-hidden"
-								type="radio"
-								name="times"
-								value={String(value)}
-								bind:group={times}
-							/>
-							<span>{value}</span>
-						</label>
-					{/each}
-				</div>
-				<span class="field-hint" aria-live="polite">{room}</span>
-				{#if errors.times}<span class="field-error">{errors.times}</span>{/if}
-			</fieldset>
+		{#if guided}
+			<input type="hidden" name="counts" value={counts} />
+		{:else}
 			<fieldset class="field">
 				<legend class="field-label">What counts?</legend>
 				<div class="choice-pills">
@@ -355,69 +296,12 @@
 						>
 					{/each}
 				</div>
-				{#if counts !== 'taps'}
-					<span class="field-hint"
-						>{counts === 'workouts'
-							? 'A workout from Hevy or your tasks ticks the day off for you.'
-							: 'A dinner you cooked, marked as cooked, ticks the day off for you.'}</span
-					>
-				{/if}
 			</fieldset>
-		</div>
-	</fieldset>
+		{/if}
 
-	<fieldset class:hidden={!shown('money')}>
-		{#if guided}<legend class="question">{question.money}</legend>{/if}
-		<div class="fields">
-			<label class="field">
-				<span class="field-label">I’m saving up to (optional)</span>
-				<span class="money-input">
-					<span class="currency" aria-hidden="true">{currencySymbol()}</span>
-					<input
-						class="field-input"
-						name="pot"
-						inputmode="decimal"
-						bind:value={pot}
-						autocomplete="off"
-						aria-invalid={errors.pot ? 'true' : undefined}
-					/>
-				</span>
-				<span class="field-hint" aria-live="polite"
-					>{weekly ? `About ${formatMoneyShort(weekly)} a week by the end of December. ` : ''}Adds a
-					savings pot to Money that you fill in as you go.</span
-				>
-				{#if errors.pot}<span class="field-error">{errors.pot}</span>{/if}
-			</label>
-			<label class="field">
-				<span class="field-label">Each time I skip it, I keep about (optional)</span>
-				<span class="money-input">
-					<span class="currency" aria-hidden="true">{currencySymbol()}</span>
-					<input
-						class="field-input"
-						name="kept"
-						inputmode="decimal"
-						bind:value={kept}
-						autocomplete="off"
-						aria-invalid={errors.kept ? 'true' : undefined}
-					/>
-				</span>
-				<span class="field-hint"
-					>What a usual night out, round or takeaway costs you. Each tick adds it to a tally of
-					money kept.</span
-				>
-				{#if errors.kept}<span class="field-error">{errors.kept}</span>{/if}
-			</label>
-			<p class="field-hint just-you">
-				Only you ever see these, even if you share the goal with home.
-			</p>
-		</div>
-	</fieldset>
-
-	<fieldset class:hidden={!shown('when')}>
-		{#if guided}<legend class="question">{question.when}</legend>{/if}
-		<div class="fields">
+		<div class="fields extra reminder">
 			<fieldset class="field">
-				<legend class="field-label">Usual days (optional)</legend>
+				<legend class="field-label">Usual days</legend>
 				<div class="days">
 					{#each WEEK_ORDER as day (day)}
 						<label class="day" class:on={weekdays.includes(day)}>
@@ -433,14 +317,9 @@
 						</label>
 					{/each}
 				</div>
-				<span class="field-hint"
-					>{weekdays.length
-						? 'It comes to the front of Today on these. Any other day still counts.'
-						: 'Leave them blank and any day will do.'}</span
-				>
 			</fieldset>
 			<label class="field">
-				<span class="field-label">Remind me at (optional)</span>
+				<span class="field-label">Remind me at</span>
 				<input
 					class="field-input remind-at"
 					type="time"
@@ -448,21 +327,55 @@
 					bind:value={remindAt}
 					aria-invalid={errors.remindAt ? 'true' : undefined}
 				/>
-				<span class="field-hint"
-					>{weekdays.length
-						? 'On your usual days, unless it’s done.'
-						: 'Only when the week’s running out of days.'} Needs notifications on, in Preferences.</span
-				>
+				<span class="field-hint">Needs notifications on, in Preferences.</span>
 				{#if errors.remindAt}<span class="field-error">{errors.remindAt}</span>{/if}
 			</label>
 		</div>
-	</fieldset>
 
-	<fieldset class:hidden={!shown('stop')}>
-		{#if guided}<legend class="question">{question.stop}</legend>{/if}
-		<div class="fields">
+		<div class="fields extra money">
+			<label class="field" class:hidden={stepping && picked?.money === 'kept' && !pot}>
+				<span class="field-label">I’m saving up to</span>
+				<span class="money-input">
+					<span class="currency" aria-hidden="true">{currencySymbol()}</span>
+					<input
+						class="field-input"
+						name="pot"
+						inputmode="decimal"
+						bind:value={pot}
+						placeholder="0"
+						autocomplete="off"
+						aria-invalid={errors.pot ? 'true' : undefined}
+					/>
+				</span>
+				<span class="field-hint" aria-live="polite"
+					>{weekly
+						? `About ${formatMoneyShort(weekly)} a week by the end of December.`
+						: 'A pot in Money to fill as you go. Only you see it.'}</span
+				>
+				{#if errors.pot}<span class="field-error">{errors.pot}</span>{/if}
+			</label>
+			<label class="field" class:hidden={stepping && picked?.money === 'pot' && !kept}>
+				<span class="field-label">Each time saves me about</span>
+				<span class="money-input">
+					<span class="currency" aria-hidden="true">{currencySymbol()}</span>
+					<input
+						class="field-input"
+						name="kept"
+						inputmode="decimal"
+						bind:value={kept}
+						placeholder="0"
+						autocomplete="off"
+						aria-invalid={errors.kept ? 'true' : undefined}
+					/>
+				</span>
+				<span class="field-hint">What a usual night out costs, say. Only you see the tally.</span>
+				{#if errors.kept}<span class="field-error">{errors.kept}</span>{/if}
+			</label>
+		</div>
+
+		<div class="fields extra stop">
 			<label class="field">
-				<span class="field-label">By {endOf(stopBy)}, I’d like to (optional)</span>
+				<span class="field-label">By {endOf(stopBy)}, I’d like to</span>
 				<input
 					class="field-input"
 					name="milestone"
@@ -472,13 +385,10 @@
 					autocomplete="off"
 					aria-invalid={errors.milestone ? 'true' : undefined}
 				/>
-				<span class="field-hint"
-					>Just the next few months. Once you’re there, we’ll ask where to next.</span
-				>
 				{#if errors.milestone}<span class="field-error">{errors.milestone}</span>{/if}
 			</label>
 			<label class="field">
-				<span class="field-label">And to celebrate, I’ll (optional)</span>
+				<span class="field-label">And to celebrate, I’ll</span>
 				<input
 					class="field-input"
 					name="treat"
@@ -491,107 +401,72 @@
 				{#if errors.treat}<span class="field-error">{errors.treat}</span>{/if}
 			</label>
 		</div>
-	</fieldset>
 
-	{#if guided}
-		<fieldset class:hidden={!shown('sure')}>
-			<legend class="question">{question.sure}</legend>
-			<div class="doll"><Daruma eyes={0} size={104} tippable /></div>
-			<p class="lead">
-				<strong>{step || 'Your step'}</strong>, {timesAWeek(n)}{weekdays.length
-					? `, usually ${daysLine(weekdays)}`
-					: ''}{isValidTime(remindAt) ? `, with a nudge at ${formatTimeOfDay(remindAt)}` : ''}.
-			</p>
-			<div class="choices">
-				{#each SURE as option (option.value)}
-					<ChoiceCard
-						name="sure"
-						value={option.value}
-						bind:group={sure}
-						label={option.label}
-						line={option.line}
-					/>
-				{/each}
-			</div>
-			<div aria-live="polite">
-				{#if sure === 'no'}
-					<div class="easier">
-						{#if n > 1}
-							<p>Then make it easier now. You can step it up any month you like.</p>
-							<button
-								type="button"
-								class="button-secondary"
-								onclick={() => {
-									times = String(n - 1);
-									sure = '';
-								}}>Make it {timesAWeek(n - 1)}</button
-							>
-						{:else}
-							<p>Then shrink the step. Half as long, or just the first bit of it.</p>
-							<button
-								type="button"
-								class="button-secondary"
-								onclick={() => {
-									at = STEPS.indexOf('step');
-									sure = '';
-								}}>Make the step smaller</button
-							>
-						{/if}
-					</div>
-				{/if}
-			</div>
-		</fieldset>
-	{/if}
+		<label class="field extra why">
+			<span class="field-label">Why it matters to you</span>
+			<input
+				class="field-input"
+				name="why"
+				bind:value={why}
+				placeholder={GOALS.why}
+				maxlength={WHY_MAX}
+				autocomplete="off"
+				aria-invalid={errors.why ? 'true' : undefined}
+			/>
+			{#if errors.why}<span class="field-error">{errors.why}</span>{/if}
+		</label>
 
-	<label class="toggle-row switch-row" class:hidden={!(guided ? shown('sure') : true)}>
-		<span>
-			Share with home
-			<span class="sub"
-				>Off, it’s just you. On, everyone at home sees the goal, the step and your week, but never
-				money.</span
-			>
-		</span>
-		<input
-			class="hidden-input"
-			type="checkbox"
-			role="switch"
-			name="shared"
-			value="on"
-			bind:checked={shared}
-		/><span class="switch" aria-hidden="true"></span>
-	</label>
+		<div class="extras" class:hidden={Object.values(open).every(Boolean)}>
+			{#each EXTRAS as [name, label] (name)}
+				<input
+					class="extra-toggle visually-hidden"
+					type="checkbox"
+					id="goal-add-{name}"
+					bind:checked={open[name]}
+				/>
+				<label class="extra-chip" for="goal-add-{name}"
+					><Icon name="plus" size={16} /> {label}</label
+				>
+			{/each}
+		</div>
+
+		{#if stepping && theme === 'drinking'}<Support {theme} brief />{/if}
+
+		{#if !guided}
+			<label class="toggle-row switch-row">
+				<span>
+					Share with home
+					<span class="sub"
+						>Off, it’s just you. On, everyone at home sees the goal, the step and your week, but
+						never money.</span
+					>
+				</span>
+				<input
+					class="hidden-input"
+					type="checkbox"
+					role="switch"
+					name="shared"
+					value="on"
+					bind:checked={shared}
+				/><span class="switch" aria-hidden="true"></span>
+			</label>
+		{/if}
+	</div>
 
 	{#if message}<p class="field-error" role="alert">{message}</p>{/if}
 </form>
 
-{#if last}
-	<SaveDock label={submitLabel} saving={saving.busy} form="goal-form" />
-{:else}
+{#if stepping && !onStep}
 	<ActionDock>
-		<button type="button" class="button-primary act next" disabled={!ready} onclick={next}
+		<button type="button" class="button-primary act next" disabled={!title.trim()} onclick={next}
 			>Next</button
 		>
 	</ActionDock>
+{:else}
+	<SaveDock label={submitLabel} saving={saving.busy} form="goal-form" />
 {/if}
 
 <style>
-	.progress {
-		height: 4px;
-		margin: calc(-1 * var(--space-s)) 0 var(--space-xl);
-		border-radius: 2px;
-		background: var(--colour-fill);
-		overflow: hidden;
-	}
-
-	.progress span {
-		display: block;
-		height: 100%;
-		border-radius: inherit;
-		background: var(--colour-accent);
-		transform-origin: left;
-		transition: transform var(--duration-settle) var(--ease-out);
-	}
-
 	.goal-form,
 	.fields {
 		display: flex;
@@ -606,40 +481,32 @@
 		border: 0;
 	}
 
-	.hidden {
+	.fields.hidden,
+	.field.hidden,
+	.extras.hidden {
 		display: none;
 	}
 
-	.question {
-		margin-bottom: var(--space-l);
-		padding: 0;
-		font-family: var(--font-display);
-		font-size: var(--text-page-title);
-		font-weight: var(--weight-display-l);
-		letter-spacing: var(--tracking-display-l);
-		line-height: 1.1;
-	}
-
-	.lead {
-		margin: 0 0 var(--space-l);
-		color: var(--colour-text-muted);
-	}
-
-	.lead strong {
-		color: var(--colour-text);
-		font-weight: var(--weight-strong);
-	}
-
-	.doll {
-		display: grid;
-		place-items: center;
-		margin: calc(-1 * var(--space-s)) 0 var(--space-m);
-	}
-
-	.choices {
+	.set-out {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		align-items: center;
+		gap: var(--space-m);
+		margin-bottom: var(--space-l);
+		text-align: center;
+	}
+
+	.set-out h1 {
+		margin: 0;
+		overflow-wrap: anywhere;
+		text-wrap: balance;
+	}
+
+	.goal-form:has(#goal-add-reminder:not(:checked)) .reminder,
+	.goal-form:has(#goal-add-money:not(:checked)) .money,
+	.goal-form:has(#goal-add-stop:not(:checked)) .stop,
+	.goal-form:has(#goal-add-why:not(:checked)) .why {
+		display: none;
 	}
 
 	.suggestions {
@@ -665,10 +532,6 @@
 		background: var(--colour-accent-soft);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
 		color: var(--colour-accent);
-	}
-
-	.just-you {
-		margin: 0;
 	}
 
 	.days {
@@ -717,29 +580,12 @@
 		max-width: 220px;
 	}
 
-	.easier {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-s);
-		margin-top: var(--space-m);
-	}
-
-	.easier p {
-		margin: 0;
-		color: var(--colour-text-muted);
-	}
-
 	.toggle-row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-m);
 		font-weight: var(--weight-medium);
-	}
-
-	.toggle-row.hidden {
-		display: none;
 	}
 
 	.sub {

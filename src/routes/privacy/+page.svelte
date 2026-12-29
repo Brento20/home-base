@@ -323,8 +323,8 @@
 				itself, which home base’s server fetches and passes on.
 			</li>
 			<li>
-				<strong>Help me shape it</strong> (setting a goal): the words you typed. Nothing else about you,
-				and never your progress or your savings.
+				<strong>Suggest a step</strong> (setting a goal): the goal as you typed it. Nothing else about
+				you, and never your progress or your savings.
 			</li>
 			<li><strong>Scan a receipt:</strong> the photo or PDF you pick.</li>
 			<li>
