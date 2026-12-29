@@ -360,6 +360,42 @@ export const TRAINING = {
 	standard: 'Claude couldn’t plan this one, so here’s a solid standard split. Try again any time.'
 } as const;
 
+/** Goals for the year (features/goals). About what's next; a missed week is never told off. */
+export const GOALS = {
+	/** Setting one asks one thing a screen. */
+	questions: {
+		idea: ['What do you want more of?', 'What’s this year for?', 'Where do we start?'],
+		goal: ['Say it in your own words', 'So what’s the goal?', 'What are we going for?'],
+		step: ['What’s the smallest version?', 'What’s one small step?'],
+		when: ['When suits?', 'Which days?'],
+		stop: ['Where to first?', 'What’s the first stop?'],
+		sure: ['On a bad week, could you still do it?', 'Would this survive a bad week?']
+	},
+	titles: [
+		'Run the City2Surf without walking',
+		'Read more than the back of the cereal box',
+		'Learn to swim like I’m at Summer Bay',
+		'Cook more, Uber Eats less',
+		'Finally learn guitar'
+	],
+	steps: [
+		'Run around the block',
+		'Read ten pages',
+		'Practise three chords',
+		'Cook one proper dinner',
+		'Walk to the shops and back'
+	],
+	stops: [
+		'Run 5 km without stopping',
+		'Finish two books',
+		'Play one whole song',
+		'Know four dinners by heart'
+	],
+	why: 'So I can keep up with the kids at Christmas',
+	note: 'What helped? What got in the way?',
+	empty: ['No goal yet, and no rush.', 'Nothing on the go. That’s fine too.']
+} as const;
+
 /** Editing one day of a repeating event from Apple Calendar. */
 export const ONE_DAY_ONLY =
 	'This repeats, and changes here are just for this day. To change them all, use Calendar.';

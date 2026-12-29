@@ -30,7 +30,7 @@ export function deletionWords({
 	const goes = [
 		'Your profile, photo, sign-in, friends and friend links',
 		'Your posts, replies, reactions and postcards, photos included',
-		'Your own spending, connected calendars, health, training and game scores'
+		'Your own spending, goals, connected calendars, health, training and game scores'
 	];
 	if (!homeName) return { goes, stays: [], warning: null };
 	if (alone)

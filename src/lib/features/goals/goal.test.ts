@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { parseGoalForm } from './form.js';
+import {
+	goalYearFor,
+	inviteYear,
+	isDayFor,
+	mainGoal,
+	milestoneDate,
+	review,
+	reviewMonth,
+	startFor,
+	tally,
+	thisWeek,
+	timesAfter,
+	timesIn,
+	weeksOf,
+	withNewTimes,
+	type Goal
+} from './goal.js';
+import { IDEAS } from './ideas.js';
+import { canTick, daysLine, weekLine, yearLine } from './words.js';
+
+const goal = (extra: Partial<Goal> = {}): Goal => ({
+	id: 'g',
+	year: 2027,
+	title: 'Swim a kilometre',
+	why: '',
+	step: 'Swim ten laps',
+	times: 2,
+	earlierTimes: [],
+	counts: 'taps',
+	weekdays: [],
+	remindAt: null,
+	milestone: '',
+	milestoneBy: null,
+	startsOn: '2027-01-01',
+	weeksOff: [],
+	shared: false,
+	days: [],
+	ticked: [],
+	checkIns: [],
+	...extra
+});
+
+describe('which year', () => {
+	it('is next year from December, starting on the first', () => {
+		expect(goalYearFor('2026-12-29')).toBe(2027);
+		expect(goalYearFor('2026-11-30')).toBe(2026);
+		expect(startFor(2027, '2026-12-29')).toBe('2027-01-01');
+		expect(startFor(2027, '2027-03-09')).toBe('2027-03-09');
+	});
+
+	it('shows this year’s goal over the one that’s coming', () => {
+		const both = [goal({ year: 2028 }), goal()];
+		expect(mainGoal(both, '2027-12-30')?.year).toBe(2027);
+		expect(mainGoal(both, '2028-01-01')?.year).toBe(2028);
+		expect(mainGoal([goal()], '2028-01-01')).toBeNull();
+	});
+
+	it('offers one only around New Year, once, and not to someone with one or who said no', () => {
+		expect(inviteYear([], null, '2026-12-25')).toBeNull();
+		expect(inviteYear([], null, '2026-12-26')).toBe(2027);
+		expect(inviteYear([], null, '2027-01-31')).toBe(2027);
+		expect(inviteYear([], null, '2027-02-01')).toBeNull();
+		expect(inviteYear([], 2027, '2027-01-02')).toBeNull();
+		expect(inviteYear([goal()], null, '2027-01-02')).toBeNull();
+	});
+});
+
+describe('weeks', () => {
+	// 1 January 2027 is a Friday.
+	it('never marks the partial first week against anyone, but lets it be good', () => {
+		expect(weeksOf(goal(), '2027-01-20')[0]).toMatchObject({ monday: '2026-12-28', state: 'part' });
+		const keen = goal({ days: ['2027-01-01', '2027-01-02'] });
+		expect(weeksOf(keen, '2027-01-20')[0].state).toBe('good');
+	});
+
+	it('tells good, some, none, off, now and ahead apart', () => {
+		const weeks = weeksOf(
+			goal({ days: ['2027-01-04', '2027-01-06', '2027-01-12'], weeksOff: ['2027-01-25'] }),
+			'2027-02-03'
+		);
+		expect(weeks.slice(1, 7).map((week) => week.state)).toEqual([
+			'good',
+			'some',
+			'none',
+			'off',
+			'now',
+			'ahead'
+		]);
+		expect(tally(weeks)).toEqual({ good: 1, of: 3 });
+	});
+
+	it('keeps the old pace for weeks gone when it changes', () => {
+		const before = goal({ times: 3 });
+		const after = { ...before, ...withNewTimes(before, 2, '2027-02-03') };
+		expect(timesIn(after, '2027-01-25')).toBe(3);
+		expect(timesIn(after, '2027-02-01')).toBe(2);
+		// Changed again the same week: the weeks before still have theirs.
+		const again = { ...after, ...withNewTimes(after, 4, '2027-02-04') };
+		expect(timesIn(again, '2027-01-25')).toBe(3);
+		expect(timesIn(again, '2027-02-01')).toBe(4);
+	});
+});
+
+describe('a day for it', () => {
+	it('is a usual day, or any day while it’s still needed', () => {
+		expect(isDayFor(goal(), '2026-12-31')).toBe(false);
+		expect(isDayFor(goal(), '2027-01-05')).toBe(true);
+		expect(isDayFor(goal({ weekdays: [1] }), '2027-01-05')).toBe(false);
+		expect(isDayFor(goal({ days: ['2027-01-05'] }), '2027-01-05')).toBe(false);
+		expect(isDayFor(goal({ weeksOff: ['2027-01-04'] }), '2027-01-05')).toBe(false);
+	});
+
+	it('can be ticked this week, up to today, from the day the goal starts', () => {
+		expect(canTick(goal(), '2027-01-05', '2027-01-06')).toBe(true);
+		expect(canTick(goal(), '2027-01-07', '2027-01-06')).toBe(false);
+		expect(canTick(goal(), '2027-01-03', '2027-01-06')).toBe(false);
+		expect(canTick(goal(), '2026-12-31', '2027-01-01')).toBe(false);
+	});
+});
+
+describe('looking back', () => {
+	it('waits for a fortnight of the month, and asks once', () => {
+		expect(reviewMonth(goal(), '2027-01-31')).toBeNull();
+		expect(reviewMonth(goal(), '2027-02-01')).toBe('2027-01-01');
+		expect(reviewMonth(goal({ startsOn: '2027-01-20' }), '2027-02-01')).toBeNull();
+		const said = [{ month: '2027-01-01', answer: 'keep' as const, note: '' }];
+		expect(reviewMonth(goal({ checkIns: said }), '2027-02-01')).toBeNull();
+	});
+
+	it('suggests easier after a thin month and never suggests more', () => {
+		expect(review(goal(), '2027-01-01', '2027-02-10').suggests).toBe('easier');
+		const days = weeksOf(goal(), '2027-02-10').flatMap((week) => [week.monday]);
+		expect(review(goal({ times: 1, days }), '2027-01-01', '2027-02-10').suggests).toBe('keep');
+		expect(timesAfter(1, 'easier')).toBe(1);
+		expect(timesAfter(7, 'more')).toBe(7);
+	});
+
+	it('plans one stop ahead', () => {
+		expect(milestoneDate('2027-01-01')).toBe('2027-03-31');
+		expect(milestoneDate('2027-03-10')).toBe('2027-06-30');
+		expect(milestoneDate('2027-12-10')).toBe('2027-12-31');
+	});
+});
+
+describe('words', () => {
+	it('say where the week is without telling anyone off', () => {
+		expect(weekLine(goal(), '2026-12-29')).toMatch(/^Starts /);
+		expect(weekLine(goal(), '2027-01-04')).toBe('Two to go, 7 days left.');
+		expect(weekLine(goal({ times: 1 }), '2027-01-10')).toBe('One to go, and today’s the day.');
+		expect(weekLine(goal(), '2027-01-10')).toBe('One is better than none this week.');
+		expect(weekLine(goal(), '2027-01-12')).toBe('Last week got away. This one’s fresh.');
+		expect(thisWeek(goal({ days: ['2027-01-04', '2027-01-05'] }), '2027-01-05').state).toBe('good');
+		expect(yearLine(goal({ days: ['2027-01-05'] }), { good: 0, of: 51 })).toBe('Done once');
+		expect(yearLine(goal(), { good: 3, of: 4 })).toBe('3 good weeks out of 4');
+		expect(daysLine([0, 1, 3])).toBe('Mon, Wed and Sun');
+	});
+});
+
+describe('the form', () => {
+	const read = (fields: Record<string, string>) => {
+		const form = new FormData();
+		for (const [name, value] of Object.entries(fields)) form.set(name, value);
+		return parseGoalForm(form);
+	};
+
+	it('needs a goal, a step and a pace, and is private unless shared', () => {
+		expect(Object.keys(read({}).errors)).toEqual(['title', 'step', 'times']);
+		const { input, valid } = read({ title: ' Swim ', step: 'Laps', times: '2', remindAt: '' });
+		expect(valid).toBe(true);
+		expect(input).toMatchObject({ title: 'Swim', counts: 'taps', shared: false, remindAt: null });
+		expect(read({ title: 'a', step: 'b', times: '8' }).errors.times).toBeTruthy();
+		expect(read({ title: 'a', step: 'b', times: '2', remindAt: '25:00' }).valid).toBe(false);
+	});
+
+	it('accepts every place to start as it comes', () => {
+		for (const { title, step, times, counts } of IDEAS.filter((idea) => idea.title))
+			expect(read({ title, step, times: String(times), counts }).valid).toBe(true);
+	});
+});

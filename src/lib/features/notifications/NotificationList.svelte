@@ -38,7 +38,8 @@
 		expense: 'wallet',
 		settlement: 'wallet',
 		task_assigned: 'checklist',
-		task_reminder: 'alarm'
+		task_reminder: 'alarm',
+		goal_reminder: 'flag'
 	};
 
 	let answering = $state<string | null>(null);

@@ -18,6 +18,7 @@ This file is read in every session, so it holds only what every job needs. The d
 | Money                           | `expenses`; `(app)/money`                                                       | `money.md`                |
 | Home, notes, people, postcards  | `home` `homes` `household` `notes` `sitter` `friends` `notifications` `account` | `home-and-people.md`      |
 | Training, Hevy, Apple Health    | `training` `hevy`; `(app)/training`, `(app)/workout`, `health`                  | `training.md`             |
+| Goals for the year              | `goals`; `(app)/goal`                                                           | `goals.md`                |
 | Weather                         | `weather`                                                                       | `weather.md`              |
 | Letterbox                       | `letterbox`; `(app)/games/letterbox`                                            | `letterbox.md`            |
 | Baoyu (called mahjong in code)  | `mahjong`; `(app)/games/baoyu`                                                  | `baoyu.md`                |

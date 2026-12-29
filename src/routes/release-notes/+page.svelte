@@ -4,6 +4,7 @@
 	 * Screen. Open to everyone (stage.ts), linked under Privacy on sign-up and in Home › Help &
 	 * privacy. A new version goes at the top of the versions, newest first.
 	 */
+	import { GOALS_READY } from '#lib/features/goals/goal.js';
 	import InfoPage from '#lib/ui/InfoPage.svelte';
 	import type { PageProps } from './$types';
 
@@ -96,6 +97,22 @@
 			</li>
 		</ul>
 	</section>
+
+	{#if GOALS_READY}
+		<section id="version-1-7">
+			<h2>Version 1.7 · 29 December 2026</h2>
+			<h3>New</h3>
+			<ul>
+				<li>
+					<strong>A goal for the year.</strong> If you’d like one, home base helps you shrink it to one
+					small step a few times a week, with a first stop to aim for. It turns up on Today when it’s
+					a day for it, workouts and dinners you cook can count by themselves, and once a month you look
+					back and keep going, ease off or step it up. It’s just for you unless you share it with home.
+					Tap your face on Home, then Your goal.
+				</li>
+			</ul>
+		</section>
+	{/if}
 
 	<section id="version-1-6">
 		<h2>Version 1.6 · 16 December 2026</h2>

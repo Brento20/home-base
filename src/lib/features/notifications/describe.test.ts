@@ -142,3 +142,15 @@ describe('isPushEndpoint', () => {
 		expect(isPushEndpoint('not a url')).toBe(false);
 	});
 });
+
+describe('goal reminders', () => {
+	it('say the step and where the week is, or ask for the look back', () => {
+		expect(
+			describeNotification(facts('goal_reminder', { subject: 'Swim', detail: '1:3' }), 'UTC')
+		).toEqual({ title: 'Swim', body: 'For your goal. 1 of 3 so far this week.' });
+		expect(
+			describeNotification(facts('goal_reminder', { subject: 'Swim', detail: 'look_back' }), 'UTC')
+				.title
+		).toBe('How did last month go?');
+	});
+});

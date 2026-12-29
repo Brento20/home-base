@@ -697,6 +697,7 @@ test('Live refresh: Today reloads its own data each minute, other screens nothin
 		'letterbox',
 		'baoyu',
 		'binchicken',
+		'goals:mine',
 		'feed'
 	];
 	expect(loads.every((key) => today.includes(key))).toBe(true);
@@ -2327,5 +2328,79 @@ test('bin chicken: a friend’s picnic from their postcard, then a challenge of 
 	await expect(sheet.locator('.paper-card')).toContainText('Your turn, Sam.');
 	await sheet.getByRole('button', { name: 'Send to Sam' }).click();
 	await expect(sheet).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test('A goal: set one step at a time, see it on Today, share it, ease it off, let it go', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	// Being tried out: from the foot of Preferences only (GOALS_READY in features/goals/goal.ts).
+	await open(page, '/');
+	await expect(page.locator('.invite')).toHaveCount(0);
+	await open(page, '/profile/preferences');
+	await page.getByRole('link', { name: 'Goals, early' }).click();
+	await page.getByRole('link', { name: /^Set a \d{4} goal/ }).click();
+	const heading = page.getByRole('heading', { level: 1 });
+	await expect(heading).toHaveText(/^Your \d{4} goal$/);
+	await page.waitForLoadState('networkidle');
+
+	const next = page.getByRole('button', { name: 'Next' });
+	await expect(next).toBeDisabled();
+	await page.getByText('Move more').click();
+	await next.click();
+	await expect(page.locator('#goal-title')).not.toHaveValue('');
+	await page.locator('#goal-title').fill(`Swim a kilometre ${run}`);
+	await page.getByLabel(/^Why it matters/).fill('For the lake at Easter');
+	await next.click();
+	await page.getByLabel('One small step').fill('Swim ten laps');
+	await next.click();
+	await page.getByLabel(/^Remind me at/).fill('07:00');
+	await next.click();
+	await page.getByLabel(/^By the end of/).fill('Swim 500 metres');
+	await next.click();
+	// Not sure? It offers fewer.
+	await expect(page.getByText(/3 times a week/)).toBeVisible();
+	await page.getByText('Honestly, not sure').click();
+	await page.getByRole('button', { name: 'Make it twice a week' }).click();
+	await page.getByRole('button', { name: 'Lock it in' }).click();
+
+	await expect(page).toHaveURL(/\/goal$/);
+	await expect(page.getByRole('heading', { name: `Swim a kilometre ${run}` })).toBeVisible();
+	await expect(page.getByText('Just you')).toBeVisible();
+	await expect(page.getByText('Swim ten laps, twice a week.')).toBeVisible();
+	await expect(page.getByText('Swim 500 metres')).toBeVisible();
+
+	// On Today, with nothing about it on Home until it's shared.
+	await open(page, '/');
+	const card = page.locator('.goal-card');
+	await expect(card).toContainText('Swim ten laps');
+	await open(page, '/home');
+	await expect(page.getByText(`Swim a kilometre ${run}`)).toHaveCount(0);
+
+	await open(page, '/goal');
+	// Set in December it starts in January; otherwise this week can be ticked.
+	const today = page.getByRole('button', { name: /^Today, Swim ten laps/ });
+	if (await today.count()) {
+		await today.click();
+		await expect(page.getByText('1 of 2 this week')).toBeVisible();
+		await today.click();
+		await expect(page.getByText('0 of 2 this week')).toBeVisible();
+	}
+	await page.getByRole('link', { name: 'Edit' }).click();
+	await page.waitForLoadState('networkidle');
+	await expect(page.getByLabel('One small step')).toHaveValue('Swim ten laps');
+	await page.getByText('Share with home', { exact: false }).first().click();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('Shared with home')).toBeVisible();
+	await open(page, '/home');
+	await expect(page.getByText(`Swim a kilometre ${run}`)).toBeVisible();
+	await expect(page.getByText('For the lake at Easter')).toHaveCount(0);
+
+	await open(page, '/goal');
+	await page.getByRole('button', { name: 'Let this goal go' }).click();
+	await page.getByRole('button', { name: 'Tap again to delete it' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(card).toHaveCount(0);
 	expect(errors).toEqual([]);
 });

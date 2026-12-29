@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	const CONTACT = 'brenton.weaver@gmail.com';
-	const UPDATED = '26 December 2026';
+	const UPDATED = '29 December 2026';
 
 	const COOKIES = [
 		['Sign-in (sb-…-auth-token)', 'Keeps you signed in. Set by Supabase.', 'Until you sign out'],
@@ -28,6 +28,7 @@
 			'1 year'
 		],
 		['hb_started', 'That you’ve finished or hidden Getting started.', '1 year'],
+		['hb_goal_no', 'That you said “Not this year” to setting a goal.', '60 days'],
 		['hb_bills', 'That repeating bills were checked today on this phone.', '2 days'],
 		['hb_invite', 'Holds an invite link while you sign up.', '7 days'],
 		['hb_friend', 'Holds a friend link until you can accept it.', '14 days']
@@ -155,6 +156,11 @@
 		<ul>
 			<li>Your own spending group (“Just you”), which only you can ever be in.</li>
 			<li>Work marks: which expenses you paid that were for work, and what share.</li>
+			<li>
+				Your goal for the year, if you set one: the goal, why it matters to you, the small step and
+				how often, your usual days and reminder time, the days you’ve done it, weeks off, and your
+				monthly look backs and notes.
+			</li>
 		</ul>
 
 		<h3>Games</h3>
@@ -243,7 +249,9 @@
 		<p>
 			Everything in a home is visible to everyone in that home, and to no one else, with these
 			exceptions. Money in a group (and its receipts) is seen by the people in that group. Your own
-			spending and your work marks are seen only by you. Your notifications and your phones’
+			spending, your work marks and your goals are seen only by you. If you turn on Share with home
+			for a goal, the people you live with see the goal, its step and how many times you’ve done it
+			this week, and never why, your notes or which days. Your notifications and your phones’
 			notification settings are yours alone.
 		</p>
 		<p>
@@ -311,6 +319,10 @@
 			<li>
 				<strong>Recipe import:</strong> the text you paste, the photo you take, or for a link, the page
 				itself, which home base’s server fetches and passes on.
+			</li>
+			<li>
+				<strong>Help me shape it</strong> (setting a goal): the words you typed. Nothing else about you,
+				and never your progress.
 			</li>
 			<li><strong>Scan a receipt:</strong> the photo or PDF you pick.</li>
 			<li>
@@ -718,9 +730,9 @@
 			<li>
 				<strong>Delete your account:</strong> tap your face on Home, then Delete my account, and
 				enter your password. Your profile, friends, posts, replies, postcards, photos of yours, own
-				spending, calendars, health, training and games are deleted straight away. Plans, lists,
-				jobs, notes and recipes you added to a home others still use stay there without your name,
-				and a surprise you were planning is shown to them. Shared expenses, their receipts and
+				spending, goals, calendars, health, training and games are deleted straight away. Plans,
+				lists, jobs, notes and recipes you added to a home others still use stay there without your
+				name, and a surprise you were planning is shown to them. Shared expenses, their receipts and
 				repayments stay under “Former housemate”, so nobody’s balance changes. If you’re the only
 				one in your home, it goes too. Can’t sign in? Email <a href="mailto:{CONTACT}">{CONTACT}</a> from
 				the address you signed up with.

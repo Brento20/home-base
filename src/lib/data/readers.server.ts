@@ -14,6 +14,7 @@ import {
 	plansYoureIn
 } from '#lib/features/plans/plans.server.js';
 import { picnicDay } from '#lib/features/binchicken/binchicken.server.js';
+import { goalsForToday, homeGoals } from '#lib/features/goals/goals.server.js';
 import { letterboxCard } from '#lib/features/letterbox/letterbox.server.js';
 import { baoyuCard } from '#lib/features/mahjong/card.server.js';
 import { getScores } from '#lib/features/points/points.server.js';
@@ -102,7 +103,9 @@ const FIXED = {
 	},
 	letterbox: (event) => letterboxCard(event.locals),
 	baoyu: (event) => baoyuCard(event.locals),
-	binchicken: (event) => picnicDay(event.locals)
+	binchicken: (event) => picnicDay(event.locals),
+	'goals:mine': (event) => goalsForToday(event.locals, event.cookies),
+	'goals:home': (event) => homeGoals(event.locals)
 } satisfies Record<FixedKey, (event: Event) => Promise<unknown>>;
 
 /** Reads one piece of data. */

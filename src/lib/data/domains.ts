@@ -40,7 +40,11 @@ export const PIECES = {
 	/** Today's Baoyu card: your game's state, today's treasure once turned, and who's played. */
 	baoyu: 'mahjong',
 	/** Today's picnic in Bin Chicken: your goes and how everyone at home is going. */
-	binchicken: 'binchicken'
+	binchicken: 'binchicken',
+	/** Your goals for the year, and whether you've said no to setting one. */
+	'goals:mine': 'goals',
+	/** Goals the people at home have chosen to share. */
+	'goals:home': 'goals'
 } as const;
 
 export type FixedKey = keyof typeof PIECES;
@@ -84,6 +88,9 @@ export const PAGES = {
 	planEdit: { route: '/plans/[id]/edit', domains: ['plans'] },
 	planImport: { route: '/plans/import', domains: ['plans'] },
 	planNew: { route: '/plans/new', domains: ['plans', 'people'], search: true },
+	goal: { route: '/goal', domains: ['goals'], search: true },
+	goalNew: { route: '/goal/new', domains: ['goals'] },
+	goalEdit: { route: '/goal/edit', domains: ['goals'], search: true },
 	points: { route: '/points', domains: ['scores'] },
 	letterbox: { route: '/games/letterbox', domains: ['letterbox', 'people'] },
 	letterboxStats: { route: '/games/letterbox/stats', domains: ['letterbox'] },
@@ -236,6 +243,7 @@ const FRESH_MS: Record<string, number> = {
 	letterbox: 60_000,
 	mahjong: 30_000,
 	binchicken: 30_000,
+	goals: 60_000,
 	start: 10 * 60_000,
 	recipes: 10 * 60_000,
 	people: 5 * 60_000,
@@ -250,7 +258,8 @@ export const freshFor = (key: string) => FRESH_MS[domainOf(key)] ?? 60_000;
  * also reload their own data, as SvelteKit does after any form.
  */
 const TOUCHES: [RegExp, Domain[]][] = [
-	[/^\/lists\/tasks|^\/dinner/, ['tasks', 'scores', 'plans', 'start', 'recipes']],
+	// A dinner cooked or a workout ticked can count towards a goal.
+	[/^\/lists\/tasks|^\/dinner/, ['tasks', 'scores', 'plans', 'start', 'recipes', 'goals']],
 	[/^\/lists/, ['lists', 'tasks', 'recipes']],
 	[/^\/plans/, ['plans', 'start', 'feed']],
 	[/^\/money/, ['money']],
@@ -258,6 +267,7 @@ const TOUCHES: [RegExp, Domain[]][] = [
 	[/^\/home\/notes/, ['notes']],
 	[/^\/notifications/, ['notifications']],
 	[/^\/points/, ['scores']],
+	[/^\/goal/, ['goals']],
 	[/^\/games\/baoyu/, ['mahjong']],
 	[/^\/games\/bin-chicken/, ['binchicken', 'feed']],
 	[/^\/games/, ['letterbox', 'feed']]
@@ -267,7 +277,7 @@ export function domainsTouchedBy(action: URL | string | null | undefined): Domai
 	if (!action) return 'all';
 	const path = typeof action === 'string' ? new URL(action, 'https://x').pathname : action.pathname;
 	// Today's own forms (tick a chore, react) post to "/" with ?/action names.
-	if (path === '/') return ['tasks', 'scores', 'feed', 'lists', 'start'];
+	if (path === '/') return ['tasks', 'scores', 'feed', 'lists', 'start', 'goals'];
 	for (const [pattern, domains] of TOUCHES) if (pattern.test(path)) return domains;
 	return 'all';
 }

@@ -3,6 +3,7 @@ import { monthKey, type DataKey } from '#lib/data/domains.js';
 import type { DisplayPrefs } from '#lib/display.js';
 import { settleNudge } from '#lib/features/expenses/nudge.js';
 import { FEED_PAGE } from '#lib/features/feed/pages.js';
+import { inviteYear, mainGoal } from '#lib/features/goals/goal.js';
 import { monthFromParam } from '#lib/features/plans/calendar.js';
 import { PLANS_PAGE, pickComingUp, plansYoureIn } from '#lib/features/plans/coming.js';
 import { mergeComingUp } from '#lib/features/today/coming-up.js';
@@ -53,7 +54,8 @@ export const SCREENS = {
 			'start',
 			'letterbox',
 			'baoyu',
-			'binchicken'
+			'binchicken',
+			'goals:mine'
 		],
 		streams: ['screen'] as const,
 		guess: () => ({ today: todayISO() }),
@@ -61,6 +63,7 @@ export const SCREENS = {
 			const plans = plansYoureIn(piece(pieces, 'plans:upcoming').slice(0, 20));
 			const tasks = piece(pieces, 'tasks:week');
 			const groups = piece(pieces, 'money:groups');
+			const mine = piece(pieces, 'goals:mine');
 			const week = summariseWeek(context.me.id, plans, tasks, groups, context.household.members);
 			return {
 				screen: {
@@ -70,6 +73,9 @@ export const SCREENS = {
 					letterbox: piece(pieces, 'letterbox'),
 					baoyu: piece(pieces, 'baoyu'),
 					binchicken: piece(pieces, 'binchicken'),
+					// Your goal's card, or the offer to set one (only around New Year).
+					goal: mine && mainGoal(mine.goals, todayISO()),
+					goalInvite: mine && inviteYear(mine.goals, mine.declined, todayISO()),
 					lists: piece(pieces, 'lists:active').slice(0, 4),
 					scores: piece(pieces, 'scores'),
 					// Settle-up nudge: only for someone who's chosen an amount (display preferences).
@@ -149,7 +155,8 @@ export const SCREENS = {
 			'scores',
 			'notifications',
 			'baoyu',
-			'binchicken'
+			'binchicken',
+			'goals:home'
 		],
 		streams: ['screen'] as const,
 		guess: () => ({}),
@@ -160,7 +167,8 @@ export const SCREENS = {
 				chores: piece(pieces, 'tasks:week').filter((task) => !task.recipeId),
 				scores: piece(pieces, 'scores'),
 				baoyu: piece(pieces, 'baoyu'),
-				binchicken: piece(pieces, 'binchicken')
+				binchicken: piece(pieces, 'binchicken'),
+				goals: piece(pieces, 'goals:home')
 			}
 		})
 	}

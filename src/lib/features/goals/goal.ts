@@ -1,0 +1,250 @@
+/**
+ * A goal for the year, and what the app makes of it. One goal a person a year: something they'd
+ * like, and a small step they do a few times a week. Weeks are what count, not streaks: a week is
+ * good when the step was done as often as they said, and a missed one is just a missed one.
+ *
+ * Pure date sums on 'YYYY-MM-DD' strings, the same on the server and the phone. Weeks start on
+ * Monday, as everywhere in the app. The first few days of the year (and the last) belong to weeks
+ * that are only partly in it, so those are never marked against anyone.
+ */
+import { addDays, daysBetween, startOfWeekISO } from '#lib/time.js';
+
+/**
+ * Whether goals are out. False, everything works but nothing points to it except a quiet link at
+ * the foot of Preferences, for trying it on the live app. True brings the You sheet's row, the
+ * New Year offer on Today and the release note. Keep e2e/journeys.spec.ts in step.
+ */
+export const GOALS_READY: boolean = false;
+
+/** What counts by itself, besides a tap. */
+export const COUNTS = ['taps', 'workouts', 'dinners'] as const;
+export type Counts = (typeof COUNTS)[number];
+
+export type Answer = 'keep' | 'easier' | 'more';
+
+export interface CheckIn {
+	/** The first of the month looked back on. */
+	month: string;
+	answer: Answer;
+	note: string;
+}
+
+export interface Goal {
+	id: string;
+	year: number;
+	title: string;
+	why: string;
+	step: string;
+	/** How many times a week, now. */
+	times: number;
+	/** Earlier paces, oldest first: `times` for weeks starting before `before`. */
+	earlierTimes: { before: string; times: number }[];
+	counts: Counts;
+	/** Usual days, 0 Sunday to 6 Saturday; empty for any day. */
+	weekdays: number[];
+	/** 'HH:MM' home time, or null. */
+	remindAt: string | null;
+	milestone: string;
+	milestoneBy: string | null;
+	startsOn: string;
+	/** Mondays of weeks taken off. */
+	weeksOff: string[];
+	shared: boolean;
+	/** Every day that counts, ticked or done elsewhere in the app. */
+	days: string[];
+	/** The ones ticked by hand, which can be unticked. */
+	ticked: string[];
+	checkIns: CheckIn[];
+}
+
+/** A goal someone at home has chosen to share. */
+export interface SharedGoal {
+	profileId: string;
+	year: number;
+	title: string;
+	step: string;
+	times: number;
+	/** Done this week. */
+	done: number;
+}
+
+export const TITLE_MAX = 120;
+export const STEP_MAX = 120;
+export const WHY_MAX = 300;
+export const MILESTONE_MAX = 160;
+export const NOTE_MAX = 500;
+
+const yearOf = (date: string) => Number(date.slice(0, 4));
+const monthOf = (date: string) => Number(date.slice(5, 7));
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** The year a goal set today is for: next year from December on. */
+export const goalYearFor = (today: string) =>
+	monthOf(today) === 12 ? yearOf(today) + 1 : yearOf(today);
+
+/** The day a goal set today starts counting. */
+export const startFor = (year: number, today: string) =>
+	yearOf(today) < year ? `${year}-01-01` : today;
+
+/** The goal to show: this year's while it's going, else the one that's coming. */
+export function mainGoal(goals: Goal[], today: string): Goal | null {
+	const year = yearOf(today);
+	return (
+		goals.find((goal) => goal.year === year) ?? goals.find((goal) => goal.year === year + 1) ?? null
+	);
+}
+
+/**
+ * Whether to offer setting one on Today, and for which year: from Boxing Day to the end of
+ * January, to anyone without one who hasn't said not this year. The rest of the year it waits in
+ * the You sheet.
+ */
+export function inviteYear(goals: Goal[], declined: number | null, today: string): number | null {
+	const day = today.slice(5);
+	if (day < '12-26' && day > '01-31') return null;
+	const year = goalYearFor(today);
+	return declined === year || goals.some((goal) => goal.year === year) ? null : year;
+}
+
+/** How many times a week the goal asked for in the week starting `monday`. */
+export function timesIn(goal: Pick<Goal, 'times' | 'earlierTimes'>, monday: string): number {
+	return goal.earlierTimes.find((pace) => monday < pace.before)?.times ?? goal.times;
+}
+
+/** The earlier paces once `times` changes from this week on. Weeks gone keep what they had. */
+export function withNewTimes(
+	goal: Pick<Goal, 'times' | 'earlierTimes' | 'startsOn'>,
+	times: number,
+	today: string
+): Pick<Goal, 'times' | 'earlierTimes'> {
+	const monday = startOfWeekISO(today);
+	const last = goal.earlierTimes.at(-1);
+	if (
+		times === goal.times ||
+		// Nothing's been counted at the old pace yet.
+		goal.startsOn >= monday ||
+		// Changed twice in a week: the weeks before already have theirs.
+		last?.before === monday
+	)
+		return { times, earlierTimes: goal.earlierTimes };
+	return { times, earlierTimes: [...goal.earlierTimes, { before: monday, times: goal.times }] };
+}
+
+export interface Week {
+	/** Its Monday. */
+	monday: string;
+	done: number;
+	times: number;
+	/**
+	 * good: as often as they said. some: at least once. none: not at all. off: taken off.
+	 * part: only partly in the goal's time and not reached. now: this week, still going.
+	 * ahead: not here yet.
+	 */
+	state: 'good' | 'some' | 'none' | 'off' | 'part' | 'now' | 'ahead';
+}
+
+function weekFrom(goal: Goal, monday: string, today: string): Week {
+	const sunday = addDays(monday, 6);
+	const done = goal.days.filter((day) => day >= monday && day <= sunday).length;
+	const times = timesIn(goal, monday);
+	const state = (): Week['state'] => {
+		if (monday > today) return 'ahead';
+		if (done >= times) return 'good';
+		if (goal.weeksOff.includes(monday)) return 'off';
+		if (sunday >= today) return 'now';
+		if (monday < goal.startsOn || yearOf(sunday) > goal.year) return 'part';
+		return done ? 'some' : 'none';
+	};
+	return { monday, done, times, state: state() };
+}
+
+export const thisWeek = (goal: Goal, today: string): Week =>
+	weekFrom(goal, startOfWeekISO(today), today);
+
+/** Every week of the goal's year, from the one it starts in. */
+export function weeksOf(goal: Goal, today: string): Week[] {
+	const weeks: Week[] = [];
+	for (
+		let monday = startOfWeekISO(goal.startsOn);
+		monday <= `${goal.year}-12-31`;
+		monday = addDays(monday, 7)
+	)
+		weeks.push(weekFrom(goal, monday, today));
+	return weeks;
+}
+
+/** Weeks that count one way or the other, and how many were good. */
+export function tally(weeks: Week[]): { good: number; of: number } {
+	const counted = weeks.filter((week) => ['good', 'some', 'none'].includes(week.state));
+	return { good: counted.filter((week) => week.state === 'good').length, of: counted.length };
+}
+
+export const hasStarted = (goal: Goal, today: string) => goal.startsOn <= today;
+export const isOver = (goal: Goal, today: string) => yearOf(today) > goal.year;
+
+/** Whether today is a day for it: a usual day, or with none picked, any day it's still needed. */
+export function isDayFor(goal: Goal, today: string): boolean {
+	const week = thisWeek(goal, today);
+	if (!hasStarted(goal, today) || isOver(goal, today)) return false;
+	if (goal.days.includes(today) || week.state === 'good' || week.state === 'off') return false;
+	const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+	return !goal.weekdays.length || goal.weekdays.includes(weekday);
+}
+
+/** The first of the month before the one `today` is in. */
+export function lastMonth(today: string): string {
+	const month = monthOf(today);
+	return month === 1 ? `${yearOf(today) - 1}-12-01` : `${yearOf(today)}-${two(month - 1)}-01`;
+}
+
+/**
+ * The month waiting to be looked back on, or null: last month, once there's been a fortnight of
+ * it. The database's reminder on the 1st uses the same rule (claim_goal_reminders).
+ */
+export function reviewMonth(goal: Goal, today: string): string | null {
+	const month = lastMonth(today);
+	if (yearOf(today) !== goal.year || yearOf(month) !== goal.year) return null;
+	if (goal.startsOn > addDays(`${today.slice(0, 7)}-01`, -14)) return null;
+	return goal.checkIns.some((entry) => entry.month === month) ? null : month;
+}
+
+export interface Review {
+	month: string;
+	good: number;
+	of: number;
+	/** What we'd do. */
+	suggests: Answer;
+}
+
+/**
+ * A month, and what it suggests. Most weeks good: keep going (trying for more is theirs to pick,
+ * never pushed). Under half: make it easier, because a goal that's missed most weeks is too big,
+ * not a person who's too slack.
+ */
+export function review(goal: Goal, month: string, today: string): Review {
+	const { good, of } = tally(
+		weeksOf(goal, today).filter((week) => week.monday.slice(0, 7) === month.slice(0, 7))
+	);
+	return { month, good, of, suggests: of > 0 && good * 2 < of ? 'easier' : 'keep' };
+}
+
+/** The pace an answer sets. */
+export function timesAfter(times: number, answer: Answer): number {
+	if (answer === 'easier') return Math.max(1, times - 1);
+	if (answer === 'more') return Math.min(7, times + 1);
+	return times;
+}
+
+/**
+ * The end of the stretch to plan for: this quarter's last day, or the next one's when there are
+ * under four weeks left in it.
+ */
+export function milestoneDate(from: string): string {
+	const quarter = Math.ceil(monthOf(from) / 3);
+	const end = (q: number) => `${yearOf(from)}-${['03-31', '06-30', '09-30', '12-31'][q - 1]}`;
+	return quarter < 4 && daysBetween(from, end(quarter)) < 28 ? end(quarter + 1) : end(quarter);
+}
+
+/** Whether the stop they were heading for has come, so it's time to pick the next. */
+export const milestoneDue = (goal: Goal, today: string) =>
+	!goal.milestoneBy || goal.milestoneBy < today;

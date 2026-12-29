@@ -7,6 +7,7 @@
 	import { bestOf, yourPick, type Day } from '#lib/features/binchicken/day.js';
 	import { GOES } from '#lib/features/binchicken/picnic.js';
 	import { PLACES } from '#lib/features/binchicken/places.js';
+	import HomeGoals from '#lib/features/goals/HomeGoals.svelte';
 	import ChoreRoster from '#lib/features/home/ChoreRoster.svelte';
 	import ContactList from '#lib/features/home/ContactList.svelte';
 	import WifiCard from '#lib/features/home/WifiCard.svelte';
@@ -16,6 +17,7 @@
 	import { TILE_COUNT } from '#lib/features/mahjong/tiles.js';
 	import { describeNotification } from '#lib/features/notifications/describe.js';
 	import { homeSettings } from '#lib/home.js';
+	import { todayISO } from '#lib/time.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -218,6 +220,13 @@
 				/>
 			{/if}
 		</section>
+
+		<HomeGoals
+			goals={home.goals}
+			people={data.household.members}
+			me={data.me.id}
+			year={Number(todayISO().slice(0, 4))}
+		/>
 
 		<section aria-labelledby="info-heading">
 			<h2 id="info-heading" class="section-label section-heading">House info</h2>

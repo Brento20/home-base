@@ -1,0 +1,221 @@
+<script lang="ts">
+	/**
+	 * Your goal for the year: what it is and why, this week's days to tick, the month's look back
+	 * when it's due, where you're heading, and the year so far. Only you see this page; a shared
+	 * goal shows on Home without the why, the notes or which days.
+	 */
+	import { pick } from '#lib/copy/pick.js';
+	import { GOALS } from '#lib/copy/voice.js';
+	import {
+		goalYearFor,
+		hasStarted,
+		isOver,
+		milestoneDue,
+		reviewMonth,
+		tally,
+		weeksOf,
+		type Goal
+	} from '#lib/features/goals/goal.js';
+	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
+	import GoalYear from '#lib/features/goals/GoalYear.svelte';
+	import LookBack from '#lib/features/goals/LookBack.svelte';
+	import {
+		daysLine,
+		endOf,
+		monthName,
+		timesAWeek,
+		weekLine,
+		yearLine
+	} from '#lib/features/goals/words.js';
+	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
+	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import { formatTimeOfDay } from '#lib/time.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const empty = pick(GOALS.empty);
+	const goal = $derived(data.goal);
+	const started = $derived(Boolean(goal && hasStarted(goal, data.today)));
+	const over = $derived(Boolean(goal && isOver(goal, data.today)));
+	const due = $derived(goal ? reviewMonth(goal, data.today) : null);
+
+	/** The year a goal can be set for now, when there isn't one. */
+	const settable = $derived.by(() => {
+		const year = goalYearFor(data.today);
+		return [goal, ...data.others].some((entry) => entry?.year === year) ? null : year;
+	});
+
+	function otherLine(other: Goal) {
+		if (!hasStarted(other, data.today)) return weekLine(other, data.today);
+		return yearLine(other, tally(weeksOf(other, data.today)));
+	}
+	const ANSWER = { keep: 'Kept going', easier: 'Made it easier', more: 'Stepped it up' };
+</script>
+
+<svelte:head>
+	<title>Your goal · home base</title>
+</svelte:head>
+
+<PageHeader title="Your goal" back={{ href: '/home', name: 'Home' }}>
+	{#snippet trailing()}
+		{#if goal && !over}<a class="button-edit" href="/goal/edit?year={goal.year}">Edit</a>{/if}
+	{/snippet}
+</PageHeader>
+
+{#if !goal}
+	<div class="empty">
+		<p>{empty}</p>
+		<p class="muted">
+			If there’s something you’d like more of in {settable}, we’ll help you shrink it to one small
+			step you can do most weeks, and check in once a month. It’s just for you unless you share it.
+		</p>
+		<a class="button-primary" href="/goal/new">Set a {settable} goal</a>
+	</div>
+{:else}
+	<TrainingHero
+		eyebrow="{goal.year} · {goal.shared ? 'Shared with home' : 'Just you'}"
+		title={goal.title}
+		motif="flag"
+		glow={!over}
+	>
+		{goal.step}, {timesAWeek(goal.times)}{goal.weekdays.length
+			? ` on ${daysLine(goal.weekdays)}`
+			: ''}.{goal.remindAt ? ` Nudge at ${formatTimeOfDay(goal.remindAt)}.` : ''}
+	</TrainingHero>
+	{#if goal.why}<p class="why"><span class="muted">Why:</span> {goal.why}</p>{/if}
+
+	<div class="sections">
+		{#if due}<LookBack {goal} month={due} today={data.today} />{/if}
+		{#if !started}
+			<p class="muted">{weekLine(goal, data.today)}</p>
+		{:else if !over}
+			<GoalWeek {goal} today={data.today} />
+		{/if}
+
+		{#if goal.milestone && goal.milestoneBy && !over}
+			<section aria-labelledby="stop-heading">
+				<h2 id="stop-heading" class="section-label section-heading">
+					By {endOf(goal.milestoneBy)}
+				</h2>
+				<p>{goal.milestone}</p>
+				{#if milestoneDue(goal, data.today) && !due}
+					<a class="button-secondary" href="/goal/edit?year={goal.year}">Pick the next stop</a>
+				{/if}
+			</section>
+		{/if}
+
+		{#if started && !over}
+			<ul class="grouped">
+				<li>
+					<a class="grouped-row" href="/plans/new">
+						<span class="grouped-icon" style:--icon-colour="var(--colour-accent)"
+							><Icon name="calendar" size={18} /></span
+						>
+						<span class="grouped-label"
+							>Put a time in Plans<span class="grouped-sub"
+								>People at home can see plans, so call it what you like</span
+							></span
+						>
+						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+					</a>
+				</li>
+			</ul>
+		{/if}
+
+		<GoalYear {goal} today={data.today} />
+
+		{#if goal.checkIns.length}
+			<section aria-labelledby="back-heading">
+				<h2 id="back-heading" class="section-label section-heading">Looking back</h2>
+				<ul class="grouped">
+					{#each goal.checkIns as entry (entry.month)}
+						<li>
+							<div class="grouped-row">
+								<span class="grouped-label"
+									>{monthName(entry.month)}<span class="grouped-sub"
+										>{ANSWER[entry.answer]}{entry.note ? `. ${entry.note}` : ''}</span
+									></span
+								>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	</div>
+{/if}
+
+{#if data.others.length || (goal && settable)}
+	<section class="others" aria-labelledby="others-heading">
+		<h2 id="others-heading" class="section-label section-heading">Other years</h2>
+		<ul class="grouped">
+			{#if goal && settable}
+				<li>
+					<a class="grouped-row" href="/goal/new">
+						<span class="grouped-label">Set a {settable} goal</span>
+						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+					</a>
+				</li>
+			{/if}
+			{#each data.others as other (other.id)}
+				<li>
+					<a class="grouped-row" href="/goal?year={other.year}">
+						<span class="grouped-label"
+							>{other.year}: {other.title}<span class="grouped-sub">{otherLine(other)}</span></span
+						>
+						<span class="grouped-chevron"><Icon name="chevron" size={16} /></span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
+{#if goal}
+	{#key goal.id}
+		<ConfirmDelete
+			action="?/delete&id={goal.id}"
+			label={over ? 'Delete this goal' : 'Let this goal go'}
+			confirmLabel="Tap again to delete it"
+		/>
+	{/key}
+{/if}
+
+<style>
+	.muted {
+		color: var(--colour-text-muted);
+	}
+
+	.empty {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-m);
+	}
+
+	.empty p {
+		margin: 0;
+	}
+
+	.why {
+		margin: var(--space-m) 0 0;
+	}
+
+	.sections {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xl);
+		margin-top: var(--space-xl);
+	}
+
+	.sections p {
+		margin-top: 0;
+	}
+
+	.others {
+		margin-top: var(--space-xl);
+	}
+</style>

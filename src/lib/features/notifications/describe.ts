@@ -23,7 +23,8 @@ export type NotificationKind =
 	| 'expense'
 	| 'settlement'
 	| 'task_assigned'
-	| 'task_reminder';
+	| 'task_reminder'
+	| 'goal_reminder';
 
 /** The settings a phone chooses between (push_subscriptions.groups). */
 export type NotificationGroup = 'friends' | 'postcards' | 'posts' | 'plans' | 'money' | 'jobs';
@@ -178,6 +179,13 @@ export function describeNotification(facts: NotificationFacts, timeZone: string)
 		}
 		case 'task_reminder':
 			return { title: `Reminder: ${said}`, body: `Due ${dueDay(facts.startsAt)}` };
+		case 'goal_reminder': {
+			// "look_back" on the 1st of the month, else "1:3", done and planned this week.
+			if (facts.detail === 'look_back')
+				return { title: 'How did last month go?', body: `A minute on your goal: ${said}` };
+			const [done, times] = facts.detail.split(':');
+			return { title: said, body: `For your goal. ${done} of ${times} so far this week.` };
+		}
 	}
 }
 

@@ -1,0 +1,315 @@
+import type { Cookies } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
+import { getHouseholdId, myId } from '#lib/features/household/household.server.js';
+import { myWorkouts } from '#lib/features/training/training.server.js';
+import { dbError } from '#lib/server/db.js';
+import { sampleProfiles, sampleTasks } from '#lib/server/sample-data.js';
+import { todayISO, zonedParts } from '#lib/time.js';
+import type { GoalInput } from './form.js';
+import {
+	goalYearFor,
+	milestoneDate,
+	milestoneDue,
+	reviewMonth,
+	startFor,
+	thisWeek,
+	timesAfter,
+	withNewTimes,
+	type Answer,
+	type CheckIn,
+	type Goal,
+	type SharedGoal
+} from './goal.js';
+import { canTick } from './words.js';
+
+/**
+ * Goals for the year, in the database (20261231001200_goals.sql) or in memory in sample mode.
+ * Only their owner can read them; what a housemate sees of a shared one comes from home_goals.
+ */
+
+interface GoalRow {
+	id: string;
+	year: number;
+	title: string;
+	why: string;
+	step: string;
+	times: number;
+	earlier_times: Goal['earlierTimes'];
+	counts: Goal['counts'];
+	weekdays: number[];
+	remind_at: string | null;
+	milestone: string;
+	milestone_by: string | null;
+	starts_on: string;
+	weeks_off: string[];
+	shared: boolean;
+	days: string[];
+	ticked: string[];
+	check_ins: CheckIn[];
+}
+
+const toGoal = (row: GoalRow): Goal => ({
+	id: row.id,
+	year: row.year,
+	title: row.title,
+	why: row.why,
+	step: row.step,
+	times: row.times,
+	earlierTimes: row.earlier_times,
+	counts: row.counts,
+	weekdays: row.weekdays,
+	remindAt: row.remind_at?.slice(0, 5) ?? null,
+	milestone: row.milestone,
+	milestoneBy: row.milestone_by,
+	startsOn: row.starts_on,
+	weeksOff: row.weeks_off,
+	shared: row.shared,
+	days: row.days,
+	ticked: row.ticked,
+	checkIns: row.check_ins
+});
+
+/** Sample mode's goals (the first sample person's), without the days counted from elsewhere. */
+const sampleGoals: Goal[] = [];
+
+/** Sample mode's version of goal_done_days. */
+async function withSampleDays(locals: App.Locals, goal: Goal): Promise<Goal> {
+	const me = sampleProfiles[0].id;
+	const found = new Set(goal.ticked);
+	const dayOf = (at: string) => zonedParts(new Date(at)).date;
+	if (goal.counts === 'workouts')
+		for (const workout of await myWorkouts(locals, 400)) found.add(dayOf(workout.startedAt));
+	if (goal.counts === 'dinners')
+		for (const task of sampleTasks)
+			if (task.recipe && task.completedAt && (task.assigneeId ?? task.completedBy) === me)
+				found.add(task.dueOn ?? dayOf(task.completedAt));
+	const days = [...found]
+		.filter((day) => day >= goal.startsOn && Number(day.slice(0, 4)) === goal.year)
+		.sort();
+	return { ...goal, ticked: [...goal.ticked].sort(), days };
+}
+
+/** All your goals, newest year first. */
+export async function myGoals(locals: App.Locals): Promise<Goal[]> {
+	if (!locals.supabase)
+		return Promise.all(
+			[...sampleGoals].sort((a, b) => b.year - a.year).map((goal) => withSampleDays(locals, goal))
+		);
+	const { data, error: problem } = await locals.supabase.rpc('my_goals');
+	if (problem) dbError(problem);
+	return ((data ?? []) as GoalRow[]).map(toGoal);
+}
+
+async function getGoal(locals: App.Locals, id: string): Promise<Goal> {
+	const goal = (await myGoals(locals)).find((entry) => entry.id === id);
+	if (!goal) error(404, 'That goal isn’t here any more.');
+	return goal;
+}
+
+/** The year someone said "Not this year" to on this phone, so Today stops asking. */
+const DECLINED_COOKIE = 'hb_goal_no';
+
+export function declineGoal(cookies: Cookies, year = goalYearFor(todayISO())) {
+	cookies.set(DECLINED_COOKIE, String(year), {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		maxAge: 60 * 60 * 24 * 60
+	});
+}
+
+/** For Today: your goals and whether you've said no. Never the reason Today can't open. */
+export async function goalsForToday(locals: App.Locals, cookies: Cookies) {
+	const declined = Number(cookies.get(DECLINED_COOKIE)) || null;
+	try {
+		return { goals: await myGoals(locals), declined };
+	} catch (problem) {
+		console.error('[goals] today', problem);
+		return null;
+	}
+}
+
+/** What the people you live with have shared, you included. Home does without if it can't be read. */
+export async function homeGoals(locals: App.Locals): Promise<SharedGoal[]> {
+	if (!locals.supabase) {
+		const today = todayISO();
+		return (await myGoals(locals))
+			.filter((goal) => goal.shared && goal.year >= Number(today.slice(0, 4)))
+			.slice(-1)
+			.map((goal) => ({
+				profileId: myId(locals),
+				year: goal.year,
+				title: goal.title,
+				step: goal.step,
+				times: goal.times,
+				done: thisWeek(goal, today).done
+			}));
+	}
+	const { data, error: problem } = await locals.supabase.rpc('home_goals', {
+		target_household: await getHouseholdId(locals)
+	});
+	if (problem) {
+		console.error('[goals] home', problem);
+		return [];
+	}
+	return (data as ({ profile_id: string } & Omit<SharedGoal, 'profileId'>)[]).map(
+		({ profile_id, ...rest }) => ({ profileId: profile_id, ...rest })
+	);
+}
+
+const columns = (input: GoalInput) => ({
+	title: input.title,
+	why: input.why,
+	step: input.step,
+	times: input.times,
+	counts: input.counts,
+	weekdays: input.weekdays,
+	remind_at: input.remindAt,
+	milestone: input.milestone,
+	shared: input.shared
+});
+
+/** Locks one in: for this year, or from December for next. Says why when there's already one. */
+export async function createGoal(locals: App.Locals, input: GoalInput): Promise<string | null> {
+	const today = todayISO();
+	const year = goalYearFor(today);
+	const startsOn = startFor(year, today);
+	const milestoneBy = input.milestone ? milestoneDate(startsOn) : null;
+	const already = `You’ve already got a goal for ${year}. Change that one instead.`;
+	if (!locals.supabase) {
+		if (sampleGoals.some((goal) => goal.year === year)) return already;
+		sampleGoals.push({
+			...input,
+			id: crypto.randomUUID(),
+			year,
+			startsOn,
+			milestoneBy,
+			earlierTimes: [],
+			weeksOff: [],
+			days: [],
+			ticked: [],
+			checkIns: []
+		});
+		return null;
+	}
+	const { error: problem } = await locals.supabase
+		.from('goals')
+		.insert({ ...columns(input), year, starts_on: startsOn, milestone_by: milestoneBy });
+	if (problem?.code === '23505') return already;
+	if (problem) dbError(problem);
+	return null;
+}
+
+type Change = Partial<
+	GoalInput & Pick<Goal, 'times' | 'earlierTimes' | 'milestoneBy' | 'weeksOff'>
+>;
+
+const COLUMN: Record<string, string> = {
+	earlierTimes: 'earlier_times',
+	milestoneBy: 'milestone_by',
+	weeksOff: 'weeks_off',
+	remindAt: 'remind_at'
+};
+
+async function changeGoal(locals: App.Locals, id: string, change: Change) {
+	if (!locals.supabase) {
+		const goal = sampleGoals.find((entry) => entry.id === id);
+		if (goal) Object.assign(goal, change);
+		return;
+	}
+	const { data, error: problem } = await locals.supabase
+		.from('goals')
+		.update(
+			Object.fromEntries(Object.entries(change).map(([key, value]) => [COLUMN[key] ?? key, value]))
+		)
+		.eq('id', id)
+		.select('id');
+	if (problem) dbError(problem);
+	if (!data?.length) error(404, 'That goal isn’t here any more.');
+}
+
+export async function updateGoal(locals: App.Locals, id: string, input: GoalInput) {
+	const goal = await getGoal(locals, id);
+	const today = todayISO();
+	const from = today > goal.startsOn ? today : goal.startsOn;
+	const newStop = input.milestone !== goal.milestone && milestoneDue(goal, today);
+	await changeGoal(locals, id, {
+		...input,
+		...withNewTimes(goal, input.times, today),
+		milestoneBy: !input.milestone ? null : newStop ? milestoneDate(from) : goal.milestoneBy
+	});
+}
+
+/** Ticks a day (this week's, up to today), or takes the tick back. */
+export async function tickGoal(locals: App.Locals, id: string, day: string, done: boolean) {
+	const goal = await getGoal(locals, id);
+	if (!canTick(goal, day, todayISO())) error(400, 'Only this week’s days can be ticked.');
+	if (!locals.supabase) {
+		const sample = sampleGoals.find((entry) => entry.id === id)!;
+		sample.ticked = sample.ticked.filter((entry) => entry !== day);
+		if (done) sample.ticked.push(day);
+		return;
+	}
+	const days = locals.supabase.from('goal_days');
+	const { error: problem } = done
+		? await days.upsert(
+				{ goal_id: id, done_on: day },
+				{ onConflict: 'goal_id,done_on', ignoreDuplicates: true }
+			)
+		: await days.delete().eq('goal_id', id).eq('done_on', day);
+	if (problem) dbError(problem);
+}
+
+/** This week off, or back on. */
+export async function restGoal(locals: App.Locals, id: string, off: boolean) {
+	const goal = await getGoal(locals, id);
+	const { monday } = thisWeek(goal, todayISO());
+	const others = goal.weeksOff.filter((week) => week !== monday);
+	await changeGoal(locals, id, { weeksOff: off ? [...others, monday] : others });
+}
+
+/** The month's look back: kept, with the pace and the next stop it settles on. */
+export async function checkInGoal(
+	locals: App.Locals,
+	id: string,
+	{ month, answer, note, milestone }: CheckIn & { milestone: string | null }
+) {
+	const goal = await getGoal(locals, id);
+	const today = todayISO();
+	// Already answered (on another phone, or twice): once is enough, or the pace would drop twice.
+	if (reviewMonth(goal, today) !== month) return;
+
+	const change: Change = withNewTimes(goal, timesAfter(goal.times, answer), today);
+	if (milestone !== null && milestoneDue(goal, today)) {
+		change.milestone = milestone;
+		change.milestoneBy = milestone ? milestoneDate(today) : null;
+	}
+
+	if (!locals.supabase) {
+		sampleGoals
+			.find((entry) => entry.id === id)!
+			.checkIns.unshift({ month, answer: answer as Answer, note });
+		return changeGoal(locals, id, change);
+	}
+	const checkIns = locals.supabase.from('goal_check_ins');
+	const { error: problem } = await checkIns.insert({ goal_id: id, month, answer, note });
+	if (problem?.code === '23505') return;
+	if (problem) dbError(problem);
+	try {
+		await changeGoal(locals, id, change);
+	} catch (failed) {
+		// The answer goes too, so trying again starts from the same place.
+		await locals.supabase.from('goal_check_ins').delete().eq('goal_id', id).eq('month', month);
+		throw failed;
+	}
+}
+
+export async function deleteGoal(locals: App.Locals, id: string) {
+	if (!locals.supabase) {
+		const at = sampleGoals.findIndex((goal) => goal.id === id);
+		if (at >= 0) sampleGoals.splice(at, 1);
+		return;
+	}
+	const { error: problem } = await locals.supabase.from('goals').delete().eq('id', id);
+	if (problem) dbError(problem);
+}

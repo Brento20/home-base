@@ -43,6 +43,9 @@ import { _read as binChicken } from '../../routes/(app)/games/bin-chicken/+page.
 import { _read as mahjong } from '../../routes/(app)/games/baoyu/+page.server.js';
 import { _read as mahjongCabinet } from '../../routes/(app)/games/baoyu/cabinet/+page.server.js';
 import { _read as mahjongTreasure } from '../../routes/(app)/games/baoyu/cabinet/[id]/+page.server.js';
+import { _read as goal } from '../../routes/(app)/goal/+page.server.js';
+import { _read as goalNew } from '../../routes/(app)/goal/new/+page.server.js';
+import { _read as goalEdit } from '../../routes/(app)/goal/edit/+page.server.js';
 import { _read as points } from '../../routes/(app)/points/+page.server.js';
 import { _read as postcard } from '../../routes/(app)/postcards/[id]/+page.server.js';
 import { _read as postcardNew } from '../../routes/(app)/postcards/new/+page.server.js';
@@ -105,6 +108,9 @@ const READERS = {
 	mahjong,
 	mahjongCabinet,
 	mahjongTreasure,
+	goal,
+	goalNew,
+	goalEdit,
 	points,
 	postcard,
 	postcardNew,

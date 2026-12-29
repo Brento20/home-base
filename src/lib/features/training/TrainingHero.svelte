@@ -113,6 +113,11 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Larger Text: the whole width, or a long word breaks in two. */
+	:global(html[data-text-size='large']) .title {
+		max-width: none;
+	}
+
 	.sub {
 		max-width: 78%;
 		margin: 6px 0 0;

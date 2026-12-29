@@ -1,0 +1,238 @@
+<script lang="ts">
+	/**
+	 * Your goal on Today: this week's step with a tick, drawn as the row's other cards are (or a
+	 * slim row, for anyone who's chosen the list). On the first days of a month it asks how the
+	 * last one went instead. Only you see it, and it earns no points: it isn't a chore.
+	 */
+	import { enhance } from '$app/forms';
+	import IconEtching from '#lib/icons/IconEtching.svelte';
+	import GlassSurface from '#lib/ui/GlassSurface.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import { save } from '#lib/ui/save.svelte.js';
+	import { hasStarted, reviewMonth, thisWeek, type Goal } from './goal.js';
+	import { countLine, monthName, weekLine } from './words.js';
+
+	interface Props {
+		goal: Goal;
+		today: string;
+		highlighted?: boolean;
+		label?: string;
+		compact?: boolean;
+	}
+
+	let { goal, today, highlighted = false, label, compact = false }: Props = $props();
+
+	const ticking = save({ optimistic: () => true });
+	const done = $derived(ticking.pending === true || goal.days.includes(today));
+	const live = $derived(
+		done && !goal.days.includes(today) ? { ...goal, days: [...goal.days, today] } : goal
+	);
+	const week = $derived(thisWeek(live, today));
+	const started = $derived(hasStarted(goal, today));
+	const month = $derived(reviewMonth(goal, today));
+	const title = $derived(month ? `How was ${monthName(month)}?` : goal.step);
+	const eyebrow = $derived(
+		started && !month ? `Your goal · ${countLine(week.done, week.times)}` : `Your ${goal.year} goal`
+	);
+	const line = $derived(month ? 'A minute to look back, then on you go.' : weekLine(live, today));
+</script>
+
+{#snippet tick()}
+	{#if started && !month}
+		<form method="POST" action="?/goalDone" use:enhance={ticking.enhance}>
+			<input type="hidden" name="goalId" value={goal.id} />
+			<button
+				class="done-button"
+				data-haptic
+				aria-label={done ? 'Done today' : `Tick off today: ${goal.step}`}
+				disabled={done}
+			>
+				<Icon name="check" size={18} />
+			</button>
+		</form>
+	{/if}
+{/snippet}
+
+{#if compact}
+	<div class="row" class:done>
+		<a href="/goal">
+			<Icon name="flag" size={20} />
+			<span class="row-text">{title}<span class="row-line">{eyebrow}</span></span>
+		</a>
+		{@render tick()}
+	</div>
+{:else}
+	<div class="goal-card" class:highlighted class:done>
+		<GlassSurface radius={28} squish lit />
+		<a class="cover" href="/goal" aria-label="{label ?? 'Your goal'}: {title}"></a>
+		<div class="body">
+			<span class="motif"><IconEtching icon="flag" /></span>
+			<span class="when caption-label">{eyebrow}</span>
+			<span class="title">{title}</span>
+			<span class="footer">
+				<span class="line">{line}</span>
+				{@render tick()}
+			</span>
+		</div>
+	</div>
+{/if}
+
+<style>
+	.goal-card {
+		--highlight-speed: 450ms;
+		position: relative;
+		height: 100%;
+		border-radius: var(--radius-card);
+		-webkit-touch-callout: none;
+	}
+
+	/* The whole card opens the goal; only the tick takes its own taps (as TaskCard). */
+	.cover {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		border-radius: inherit;
+	}
+
+	.body {
+		position: relative;
+		z-index: 2;
+		pointer-events: none;
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		padding: 18px 22px 16px;
+		border-radius: inherit;
+		box-shadow:
+			inset 0 0 0 var(--hairline) var(--colour-separator),
+			var(--glass-highlight);
+	}
+
+	.motif {
+		position: absolute;
+		top: 18px;
+		right: 20px;
+		z-index: -1;
+		width: 76px;
+	}
+
+	.highlighted .motif {
+		--motif-colour: var(--colour-accent);
+		--motif-opacity: 0.12;
+	}
+
+	.body::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		background: linear-gradient(180deg, var(--colour-accent-soft), transparent 70%);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
+		opacity: 0;
+		transition: opacity var(--highlight-speed) var(--ease-out);
+	}
+
+	.highlighted .body::before {
+		opacity: 1;
+	}
+
+	.when {
+		transition: color var(--highlight-speed) var(--ease-out);
+	}
+
+	.highlighted .when {
+		color: var(--colour-accent);
+	}
+
+	.title {
+		margin-top: 10px;
+		font-family: var(--font-display);
+		font-size: var(--text-page-title);
+		line-height: 1.1;
+		font-weight: var(--weight-display-l);
+		letter-spacing: var(--tracking-display-l);
+		overflow-wrap: anywhere;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-m);
+		margin-top: auto;
+		padding-top: 12px;
+	}
+
+	.line {
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	form {
+		flex: none;
+		margin: 0;
+		pointer-events: auto;
+	}
+
+	.done-button {
+		display: grid;
+		place-items: center;
+		width: var(--tap-target);
+		height: var(--tap-target);
+		border: 1.5px solid var(--colour-accent-edge);
+		border-radius: 50%;
+		background: var(--colour-well);
+		color: var(--colour-accent);
+		transition: transform var(--duration-release) var(--spring-gentle);
+	}
+
+	.done-button:global([data-pressed]) {
+		transform: scale(0.88);
+		transition-duration: var(--duration-press);
+	}
+
+	.done .done-button {
+		background: var(--colour-accent);
+		color: var(--colour-on-accent);
+	}
+
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 52px;
+		margin-bottom: 8px;
+		padding: 0 6px 0 16px;
+		border-radius: var(--radius-field);
+		background: var(--colour-fill);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
+	}
+
+	.row a {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 12px;
+		min-width: 0;
+		min-height: 52px;
+		color: var(--colour-text);
+		text-decoration: none;
+	}
+
+	.row a > :global(svg) {
+		flex: none;
+		color: var(--colour-accent);
+	}
+
+	.row-line {
+		display: block;
+		font-size: var(--text-caption);
+		color: var(--colour-text-muted);
+	}
+</style>

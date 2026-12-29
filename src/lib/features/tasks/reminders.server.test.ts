@@ -109,7 +109,7 @@ describe('sendDueReminders', () => {
 						],
 						error: null
 					}
-				: { error: null }
+				: { data: [], error: null }
 		);
 		const send = vi.fn(
 			async (url: string) => new Response(null, { status: url.includes('gone') ? 410 : 201 })
@@ -119,6 +119,30 @@ describe('sendDueReminders', () => {
 		expect(rpc).toHaveBeenCalledWith('drop_push_subscription', {
 			endpoint: 'https://fcm.googleapis.com/fcm/send/gone'
 		});
+	});
+
+	it('sends goal reminders along with them, and still sends tasks if goals can’t be read', async () => {
+		const send = vi.fn(async () => new Response(null, { status: 201 }));
+		rpc.mockImplementation(async (name: string) =>
+			name === 'claim_goal_reminders'
+				? {
+						data: [
+							{ ...row('https://web.push.apple.com/goal'), kind: 'goal_reminder', detail: '1:3' }
+						],
+						error: null
+					}
+				: { data: [row('https://web.push.apple.com/task')], error: null }
+		);
+		expect(await sendDueReminders(send as unknown as typeof fetch)).toEqual({ pushes: 2 });
+
+		send.mockClear();
+		rpc.mockImplementation(async (name: string) =>
+			name === 'claim_goal_reminders'
+				? { data: null, error: { message: 'no goals' } }
+				: { data: [row('https://web.push.apple.com/task')], error: null }
+		);
+		await expect(sendDueReminders(send as unknown as typeof fetch)).rejects.toThrow('no goals');
+		expect(send).toHaveBeenCalledTimes(1);
 	});
 
 	it('fails loudly when the database does, so the log shows it', async () => {

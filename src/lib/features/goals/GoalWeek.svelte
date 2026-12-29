@@ -1,0 +1,182 @@
+<script lang="ts">
+	/**
+	 * This week's seven days, Monday first: tap one to say you did it, tap again to take it back.
+	 * Days still to come can't be ticked, and a day the app counted by itself (a workout, a
+	 * dinner) stays counted. A week can be taken off, so a holiday or the flu isn't a miss.
+	 */
+	import { enhance } from '$app/forms';
+	import Icon from '#lib/ui/Icon.svelte';
+	import { save, SaveEach } from '#lib/ui/save.svelte.js';
+	import { addDays, formatDayLabel } from '#lib/time.js';
+	import { thisWeek, type Goal } from './goal.js';
+	import { canTick, countLine, DAY_NAMES, weekLine, WEEK_ORDER } from './words.js';
+
+	let { goal, today }: { goal: Goal; today: string } = $props();
+
+	// Ticked straight away; taps on the same day reach the server in order.
+	const ticks = new SaveEach<boolean>({
+		serial: true,
+		optimistic: ({ formData }) => formData.get('done') === 'yes'
+	});
+	const resting = save();
+
+	const monday = $derived(thisWeek(goal, today).monday);
+	const days = $derived(
+		WEEK_ORDER.map((weekday, index) => {
+			const date = addDays(monday, index);
+			const done = ticks.pending(date) ?? goal.days.includes(date);
+			return {
+				date,
+				done,
+				name: DAY_NAMES[weekday],
+				usual: goal.weekdays.includes(weekday),
+				counted: goal.days.includes(date) && !goal.ticked.includes(date),
+				open: canTick(goal, date, today)
+			};
+		})
+	);
+	/** The goal as it stands with the taps still on their way. */
+	const live = $derived({
+		...goal,
+		days: [
+			...goal.days.filter((day) => day < monday),
+			...days.filter((day) => day.done).map((day) => day.date)
+		]
+	});
+	const week = $derived(thisWeek(live, today));
+</script>
+
+<section aria-labelledby="week-heading">
+	<div class="section-heading-row">
+		<h2 id="week-heading" class="section-label section-heading">This week</h2>
+		<span class="count">{countLine(week.done, week.times)}</span>
+	</div>
+	<ul class="days">
+		{#each days as day (day.date)}
+			<li>
+				<span class="name" class:usual={day.usual} aria-hidden="true">{day.name}</span>
+				{#if day.open && !day.counted}
+					<form method="POST" action="?/tick" use:enhance={ticks.for(day.date)}>
+						<input type="hidden" name="goalId" value={goal.id} />
+						<input type="hidden" name="day" value={day.date} />
+						<input type="hidden" name="done" value={day.done ? 'no' : 'yes'} />
+						<button
+							class="day"
+							class:done={day.done}
+							data-haptic
+							aria-pressed={day.done}
+							aria-label="{formatDayLabel(day.date, today)}, {goal.step}"
+						>
+							{#if day.done}<Icon name="check" size={18} />{:else}{Number(day.date.slice(8))}{/if}
+						</button>
+					</form>
+				{:else}
+					<span
+						class="day still"
+						class:done={day.done}
+						role="img"
+						aria-label="{formatDayLabel(day.date, today)}{day.done ? ', done' : ''}"
+					>
+						{#if day.done}<Icon name="check" size={18} />{:else}{Number(day.date.slice(8))}{/if}
+					</span>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+	<p class="line" aria-live="polite">{weekLine(live, today)}</p>
+	{#if week.state === 'now' || week.state === 'off'}
+		<form method="POST" action="?/rest" use:enhance={resting.enhance}>
+			<input type="hidden" name="goalId" value={goal.id} />
+			<input type="hidden" name="off" value={week.state === 'off' ? 'no' : 'yes'} />
+			<button class="button-quiet rest" disabled={resting.busy}
+				>{week.state === 'off' ? 'Back on this week' : 'Take this week off'}</button
+			>
+		</form>
+	{/if}
+</section>
+
+<style>
+	.count {
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
+	}
+
+	.days {
+		display: grid;
+		grid-template-columns: repeat(7, 1fr);
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	form {
+		margin: 0;
+	}
+
+	li form {
+		width: 100%;
+	}
+
+	.name {
+		font-size: var(--text-caption);
+		color: var(--colour-text-muted);
+	}
+
+	/* A usual day. */
+	.name.usual {
+		color: var(--colour-accent);
+		font-weight: var(--weight-strong);
+	}
+
+	.day {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		max-width: 48px;
+		min-height: var(--tap-target);
+		margin: 0 auto;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: var(--colour-fill);
+		box-shadow: inset 0 0 0 1.5px var(--colour-accent-edge);
+		font-size: var(--text-small);
+		color: var(--colour-text);
+		transition: transform var(--duration-release) var(--spring-gentle);
+	}
+
+	.day:global([data-pressed]) {
+		transform: scale(0.9);
+		transition-duration: var(--duration-press);
+	}
+
+	.day.still {
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
+		color: var(--colour-text-faint);
+	}
+
+	.day.done {
+		background: var(--colour-accent);
+		box-shadow: none;
+		color: var(--colour-on-accent);
+	}
+
+	.line {
+		margin: var(--space-m) 0 0;
+		color: var(--colour-text-muted);
+	}
+
+	.rest {
+		margin-left: -4px;
+		min-height: var(--tap-target);
+	}
+</style>

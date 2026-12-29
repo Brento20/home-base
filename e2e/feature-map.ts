@@ -220,6 +220,15 @@ export const PAGES: MapPage[] = [
 
 	// You
 	{ route: '/profile', area: 'You', name: 'You and friends', reach: 'link' },
+	{ route: '/goal', area: 'You', name: 'Your goal for the year', reach: 'link' },
+	{ route: '/goal/new', area: 'You', name: 'Setting a goal', reach: 'link' },
+	{
+		route: '/goal/edit',
+		area: 'You',
+		name: 'Changing a goal',
+		reach: 'after',
+		note: 'Edit on the goal, once one is set; before that it goes to Your goal'
+	},
 	{ route: '/profile/edit', area: 'You', name: 'Edit profile', reach: 'link' },
 	{ route: '/profile/details', area: 'You', name: 'Details and account', reach: 'link' },
 	{ route: '/account/password', area: 'You', name: 'Change password', reach: 'link' },

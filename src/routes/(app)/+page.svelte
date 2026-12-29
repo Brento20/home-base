@@ -1,5 +1,7 @@
 <script lang="ts">
 	import FeedSection from '#lib/features/feed/FeedSection.svelte';
+	import { GOALS_READY } from '#lib/features/goals/goal.js';
+	import GoalInvite from '#lib/features/goals/GoalInvite.svelte';
 	import ScoreAvatars from '#lib/features/points/ScoreAvatars.svelte';
 	import HomeShortcuts from '#lib/features/today/HomeShortcuts.svelte';
 	import ComingUp from '#lib/features/today/ComingUp.svelte';
@@ -134,12 +136,16 @@
 				letterbox={today.letterbox}
 				baoyu={today.baoyu}
 				binchicken={today.binchicken}
+				goal={today.goal}
 				me={data.me.id}
 				people={data.household.members}
 				today={data.today}
 				limit={display.todayCardLimit === 'all' ? null : display.todayCardLimit}
 				layout={display.todayCardLayout}
 			/>
+			{#if GOALS_READY && today.goalInvite && !today.start}<GoalInvite
+					year={today.goalInvite}
+				/>{/if}
 			{#if today.nudge && display.settleNudge}
 				<SettleNudge
 					nudge={today.nudge}
@@ -167,6 +173,14 @@
 		message="Ticked off: {form.ticked.title}"
 		action="?/undoTask"
 		fields={{ taskId: form.ticked.id }}
+	/>
+{/if}
+{#if form && 'goalTicked' in form && form.goalTicked}
+	<UndoToast
+		key="{form.goalTicked.id}-{form.goalTicked.day}"
+		message="Done for today"
+		action="?/undoGoal"
+		fields={{ goalId: form.goalTicked.id, day: form.goalTicked.day }}
 	/>
 {/if}
 
