@@ -20,9 +20,12 @@
 	} from '#lib/features/goals/goal.js';
 	import Daruma from '#lib/features/goals/Daruma.svelte';
 	import GoalHero from '#lib/features/goals/GoalHero.svelte';
+	import GoalMoney from '#lib/features/goals/GoalMoney.svelte';
 	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
 	import GoalYear from '#lib/features/goals/GoalYear.svelte';
 	import LookBack from '#lib/features/goals/LookBack.svelte';
+	import { themeOf } from '#lib/features/goals/helpers.js';
+	import Support from '#lib/features/goals/Support.svelte';
 	import Reached from '#lib/features/goals/Reached.svelte';
 	import { endOf, monthName, weekLine, yearLine } from '#lib/features/goals/words.js';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
@@ -30,12 +33,13 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	const empty = pick(GOALS.empty);
 	const goal = $derived(data.goal);
 	const started = $derived(Boolean(goal && hasStarted(goal, data.today)));
 	const over = $derived(Boolean(goal && isOver(goal, data.today)));
+	const theme = $derived(goal ? themeOf(goal) : null);
 	const reached = $derived(Boolean(goal?.reachedOn));
 
 	// Straight from setting it, the first eye is painted as you watch.
@@ -102,12 +106,15 @@
 			<GoalWeek {goal} today={data.today} />
 		{/if}
 
+		<GoalMoney {goal} today={data.today} problem={form?.savings} />
+
 		{#if goal.milestone && goal.milestoneBy && !over && !reached}
 			<section aria-labelledby="stop-heading">
 				<h2 id="stop-heading" class="section-label section-heading">
 					By {endOf(goal.milestoneBy)}
 				</h2>
 				<p>{goal.milestone}</p>
+				{#if goal.treat}<p class="muted">Then: {goal.treat}</p>{/if}
 				{#if milestoneDue(goal, data.today) && !due}
 					<a class="button-secondary" href="/goal/edit?year={goal.year}">Pick the next stop</a>
 				{/if}
@@ -135,6 +142,8 @@
 		<GoalYear {goal} today={data.today} />
 
 		{#if started}<Reached {goal} onpaint={(value) => (painting = value)} />{/if}
+
+		{#if theme && !over}<Support {theme} />{/if}
 
 		{#if goal.checkIns.length}
 			<section aria-labelledby="back-heading">

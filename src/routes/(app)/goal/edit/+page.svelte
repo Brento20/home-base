@@ -17,6 +17,8 @@
 	submitLabel="Save"
 	goalId={data.goal.id}
 	values={data.goal}
+	year={data.goal.year}
+	startsOn={data.from}
 	stopBy={data.stopBy}
 	errors={form && 'errors' in form ? form.errors : undefined}
 />

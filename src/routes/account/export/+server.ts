@@ -66,10 +66,11 @@ const TABLES = [
 	'training_blocks',
 	'hevy_workouts',
 	'health_samples',
-	// Your own: goals, the days you ticked and your look backs.
+	// Your own: goals, the days you ticked, your look backs and your savings pot.
 	'goals',
 	'goal_days',
-	'goal_check_ins'
+	'goal_check_ins',
+	'goal_savings'
 ] as const;
 
 export const GET: RequestHandler = async ({ locals }) => {

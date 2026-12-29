@@ -15,7 +15,9 @@ const {
 	homeGoals,
 	myGoals,
 	reachGoal,
+	removeSaving,
 	restGoal,
+	saveUp,
 	tickGoal,
 	updateGoal
 } = await import('./goals.server.js');
@@ -64,6 +66,17 @@ describe('a goal through the year', () => {
 		expect((await homeGoals(locals))[0].reached).toBe(true);
 		await reachGoal(locals, id, false);
 		expect((await myGoals(locals))[0].reachedOn).toBeNull();
+
+		// A pot: in, out, never below nothing, and never on Home though the goal is shared.
+		await updateGoal(locals, id, { ...input, shared: true, potCents: 500_000 });
+		expect(await saveUp(locals, id, 10_000)).toBeNull();
+		expect(await saveUp(locals, id, -20_000)).toMatch(/isn’t that much/);
+		expect(await saveUp(locals, id, -4_000)).toBeNull();
+		const [{ savings }] = await myGoals(locals);
+		expect(savings.map((entry) => entry.cents)).toEqual([-4_000, 10_000]);
+		await removeSaving(locals, id, savings[0].id);
+		expect((await myGoals(locals))[0].savings).toHaveLength(1);
+		expect(JSON.stringify(await homeGoals(locals))).not.toMatch(/cents|pot|kept|savings/i);
 
 		await deleteGoal(locals, id);
 		expect(await myGoals(locals)).toEqual([]);

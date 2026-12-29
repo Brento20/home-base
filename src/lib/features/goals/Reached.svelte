@@ -29,6 +29,7 @@
 </script>
 
 <section aria-labelledby={goal.reachedOn ? undefined : 'reached-heading'}>
+	{#if goal.reachedOn && goal.treat}<p>Now for the good bit: {goal.treat}</p>{/if}
 	{#if !goal.reachedOn}
 		<h2 id="reached-heading" class="section-label section-heading">Got there?</h2>
 		<p>Whenever you’d say you’ve done it. Weeks and ticks don’t decide.</p>

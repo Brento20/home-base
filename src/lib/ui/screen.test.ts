@@ -55,7 +55,8 @@ const groups = [
 ];
 const money = (): Pieces => ({
 	'money:groups': groups,
-	'money:personal': { id: 'mine', monthCents: 1200 }
+	'money:personal': { id: 'mine', monthCents: 1200 },
+	'goals:mine': null
 });
 
 describe('screen', () => {
@@ -69,9 +70,9 @@ describe('screen', () => {
 		const { fetcher, calls } = server(money, 5);
 		const data = await screen(event('/money', fetcher), 'money');
 		expect(data).toEqual({
-			screen: { groups: [groups[0]], personal: { id: 'mine', monthCents: 1200 } }
+			screen: { groups: [groups[0]], personal: { id: 'mine', monthCents: 1200 }, goal: null }
 		});
-		expect(calls).toEqual([['money:groups', 'money:personal']]);
+		expect(calls).toEqual([['goals:mine', 'money:groups', 'money:personal']]);
 	});
 
 	it('back to a tab a moment later: from the phone, nothing sent', async () => {
@@ -86,7 +87,8 @@ describe('screen', () => {
 		let cents = 1200;
 		const { fetcher, calls } = server(() => ({
 			'money:groups': groups,
-			'money:personal': { id: 'mine', monthCents: cents }
+			'money:personal': { id: 'mine', monthCents: cents },
+			'goals:mine': null
 		}));
 		await screen(event('/money', fetcher), 'money');
 		await queryClient.invalidateQueries({ refetchType: 'none' });
@@ -111,7 +113,8 @@ describe('screen', () => {
 		let cents = 1200;
 		const { fetcher } = server(() => ({
 			'money:groups': groups,
-			'money:personal': { id: 'mine', monthCents: cents }
+			'money:personal': { id: 'mine', monthCents: cents },
+			'goals:mine': null
 		}));
 		await screen(event('/money', fetcher), 'money');
 		cents = 3400;
@@ -128,6 +131,7 @@ describe('screen', () => {
 			'lists:active': [],
 			scores: { week: [], allTime: [] },
 			'money:groups': [],
+			'goals:mine': null,
 			start: null,
 			notes: [],
 			notifications: [],

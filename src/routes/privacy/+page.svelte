@@ -159,7 +159,9 @@
 			<li>
 				Your goal for the year, if you set one: the goal, why it matters to you, the small step and
 				how often, your usual days and reminder time, the days you’ve done it, weeks off, your
-				monthly look backs and notes, and the day you got there.
+				monthly look backs and notes, how you’ll celebrate, and the day you got there. If you use
+				them, a savings target with what you’ve put in or taken out, and what a usual night costs
+				you.
 			</li>
 		</ul>
 
@@ -251,8 +253,8 @@
 			exceptions. Money in a group (and its receipts) is seen by the people in that group. Your own
 			spending, your work marks and your goals are seen only by you. If you turn on Share with home
 			for a goal, the people you live with see the goal, its step, how many times you’ve done it
-			this week and whether you’ve got there, and never why, your notes or which days. Your
-			notifications and your phones’ notification settings are yours alone.
+			this week and whether you’ve got there, and never why, your notes, which days or any money.
+			Your notifications and your phones’ notification settings are yours alone.
 		</p>
 		<p>
 			Notes marked secret are hidden behind dots on screen and locked (encrypted) before they reach
@@ -322,7 +324,7 @@
 			</li>
 			<li>
 				<strong>Help me shape it</strong> (setting a goal): the words you typed. Nothing else about you,
-				and never your progress.
+				and never your progress or your savings.
 			</li>
 			<li><strong>Scan a receipt:</strong> the photo or PDF you pick.</li>
 			<li>

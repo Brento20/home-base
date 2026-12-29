@@ -97,6 +97,13 @@ export function yearLine(goal: Goal, { good, of }: { good: number; of: number })
 		: 'A dot for every week, filled in as you go';
 }
 
+/** "4 nights your way this month": only ever what was done. Null when there's nothing yet. */
+export function monthLine(goal: Goal, today: string): string | null {
+	const month = today.slice(0, 7);
+	const done = goal.days.filter((day) => day.startsWith(month) && day <= today).length;
+	return done ? `${done} ${done === 1 ? 'night' : 'nights'} your way this month.` : null;
+}
+
 /** Whether today is in the week a day belongs to, so it can still be ticked or unticked. */
 export const canTick = (goal: Goal, day: string, today: string) =>
 	day <= today &&

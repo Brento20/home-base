@@ -29,6 +29,12 @@ export interface CheckIn {
 	note: string;
 }
 
+export interface Saving {
+	id: string;
+	cents: number;
+	on: string;
+}
+
 export interface Goal {
 	id: string;
 	year: number;
@@ -52,6 +58,14 @@ export interface Goal {
 	shared: boolean;
 	/** The day they got there and painted the Daruma's second eye, or null. */
 	reachedOn: string | null;
+	/** What they're saving up to, or null (helpers.ts). */
+	potCents: number | null;
+	/** What a usual night costs, for the money kept tally, or null. */
+	keptCents: number | null;
+	/** How they'll celebrate. */
+	treat: string;
+	/** Money put in the pot, or taken out (below zero), newest first. */
+	savings: Saving[];
 	/** Every day that counts, ticked or done elsewhere in the app. */
 	days: string[];
 	/** The ones ticked by hand, which can be unticked. */
@@ -77,6 +91,10 @@ export const STEP_MAX = 120;
 export const WHY_MAX = 300;
 export const MILESTONE_MAX = 160;
 export const NOTE_MAX = 500;
+export const TREAT_MAX = 120;
+/** The most a pot can hold, and the most a usual night can cost. The database holds the same. */
+export const POT_MAX_CENTS = 100_000_000;
+export const KEPT_MAX_CENTS = 1_000_000;
 
 const yearOf = (date: string) => Number(date.slice(0, 4));
 const monthOf = (date: string) => Number(date.slice(5, 7));

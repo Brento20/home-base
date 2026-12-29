@@ -12,7 +12,8 @@ export const _read = (async ({ locals }) => {
 	const today = todayISO();
 	const year = goalYearFor(today);
 	if ((await myGoals(locals)).some((goal) => goal.year === year)) redirect(303, '/goal');
-	return { year, stopBy: milestoneDate(startFor(year, today)) };
+	const startsOn = startFor(year, today);
+	return { year, startsOn, stopBy: milestoneDate(startsOn) };
 }) satisfies PageServerLoad;
 
 export const actions: Actions = {
@@ -31,6 +32,7 @@ export const actions: Actions = {
 			.slice(0, 300);
 		if (!aiConfigured || !text) return { assist: 'failed' as const };
 		const draft = await draftGoal(text);
+		if (draft === 'care') return { assist: 'failed' as const, care: true };
 		if (!draft) return { assist: 'failed' as const };
 		return { assist: 'filled' as const, draft };
 	}

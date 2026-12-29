@@ -144,13 +144,15 @@ export const SCREENS = {
 		})
 	},
 	money: {
-		keys: (): DataKey[] => ['money:groups', 'money:personal'],
+		keys: (): DataKey[] => ['money:groups', 'money:personal', 'goals:mine'],
 		streams: ['screen'] as const,
 		guess: () => ({}),
 		compose: (pieces: Pieces) => ({
 			screen: {
 				groups: piece(pieces, 'money:groups').filter((group) => !group.personal),
-				personal: piece(pieces, 'money:personal')
+				personal: piece(pieces, 'money:personal'),
+				// For a goal's savings pot or money kept, which only its owner sees.
+				goal: mainGoal(piece(pieces, 'goals:mine')?.goals ?? [], todayISO())
 			}
 		})
 	},

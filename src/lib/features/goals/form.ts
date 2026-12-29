@@ -1,11 +1,15 @@
 /** Reading the goal form: setting one, and changing it later. */
+import { parseMoney } from '#lib/features/expenses/money.js';
 import { isValidTime } from '#lib/time.js';
 import type { FieldErrors } from '#lib/types.js';
 import {
 	COUNTS,
+	KEPT_MAX_CENTS,
 	MILESTONE_MAX,
+	POT_MAX_CENTS,
 	STEP_MAX,
 	TITLE_MAX,
+	TREAT_MAX,
 	WHY_MAX,
 	type Counts,
 	type Goal
@@ -13,9 +17,21 @@ import {
 
 export type GoalInput = Pick<
 	Goal,
-	'title' | 'why' | 'step' | 'times' | 'counts' | 'weekdays' | 'remindAt' | 'milestone' | 'shared'
+	| 'title'
+	| 'why'
+	| 'step'
+	| 'times'
+	| 'counts'
+	| 'weekdays'
+	| 'remindAt'
+	| 'milestone'
+	| 'treat'
+	| 'potCents'
+	| 'keptCents'
+	| 'shared'
 >;
-type GoalField = 'title' | 'why' | 'step' | 'times' | 'remindAt' | 'milestone';
+export type GoalField =
+	'title' | 'why' | 'step' | 'times' | 'remindAt' | 'milestone' | 'treat' | 'pot' | 'kept';
 
 export const EMPTY_GOAL: GoalInput = {
 	title: '',
@@ -26,6 +42,9 @@ export const EMPTY_GOAL: GoalInput = {
 	weekdays: [],
 	remindAt: null,
 	milestone: '',
+	treat: '',
+	potCents: null,
+	keptCents: null,
 	shared: false
 };
 
@@ -43,6 +62,9 @@ export function parseGoalForm(form: FormData) {
 			.sort(),
 		remindAt: text('remindAt') || null,
 		milestone: text('milestone'),
+		treat: text('treat'),
+		potCents: text('pot') ? parseMoney(text('pot')) : null,
+		keptCents: text('kept') ? parseMoney(text('kept')) : null,
 		shared: form.getAll('shared').includes('on')
 	};
 
@@ -58,6 +80,14 @@ export function parseGoalForm(form: FormData) {
 	if (input.remindAt && !isValidTime(input.remindAt))
 		errors.remindAt = 'That time doesn’t look right.';
 	if (input.milestone.length > MILESTONE_MAX) errors.milestone = long(MILESTONE_MAX);
+
+	if (input.treat.length > TREAT_MAX) errors.treat = long(TREAT_MAX);
+	const amount = (field: 'pot' | 'kept', cents: number | null, max: number) => {
+		if (text(field) && (cents === null || cents < 100 || cents > max))
+			errors[field] = 'That amount doesn’t look right.';
+	};
+	amount('pot', input.potCents, POT_MAX_CENTS);
+	amount('kept', input.keptCents, KEPT_MAX_CENTS);
 
 	return { input, errors, valid: Object.keys(errors).length === 0 };
 }

@@ -18,8 +18,16 @@
 	import SaveDock from '#lib/ui/SaveDock.svelte';
 	import { formatTimeOfDay, isValidTime } from '#lib/time.js';
 	import type { FieldErrors } from '#lib/types.js';
-	import type { GoalInput } from './form.js';
-	import { MILESTONE_MAX, STEP_MAX, TITLE_MAX, WHY_MAX, type Counts } from './goal.js';
+	import {
+		centsToInput,
+		currencySymbol,
+		formatMoneyShort,
+		parseMoney
+	} from '#lib/features/expenses/money.js';
+	import type { GoalField, GoalInput } from './form.js';
+	import { MILESTONE_MAX, STEP_MAX, TITLE_MAX, TREAT_MAX, WHY_MAX, type Counts } from './goal.js';
+	import { potOf, themeOf } from './helpers.js';
+	import Support from './Support.svelte';
 	import Daruma from './Daruma.svelte';
 	import { IDEAS } from './ideas.js';
 	import { DAY_NAMES, daysLine, endOf, timesAWeek, WEEK_ORDER } from './words.js';
@@ -32,11 +40,14 @@
 		values: GoalInput;
 		/** The day the next stop is for. */
 		stopBy: string;
-		errors?: FieldErrors<'title' | 'why' | 'step' | 'times' | 'remindAt' | 'milestone'>;
+		errors?: FieldErrors<GoalField>;
 		message?: string | null;
 		guided?: boolean;
 		/** What the AI helper came back with, to fill in. */
-		draft?: Partial<GoalInput> | null;
+		draft?: (Partial<GoalInput> & { money?: boolean }) | null;
+		/** The year it's for, and the day it starts. */
+		year: number;
+		startsOn: string;
 		/** The AI helper, over the goal question. */
 		assist?: Snippet;
 		/** The goal being changed. */
@@ -54,6 +65,8 @@
 		message = null,
 		guided = false,
 		draft = null,
+		year,
+		startsOn,
 		assist,
 		goalId
 	}: Props = $props();
@@ -68,13 +81,28 @@
 	let weekdays = $state([...start.weekdays]);
 	let remindAt = $state(start.remindAt ?? '');
 	let milestone = $state(start.milestone);
+	let treat = $state(start.treat);
+	const box = (cents: number | null) => (cents ? centsToInput(cents).replace(/\.00$/, '') : '');
+	let pot = $state(box(start.potCents));
+	let kept = $state(box(start.keptCents));
 	let shared = $state(start.shared);
 	let sure = $state('');
 
-	const STEPS = ['idea', 'goal', 'step', 'when', 'stop', 'sure'] as const;
-	type Step = (typeof STEPS)[number];
+	const ALL = ['idea', 'goal', 'step', 'money', 'when', 'stop', 'sure'] as const;
+	type Step = (typeof ALL)[number];
+	const picked = $derived(IDEAS.find((entry) => entry.id === idea));
+	/** The money question, only for a goal it suits. */
+	const asksMoney = $derived(
+		Boolean(picked?.money || idea === 'own' || draft?.money || pot || kept)
+	);
+	const STEPS = $derived(ALL.filter((name) => name !== 'money' || asksMoney));
+	const theme = $derived(themeOf({ title, step }));
+	const potCents = $derived(parseMoney(pot));
+	const weekly = $derived(
+		potOf({ potCents, savings: [], year, startsOn }, startsOn)?.weekly ?? null
+	);
 	const question = Object.fromEntries(
-		STEPS.map((name) => [name, pick(GOALS.questions[name])])
+		ALL.map((name) => [name, pick(GOALS.questions[name])])
 	) as Record<Step, string>;
 	let at = $state(0);
 	let enhanced = $state(false);
@@ -108,6 +136,8 @@
 			step = filled.step ?? step;
 			times = String(filled.times ?? times);
 			milestone = filled.milestone ?? milestone;
+			pot = filled.potCents ? box(filled.potCents) : pot;
+			kept = filled.keptCents ? box(filled.keptCents) : kept;
 			counts = 'taps';
 		});
 	});
@@ -119,7 +149,10 @@
 		step: 'step',
 		times: 'step',
 		remindAt: 'when',
-		milestone: 'stop'
+		milestone: 'stop',
+		treat: 'stop',
+		pot: 'money',
+		kept: 'money'
 	};
 	$effect(() => {
 		const wrong = Object.keys(errors)[0];
@@ -275,6 +308,19 @@
 				<span class="field-hint">Small enough to do tired, busy or in the rain.</span>
 				{#if errors.step}<span class="field-error">{errors.step}</span>{/if}
 			</label>
+			{#if picked?.steps}
+				<div class="suggestions" role="group" aria-label="Or pick one">
+					{#each picked.steps as other (other)}
+						<button
+							type="button"
+							class="suggestion"
+							aria-pressed={step === other}
+							onclick={() => (step = other)}>{other}</button
+						>
+					{/each}
+				</div>
+			{/if}
+			{#if theme}<Support {theme} />{/if}
 			<fieldset class="field">
 				<legend class="field-label">How many times a week?</legend>
 				<div class="days">
@@ -317,6 +363,53 @@
 					>
 				{/if}
 			</fieldset>
+		</div>
+	</fieldset>
+
+	<fieldset class:hidden={!shown('money')}>
+		{#if guided}<legend class="question">{question.money}</legend>{/if}
+		<div class="fields">
+			<label class="field">
+				<span class="field-label">I’m saving up to (optional)</span>
+				<span class="money-input">
+					<span class="currency" aria-hidden="true">{currencySymbol()}</span>
+					<input
+						class="field-input"
+						name="pot"
+						inputmode="decimal"
+						bind:value={pot}
+						autocomplete="off"
+						aria-invalid={errors.pot ? 'true' : undefined}
+					/>
+				</span>
+				<span class="field-hint" aria-live="polite"
+					>{weekly ? `About ${formatMoneyShort(weekly)} a week by the end of December. ` : ''}Adds a
+					savings pot to Money that you fill in as you go.</span
+				>
+				{#if errors.pot}<span class="field-error">{errors.pot}</span>{/if}
+			</label>
+			<label class="field">
+				<span class="field-label">Each time I skip it, I keep about (optional)</span>
+				<span class="money-input">
+					<span class="currency" aria-hidden="true">{currencySymbol()}</span>
+					<input
+						class="field-input"
+						name="kept"
+						inputmode="decimal"
+						bind:value={kept}
+						autocomplete="off"
+						aria-invalid={errors.kept ? 'true' : undefined}
+					/>
+				</span>
+				<span class="field-hint"
+					>What a usual night out, round or takeaway costs you. Each tick adds it to a tally of
+					money kept.</span
+				>
+				{#if errors.kept}<span class="field-error">{errors.kept}</span>{/if}
+			</label>
+			<p class="field-hint just-you">
+				Only you ever see these, even if you share the goal with home.
+			</p>
 		</div>
 	</fieldset>
 
@@ -367,22 +460,37 @@
 
 	<fieldset class:hidden={!shown('stop')}>
 		{#if guided}<legend class="question">{question.stop}</legend>{/if}
-		<label class="field">
-			<span class="field-label">By {endOf(stopBy)}, I’d like to (optional)</span>
-			<input
-				class="field-input"
-				name="milestone"
-				bind:value={milestone}
-				placeholder={GOALS.stops[0]}
-				maxlength={MILESTONE_MAX}
-				autocomplete="off"
-				aria-invalid={errors.milestone ? 'true' : undefined}
-			/>
-			<span class="field-hint"
-				>Just the next few months. Once you’re there, we’ll ask where to next.</span
-			>
-			{#if errors.milestone}<span class="field-error">{errors.milestone}</span>{/if}
-		</label>
+		<div class="fields">
+			<label class="field">
+				<span class="field-label">By {endOf(stopBy)}, I’d like to (optional)</span>
+				<input
+					class="field-input"
+					name="milestone"
+					bind:value={milestone}
+					placeholder={GOALS.stops[0]}
+					maxlength={MILESTONE_MAX}
+					autocomplete="off"
+					aria-invalid={errors.milestone ? 'true' : undefined}
+				/>
+				<span class="field-hint"
+					>Just the next few months. Once you’re there, we’ll ask where to next.</span
+				>
+				{#if errors.milestone}<span class="field-error">{errors.milestone}</span>{/if}
+			</label>
+			<label class="field">
+				<span class="field-label">And to celebrate, I’ll (optional)</span>
+				<input
+					class="field-input"
+					name="treat"
+					bind:value={treat}
+					placeholder={GOALS.treat}
+					maxlength={TREAT_MAX}
+					autocomplete="off"
+					aria-invalid={errors.treat ? 'true' : undefined}
+				/>
+				{#if errors.treat}<span class="field-error">{errors.treat}</span>{/if}
+			</label>
+		</div>
 	</fieldset>
 
 	{#if guided}
@@ -439,7 +547,8 @@
 		<span>
 			Share with home
 			<span class="sub"
-				>Everyone at home sees the goal, the step and your week. Off, it’s just you.</span
+				>Off, it’s just you. On, everyone at home sees the goal, the step and your week, but never
+				money.</span
 			>
 		</span>
 		<input
@@ -531,6 +640,35 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
+	}
+
+	.suggestions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-s);
+	}
+
+	.suggestion {
+		min-height: var(--tap-target);
+		padding: 8px 16px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: var(--colour-fill);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
+		color: var(--colour-text);
+		font: inherit;
+		font-size: var(--text-small);
+		text-align: left;
+	}
+
+	.suggestion[aria-pressed='true'] {
+		background: var(--colour-accent-soft);
+		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
+		color: var(--colour-accent);
+	}
+
+	.just-you {
+		margin: 0;
 	}
 
 	.days {

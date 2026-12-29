@@ -13,7 +13,11 @@ export const _read = (async ({ locals, url }) => {
 	const goal = year ? goals.find((entry) => entry.year === year) : mainGoal(goals, today);
 	if (!goal) redirect(303, '/goal');
 	const from = today > goal.startsOn ? today : goal.startsOn;
-	return { goal, stopBy: milestoneDue(goal, today) ? milestoneDate(from) : goal.milestoneBy! };
+	return {
+		goal,
+		from,
+		stopBy: milestoneDue(goal, today) ? milestoneDate(from) : goal.milestoneBy!
+	};
 }) satisfies PageServerLoad;
 
 export const actions: Actions = {

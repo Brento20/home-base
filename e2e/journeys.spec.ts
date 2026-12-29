@@ -2411,3 +2411,51 @@ test('A goal: set one step at a time, see it on Today, share it, ease it off, le
 	await expect(card).toHaveCount(0);
 	expect(errors).toEqual([]);
 });
+
+test('A goal with money: a savings pot only you can see, even once it’s shared', async ({
+	page
+}) => {
+	const errors = watchErrors(page);
+	await open(page, '/goal/new');
+	await page.waitForLoadState('networkidle');
+	const next = page.getByRole('button', { name: 'Next' });
+	await page.getByText('Save up').click();
+	await next.click();
+	await page.locator('#goal-title').fill(`Japan ${run}`);
+	await next.click();
+	await page.getByRole('button', { name: 'Bring lunch from home' }).click();
+	await expect(page.getByLabel('One small step')).toHaveValue('Bring lunch from home');
+	await next.click();
+	await page.getByLabel(/^I’m saving up to/).fill('5,000');
+	await expect(page.getByText(/a week by the end of December/)).toBeVisible();
+	await page.getByLabel(/^Each time I skip it/).fill('15');
+	await next.click();
+	await next.click();
+	await page.getByLabel(/^And to celebrate/).fill('Ramen');
+	await next.click();
+	await expect(page.getByRole('switch', { name: /Share with home/ })).not.toBeChecked();
+	await page.getByText('Share with home', { exact: false }).first().click();
+	await page.getByRole('button', { name: 'Paint the first eye' }).click();
+	await expect(page).toHaveURL(/\/goal$/);
+
+	const amount = page.getByLabel('Put away, or took out');
+	await amount.fill('200');
+	await page.getByRole('button', { name: 'Put in' }).click();
+	await expect(page.getByText('$200.00 of $5,000')).toBeVisible();
+	await expect(amount).toHaveValue('');
+	await amount.fill('900');
+	await page.getByRole('button', { name: 'Take out' }).click();
+	await expect(page.getByText('There isn’t that much in the pot.')).toBeVisible();
+
+	await open(page, '/money');
+	await expect(page.locator('.goal-money')).toContainText('$200 of $5,000 saved');
+	await open(page, '/home');
+	await expect(page.getByText(`Japan ${run}`)).toBeVisible();
+	await expect(page.getByText('$5,000')).toHaveCount(0);
+
+	await open(page, '/goal');
+	await page.getByRole('button', { name: 'Let this goal go' }).click();
+	await page.getByRole('button', { name: 'Tap again to delete it' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	expect(errors).toEqual([]);
+});

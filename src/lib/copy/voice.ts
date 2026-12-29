@@ -367,6 +367,7 @@ export const GOALS = {
 		idea: ['What do you want more of?', 'What’s this year for?', 'Where do we start?'],
 		goal: ['Say it in your own words', 'So what’s the goal?', 'What are we going for?'],
 		step: ['What’s the smallest version?', 'What’s one small step?'],
+		money: ['Is there money in it?', 'Want to keep an eye on the money?'],
 		when: ['When suits?', 'Which days?'],
 		stop: ['Where to first?', 'What’s the first stop?'],
 		sure: ['On a bad week, could you still do it?', 'Would this survive a bad week?']
@@ -393,6 +394,7 @@ export const GOALS = {
 	],
 	why: 'So I can keep up with the kids at Christmas',
 	note: 'What helped? What got in the way?',
+	treat: 'Go out for the good dumplings',
 	empty: ['No goal yet, and no rush.', 'Nothing on the go. That’s fine too.']
 } as const;
 

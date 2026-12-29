@@ -19,8 +19,10 @@ import {
 	type Answer,
 	type CheckIn,
 	type Goal,
+	type Saving,
 	type SharedGoal
 } from './goal.js';
+import { potOf } from './helpers.js';
 import { canTick } from './words.js';
 
 /**
@@ -45,6 +47,10 @@ interface GoalRow {
 	weeks_off: string[];
 	shared: boolean;
 	reached_on: string | null;
+	pot_cents: number | null;
+	kept_cents: number | null;
+	treat: string;
+	savings: Saving[];
 	days: string[];
 	ticked: string[];
 	check_ins: CheckIn[];
@@ -67,6 +73,10 @@ const toGoal = (row: GoalRow): Goal => ({
 	weeksOff: row.weeks_off,
 	shared: row.shared,
 	reachedOn: row.reached_on,
+	potCents: row.pot_cents,
+	keptCents: row.kept_cents,
+	treat: row.treat,
+	savings: row.savings,
 	days: row.days,
 	ticked: row.ticked,
 	checkIns: row.check_ins
@@ -170,6 +180,9 @@ const columns = (input: GoalInput) => ({
 	weekdays: input.weekdays,
 	remind_at: input.remindAt,
 	milestone: input.milestone,
+	treat: input.treat,
+	pot_cents: input.potCents,
+	kept_cents: input.keptCents,
 	shared: input.shared
 });
 
@@ -191,6 +204,7 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 			earlierTimes: [],
 			weeksOff: [],
 			reachedOn: null,
+			savings: [],
 			days: [],
 			ticked: [],
 			checkIns: []
@@ -214,7 +228,9 @@ const COLUMN: Record<string, string> = {
 	milestoneBy: 'milestone_by',
 	weeksOff: 'weeks_off',
 	remindAt: 'remind_at',
-	reachedOn: 'reached_on'
+	reachedOn: 'reached_on',
+	potCents: 'pot_cents',
+	keptCents: 'kept_cents'
 };
 
 async function changeGoal(locals: App.Locals, id: string, change: Change) {
@@ -263,6 +279,47 @@ export async function tickGoal(locals: App.Locals, id: string, day: string, done
 				{ onConflict: 'goal_id,done_on', ignoreDuplicates: true }
 			)
 		: await days.delete().eq('goal_id', id).eq('done_on', day);
+	if (problem) dbError(problem);
+}
+
+/**
+ * Money put in the pot, or taken out (`cents` below zero). Says why when it can't be. Never more
+ * out than there is.
+ */
+export async function saveUp(
+	locals: App.Locals,
+	id: string,
+	cents: number
+): Promise<string | null> {
+	const goal = await getGoal(locals, id);
+	const pot = potOf(goal, todayISO());
+	if (!pot) error(400, 'This goal hasn’t got a savings pot.');
+	if (pot.saved + cents < 0) return 'There isn’t that much in the pot.';
+	const on = todayISO();
+	if (!locals.supabase) {
+		const sample = sampleGoals.find((entry) => entry.id === id)!;
+		sample.savings = [{ id: crypto.randomUUID(), cents, on }, ...sample.savings];
+		return null;
+	}
+	const { error: problem } = await locals.supabase
+		.from('goal_savings')
+		.insert({ goal_id: id, cents, saved_on: on });
+	if (problem) dbError(problem);
+	return null;
+}
+
+/** Takes back an entry in the pot, for a slip of the thumb. */
+export async function removeSaving(locals: App.Locals, id: string, entry: string) {
+	if (!locals.supabase) {
+		const goal = sampleGoals.find((goal) => goal.id === id);
+		if (goal) goal.savings = goal.savings.filter((saving) => saving.id !== entry);
+		return;
+	}
+	const { error: problem } = await locals.supabase
+		.from('goal_savings')
+		.delete()
+		.eq('goal_id', id)
+		.eq('id', entry);
 	if (problem) dbError(problem);
 }
 

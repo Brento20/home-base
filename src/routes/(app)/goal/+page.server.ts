@@ -1,12 +1,15 @@
-import { error, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { parseMoney } from '#lib/features/expenses/money.js';
 import type { Answer } from '#lib/features/goals/goal.js';
-import { mainGoal, MILESTONE_MAX, NOTE_MAX } from '#lib/features/goals/goal.js';
+import { mainGoal, MILESTONE_MAX, NOTE_MAX, POT_MAX_CENTS } from '#lib/features/goals/goal.js';
 import {
 	checkInGoal,
 	deleteGoal,
 	myGoals,
 	reachGoal,
+	removeSaving,
 	restGoal,
+	saveUp,
 	tickGoal
 } from '#lib/features/goals/goals.server.js';
 import { isValidDateISO, todayISO } from '#lib/time.js';
@@ -33,6 +36,24 @@ export const actions: Actions = {
 	rest: async ({ request, locals }) => {
 		const form = await request.formData();
 		await restGoal(locals, String(form.get('goalId') ?? ''), form.get('off') === 'yes');
+	},
+
+	/** Money into the savings pot, or out of it. */
+	saveUp: async ({ request, locals }) => {
+		const form = await request.formData();
+		const cents = parseMoney(String(form.get('amount') ?? ''));
+		if (!cents || cents > POT_MAX_CENTS) return fail(400, { savings: 'How much?' });
+		const problem = await saveUp(
+			locals,
+			String(form.get('goalId') ?? ''),
+			form.get('way') === 'out' ? -cents : cents
+		);
+		if (problem) return fail(400, { savings: problem });
+	},
+
+	unsave: async ({ request, locals }) => {
+		const form = await request.formData();
+		await removeSaving(locals, String(form.get('goalId') ?? ''), String(form.get('entry') ?? ''));
 	},
 
 	/** The Daruma's second eye, painted or taken back. */

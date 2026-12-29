@@ -15,6 +15,10 @@ export interface Idea {
 	step: string;
 	times: number;
 	counts: Counts;
+	/** Other steps to pick from, for goals where the right one is personal. */
+	steps?: string[];
+	/** What it can bring to Money (helpers.ts). */
+	money?: 'pot' | 'kept';
 }
 
 export const IDEAS: Idea[] = [
@@ -70,23 +74,59 @@ export const IDEAS: Idea[] = [
 	},
 	{
 		id: 'save',
-		label: 'Look after my money',
-		line: 'Spend a bit less, save a bit more',
+		label: 'Save up',
+		line: 'A trip, a bond, a rainy day',
 		icon: 'wallet',
-		title: 'Get better with money',
-		step: 'Have a no-spend day',
-		times: 2,
-		counts: 'taps'
+		title: 'Save up for something good',
+		step: 'Put some money away',
+		times: 1,
+		counts: 'taps',
+		steps: ['Put some money away', 'Have a no-spend day', 'Bring lunch from home'],
+		money: 'pot'
 	},
 	{
-		id: 'rest',
-		label: 'Slow down',
-		line: 'Sleep, quiet, less phone',
-		icon: 'moon',
-		title: 'Get more rest',
-		step: 'Phone away an hour before bed',
+		id: 'nights',
+		label: 'More nights in',
+		line: 'Go out a bit less, keep the change',
+		icon: 'sofa',
+		title: 'Have more nights in',
+		step: 'Have a good night in',
+		times: 1,
+		counts: 'taps',
+		steps: ['Have a good night in', 'Have a friend over instead', 'Home by midnight'],
+		money: 'kept'
+	},
+	{
+		id: 'drinking',
+		label: 'Drink a bit less',
+		line: 'We count the good nights, never the drinks',
+		icon: 'coffee',
+		title: 'Drink a bit less',
+		step: 'Have a night off drinking',
 		times: 3,
-		counts: 'taps'
+		counts: 'taps',
+		steps: [
+			'Have a night off drinking',
+			'Start with something alcohol-free',
+			'Plan a night without it'
+		],
+		money: 'kept'
+	},
+	{
+		id: 'mind',
+		label: 'Look after my head',
+		line: 'Rest, fresh air, less phone',
+		icon: 'moon',
+		title: 'Look after my head',
+		step: 'Get outside for ten minutes',
+		times: 3,
+		counts: 'taps',
+		steps: [
+			'Get outside for ten minutes',
+			'Phone away an hour before bed',
+			'Talk to someone I like',
+			'Do one thing just for me'
+		]
 	},
 	{
 		id: 'own',

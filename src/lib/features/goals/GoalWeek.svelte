@@ -9,7 +9,8 @@
 	import { save, SaveEach } from '#lib/ui/save.svelte.js';
 	import { addDays, formatDayLabel } from '#lib/time.js';
 	import { thisWeek, type Goal } from './goal.js';
-	import { canTick, countLine, DAY_NAMES, weekLine, WEEK_ORDER } from './words.js';
+	import { themeOf } from './helpers.js';
+	import { canTick, countLine, DAY_NAMES, monthLine, weekLine, WEEK_ORDER } from './words.js';
 
 	let { goal, today }: { goal: Goal; today: string } = $props();
 
@@ -83,7 +84,13 @@
 			</li>
 		{/each}
 	</ul>
-	<p class="line" aria-live="polite">{weekLine(live, today)}</p>
+	<p class="line" aria-live="polite">
+		{weekLine(live, today)}
+		{#if (live.keptCents && !live.potCents) || themeOf(live) === 'drinking'}{monthLine(
+				live,
+				today
+			)}{/if}
+	</p>
 	{#if week.state === 'now' || week.state === 'off'}
 		<form method="POST" action="?/rest" use:enhance={resting.enhance}>
 			<input type="hidden" name="goalId" value={goal.id} />

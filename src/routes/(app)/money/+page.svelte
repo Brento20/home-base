@@ -2,6 +2,7 @@
 	import IconEtching from '#lib/icons/IconEtching.svelte';
 	import GroupCard from '#lib/features/expenses/GroupCard.svelte';
 	import PersonalCard from '#lib/features/expenses/PersonalCard.svelte';
+	import GoalMoneyCard from '#lib/features/goals/GoalMoneyCard.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import RoundButton from '#lib/ui/RoundButton.svelte';
@@ -35,7 +36,7 @@
 	gap={14}
 	label="Loading money"
 >
-	{#snippet children({ groups, personal })}
+	{#snippet children({ groups, personal, goal })}
 		{#if groups.length === 0}
 			<span class="empty-motif"><IconEtching icon="split-expense" /></span>
 			<p class="empty">
@@ -61,6 +62,7 @@
 		<section class="yours" aria-labelledby="yours-heading">
 			<h2 id="yours-heading" class="section-heading">Just you</h2>
 			<PersonalCard personal={personal ?? null} />
+			{#if goal}<GoalMoneyCard {goal} />{/if}
 			<div class="grouped">
 				<a class="grouped-row" href="/money/work">
 					<span class="grouped-icon"><Icon name="suitcase" size={16} /></span>
