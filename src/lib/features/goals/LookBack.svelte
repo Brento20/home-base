@@ -18,6 +18,7 @@
 		timesAfter,
 		type Goal
 	} from './goal.js';
+	import { hintsFor } from './hints.js';
 	import { endOf, monthName, reviewLine, timesAWeek } from './words.js';
 
 	let { goal, month, today }: { goal: Goal; month: string; today: string } = $props();
@@ -79,7 +80,7 @@
 					class="field-input"
 					name="milestone"
 					maxlength={MILESTONE_MAX}
-					placeholder={GOALS.stops[0]}
+					placeholder={hintsFor(goal.title).stop}
 					autocomplete="off"
 				/>
 				{#if goal.milestone}<span class="field-hint">Last time: {goal.milestone}</span>{/if}

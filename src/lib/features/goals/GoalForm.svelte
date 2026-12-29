@@ -27,6 +27,7 @@
 	import type { GoalField, GoalInput } from './form.js';
 	import { MILESTONE_MAX, STEP_MAX, TITLE_MAX, TREAT_MAX, WHY_MAX, type Counts } from './goal.js';
 	import { potOf, themeOf } from './helpers.js';
+	import { countsFor, hintsFor, suits } from './hints.js';
 	import { IDEAS, type Idea } from './ideas.js';
 	import Support from './Support.svelte';
 	import { DAY_NAMES, endOf, WEEK_ORDER } from './words.js';
@@ -100,9 +101,20 @@
 	] as const;
 
 	let picked = $state.raw<Idea | null>(null);
+	/** Steps and examples that suit the goal as typed. */
+	const hints = $derived(hintsFor(title));
+	const countable = $derived(countsFor(title, start.counts));
+	const COUNT_LABELS: Record<Counts, string> = {
+		taps: 'When I tick it',
+		workouts: 'Workouts too',
+		dinners: 'Dinners I cook too'
+	};
 	const theme = $derived(themeOf({ title, step }));
 	const weekly = $derived(
 		potOf({ potCents: parseMoney(pot), savings: [], year, startsOn }, startsOn)?.weekly ?? null
+	);
+	const suggested = $derived(
+		(picked ? (picked.steps ?? []) : hints.steps).filter((other) => other !== step)
 	);
 	const n = $derived(Number(times));
 
@@ -113,9 +125,9 @@
 	const showGoal = $derived(!stepping || !onStep);
 	const showStep = $derived(!stepping || onStep);
 
-	/** A place to start fills in what's still blank, or what the last one filled in. */
+	/** A place to start fills in what's blank or doesn't suit it, and what the last one filled in. */
 	function startFrom(idea: Idea) {
-		if (!title || title === picked?.title) title = idea.title;
+		if (!title || title === picked?.title || !suits(idea, title)) title = idea.title;
 		if (!step || step === picked?.step) step = idea.step;
 		times = String(idea.times);
 		counts = idea.counts;
@@ -164,6 +176,14 @@
 	const saving = save();
 
 	function next() {
+		// They tapped one, then typed a goal of their own over it: none of it carries over.
+		if (picked && !suits(picked, title)) {
+			if (step === picked.step) step = '';
+			times = String(start.times);
+			counts = start.counts;
+			if (picked.money === 'pot' && !pot) open.money = false;
+			picked = null;
+		}
 		onStep = true;
 		window.scrollTo({ top: 0 });
 	}
@@ -189,7 +209,7 @@
 		<Daruma eyes={0} size={96} tippable arrives />
 		<h1 class="page-title">{title}</h1>
 	</div>
-	{#if assist && !picked}{@render assist(title)}{/if}
+	{#if assist && title !== picked?.title}{@render assist(title)}{/if}
 {:else}
 	<PageHeader title={heading} {back} />
 {/if}
@@ -242,16 +262,16 @@
 				class="field-input"
 				name="step"
 				bind:value={step}
-				placeholder={GOALS.steps[0]}
+				placeholder={hints.step}
 				maxlength={STEP_MAX}
 				autocomplete="off"
 				aria-invalid={errors.step ? 'true' : undefined}
 			/>
 			{#if errors.step}<span class="field-error">{errors.step}</span>{/if}
 		</label>
-		{#if picked?.steps}
+		{#if guided && suggested.length}
 			<div class="suggestions" role="group" aria-label="Or pick one">
-				{#each picked.steps.filter((other) => other !== step) as other (other)}
+				{#each suggested as other (other)}
 					<button type="button" class="suggestion" onclick={() => (step = other)}>{other}</button>
 				{/each}
 			</div>
@@ -280,11 +300,13 @@
 
 		{#if guided}
 			<input type="hidden" name="counts" value={counts} />
+		{:else if countable.length === 1}
+			<input type="hidden" name="counts" value="taps" />
 		{:else}
 			<fieldset class="field">
 				<legend class="field-label">What counts?</legend>
 				<div class="choice-pills">
-					{#each [['taps', 'When I tick it'], ['workouts', 'Workouts too'], ['dinners', 'Dinners I cook too']] as [value, label] (value)}
+					{#each countable as value (value)}
 						<label class="choice-pill"
 							><input
 								class="hidden-input"
@@ -292,7 +314,7 @@
 								name="counts"
 								{value}
 								bind:group={counts}
-							/>{label}</label
+							/>{COUNT_LABELS[value]}</label
 						>
 					{/each}
 				</div>
@@ -380,7 +402,7 @@
 					class="field-input"
 					name="milestone"
 					bind:value={milestone}
-					placeholder={GOALS.stops[0]}
+					placeholder={hints.stop}
 					maxlength={MILESTONE_MAX}
 					autocomplete="off"
 					aria-invalid={errors.milestone ? 'true' : undefined}

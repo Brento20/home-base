@@ -369,20 +369,7 @@ export const GOALS = {
 		'Cook more, Uber Eats less',
 		'Finally learn guitar'
 	],
-	steps: [
-		'Run around the block',
-		'Read ten pages',
-		'Practise three chords',
-		'Cook one proper dinner',
-		'Walk to the shops and back'
-	],
-	stops: [
-		'Run 5 km without stopping',
-		'Finish two books',
-		'Play one whole song',
-		'Know four dinners by heart'
-	],
-	why: 'So I can keep up with the kids at Christmas',
+	why: 'Because I’ve wanted to for years',
 	note: 'What helped? What got in the way?',
 	treat: 'Go out for the good dumplings',
 	/** When it's been hard to get to. The goal's the wrong size, never the person. */

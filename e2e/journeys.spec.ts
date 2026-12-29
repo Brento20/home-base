@@ -2354,6 +2354,13 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 		'true'
 	);
 	await expect(page.locator('#goal-title')).not.toHaveValue('');
+	// Typing a different goal over it leaves none of the first one behind.
+	await page.locator('#goal-title').fill('lear lead light glass making');
+	await next.click();
+	await expect(page.getByLabel('One small step')).toHaveValue('');
+	await expect(page.getByRole('button', { name: 'Sketch one idea' })).toBeVisible();
+	await expect(page.locator('input[name=counts]')).toHaveValue('taps');
+	await page.getByRole('button', { name: 'Back' }).click();
 	await page.locator('#goal-title').fill(`Swim a kilometre ${run}`);
 	await next.click();
 	await expect(heading).toHaveText(`Swim a kilometre ${run}`);
