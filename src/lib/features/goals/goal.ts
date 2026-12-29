@@ -64,6 +64,8 @@ export interface Goal {
 	keptCents: number | null;
 	/** How they'll celebrate. */
 	treat: string;
+	/** Let go, with only its savings pot kept (let_goal_go, 20261231001500). Never shown as a goal. */
+	letGo: boolean;
 	/** Money put in the pot, or taken out (below zero), newest first. */
 	savings: Saving[];
 	/** Every day that counts, ticked or done elsewhere in the app. */

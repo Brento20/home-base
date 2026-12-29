@@ -152,7 +152,9 @@ export const SCREENS = {
 				groups: piece(pieces, 'money:groups').filter((group) => !group.personal),
 				personal: piece(pieces, 'money:personal'),
 				// For a goal's savings pot or money kept, which only its owner sees.
-				goal: mainGoal(piece(pieces, 'goals:mine')?.goals ?? [], todayISO())
+				goal: mainGoal(piece(pieces, 'goals:mine')?.goals ?? [], todayISO()),
+				// And pots kept from goals let go. A copy an older version left on the phone has none.
+				pots: piece(pieces, 'goals:mine')?.pots ?? []
 			}
 		})
 	},

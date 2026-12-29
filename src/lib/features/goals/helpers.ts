@@ -17,7 +17,7 @@ export interface Pot {
 }
 
 export function potOf(
-	goal: Pick<Goal, 'potCents' | 'savings' | 'year' | 'startsOn'>,
+	goal: Pick<Goal, 'potCents' | 'savings' | 'year' | 'startsOn'> & { letGo?: boolean },
 	today: string
 ): Pot | null {
 	if (!goal.potCents) return null;
@@ -30,7 +30,8 @@ export function potOf(
 		saved,
 		left,
 		part: Math.min(1, Math.max(0, saved / goal.potCents)),
-		weekly: left && days >= 14 ? Math.ceil((left * 7) / days / 100) * 100 : null
+		// A pot whose goal was let go has no deadline.
+		weekly: left && days >= 14 && !goal.letGo ? Math.ceil((left * 7) / days / 100) * 100 : null
 	};
 }
 

@@ -36,7 +36,7 @@
 	gap={14}
 	label="Loading money"
 >
-	{#snippet children({ groups, personal, goal })}
+	{#snippet children({ groups, personal, goal, pots })}
 		{#if groups.length === 0}
 			<span class="empty-motif"><IconEtching icon="split-expense" /></span>
 			<p class="empty">
@@ -63,6 +63,7 @@
 			<h2 id="yours-heading" class="section-heading">Just you</h2>
 			<PersonalCard personal={personal ?? null} />
 			{#if goal}<GoalMoneyCard {goal} />{/if}
+			{#each pots ?? [] as pot (pot.id)}<GoalMoneyCard goal={pot} />{/each}
 			<div class="grouped">
 				<a class="grouped-row" href="/money/work">
 					<span class="grouped-icon"><Icon name="suitcase" size={16} /></span>

@@ -41,6 +41,7 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	potCents: null,
 	keptCents: null,
 	treat: '',
+	letGo: false,
 	savings: [],
 	days: [],
 	ticked: [],

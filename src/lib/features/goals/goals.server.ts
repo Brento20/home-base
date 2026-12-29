@@ -50,6 +50,7 @@ interface GoalRow {
 	pot_cents: number | null;
 	kept_cents: number | null;
 	treat: string;
+	let_go_at: string | null;
 	savings: Saving[];
 	days: string[];
 	ticked: string[];
@@ -76,6 +77,7 @@ const toGoal = (row: GoalRow): Goal => ({
 	potCents: row.pot_cents,
 	keptCents: row.kept_cents,
 	treat: row.treat,
+	letGo: Boolean(row.let_go_at),
 	savings: row.savings,
 	days: row.days,
 	ticked: row.ticked,
@@ -102,8 +104,8 @@ async function withSampleDays(locals: App.Locals, goal: Goal): Promise<Goal> {
 	return { ...goal, ticked: [...goal.ticked].sort(), days };
 }
 
-/** All your goals, newest year first. */
-export async function myGoals(locals: App.Locals): Promise<Goal[]> {
+/** Your goals, newest year first, and the savings pots left from ones you let go. */
+async function goalsAndPots(locals: App.Locals): Promise<Goal[]> {
 	if (!locals.supabase)
 		return Promise.all(
 			[...sampleGoals].sort((a, b) => b.year - a.year).map((goal) => withSampleDays(locals, goal))
@@ -113,8 +115,18 @@ export async function myGoals(locals: App.Locals): Promise<Goal[]> {
 	return ((data ?? []) as GoalRow[]).map(toGoal);
 }
 
-async function getGoal(locals: App.Locals, id: string): Promise<Goal> {
-	const goal = (await myGoals(locals)).find((entry) => entry.id === id);
+/** All your goals, newest year first. */
+export const myGoals = async (locals: App.Locals) =>
+	(await goalsAndPots(locals)).filter((goal) => !goal.letGo);
+
+/** Savings pots whose goal was let go. */
+export const myPots = async (locals: App.Locals) =>
+	(await goalsAndPots(locals)).filter((goal) => goal.letGo);
+
+async function getGoal(locals: App.Locals, id: string, orPot = false): Promise<Goal> {
+	const goal = (await goalsAndPots(locals)).find(
+		(entry) => entry.id === id && (orPot || !entry.letGo)
+	);
 	if (!goal) error(404, 'That goal isn’t here any more.');
 	return goal;
 }
@@ -131,11 +143,16 @@ export function declineGoal(cookies: Cookies, year = goalYearFor(todayISO())) {
 	});
 }
 
-/** For Today: your goals and whether you've said no. Never the reason Today can't open. */
+/** For Today and Money: your goals, pots, and whether you've said no. Never why Today can't open. */
 export async function goalsForToday(locals: App.Locals, cookies: Cookies) {
 	const declined = Number(cookies.get(DECLINED_COOKIE)) || null;
 	try {
-		return { goals: await myGoals(locals), declined };
+		const all = await goalsAndPots(locals);
+		return {
+			goals: all.filter((goal) => !goal.letGo),
+			pots: all.filter((goal) => goal.letGo),
+			declined
+		};
 	} catch (problem) {
 		console.error('[goals] today', problem);
 		return null;
@@ -194,7 +211,7 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 	const milestoneBy = input.milestone ? milestoneDate(startsOn) : null;
 	const already = `You’ve already got a goal for ${year}. Change that one instead.`;
 	if (!locals.supabase) {
-		if (sampleGoals.some((goal) => goal.year === year)) return already;
+		if (sampleGoals.some((goal) => goal.year === year && !goal.letGo)) return already;
 		sampleGoals.push({
 			...input,
 			id: crypto.randomUUID(),
@@ -204,6 +221,7 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 			earlierTimes: [],
 			weeksOff: [],
 			reachedOn: null,
+			letGo: false,
 			savings: [],
 			days: [],
 			ticked: [],
@@ -291,7 +309,7 @@ export async function saveUp(
 	id: string,
 	cents: number
 ): Promise<string | null> {
-	const goal = await getGoal(locals, id);
+	const goal = await getGoal(locals, id, true);
 	const pot = potOf(goal, todayISO());
 	if (!pot) error(400, 'This goal hasn’t got a savings pot.');
 	if (pot.saved + cents < 0) return 'There isn’t that much in the pot.';
@@ -384,6 +402,45 @@ export async function checkInGoal(
 	}
 }
 
+/**
+ * Lets a goal go: its days, look backs, reminders and the nudges it sent. Money in its savings pot
+ * stays, as a pot in Money. True when there was some (let_goal_go does it all in one go).
+ */
+export async function letGoalGo(locals: App.Locals, id: string): Promise<boolean> {
+	if (!locals.supabase) {
+		const goal = sampleGoals.find((entry) => entry.id === id);
+		if (!goal) return false;
+		if (!potOf(goal, todayISO()) || goal.savings.reduce((sum, { cents }) => sum + cents, 0) <= 0) {
+			await deleteGoal(locals, id);
+			return false;
+		}
+		Object.assign(goal, {
+			letGo: true,
+			why: '',
+			step: 'Put some money away',
+			times: 1,
+			earlierTimes: [],
+			counts: 'taps',
+			weekdays: [],
+			remindAt: null,
+			milestone: '',
+			milestoneBy: null,
+			weeksOff: [],
+			shared: false,
+			reachedOn: null,
+			keptCents: null,
+			treat: '',
+			ticked: [],
+			checkIns: []
+		} satisfies Partial<Goal>);
+		return true;
+	}
+	const { data, error: problem } = await locals.supabase.rpc('let_goal_go', { target: id });
+	if (problem) dbError(problem);
+	return data === true;
+}
+
+/** The whole row, pot and all: for a pot that's finished with. */
 export async function deleteGoal(locals: App.Locals, id: string) {
 	if (!locals.supabase) {
 		const at = sampleGoals.findIndex((goal) => goal.id === id);

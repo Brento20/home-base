@@ -13,7 +13,9 @@ const {
 	createGoal,
 	deleteGoal,
 	homeGoals,
+	letGoalGo,
 	myGoals,
+	myPots,
 	reachGoal,
 	removeSaving,
 	restGoal,
@@ -78,7 +80,22 @@ describe('a goal through the year', () => {
 		expect((await myGoals(locals))[0].savings).toHaveLength(1);
 		expect(JSON.stringify(await homeGoals(locals))).not.toMatch(/cents|pot|kept|savings/i);
 
+		// Let go with money in it: only the pot stays, private, and there's room for another goal.
+		await updateGoal(locals, id, { ...input, shared: true, potCents: 500_000, remindAt: '07:00' });
+		expect(await letGoalGo(locals, id)).toBe(true);
+		expect(await myGoals(locals)).toEqual([]);
+		expect(await homeGoals(locals)).toEqual([]);
+		const [pot] = await myPots(locals);
+		expect(pot).toMatchObject({ why: '', remindAt: null, shared: false, days: [], checkIns: [] });
+		expect(await saveUp(locals, id, 500)).toBeNull();
+		await expect(updateGoal(locals, id, input)).rejects.toMatchObject({ status: 404 });
+		expect(await createGoal(locals, input)).toBeNull();
+		const [{ id: another }] = await myGoals(locals);
+		expect(await letGoalGo(locals, another)).toBe(false);
+		expect(await myPots(locals)).toHaveLength(1);
+
 		await deleteGoal(locals, id);
+		expect(await myPots(locals)).toEqual([]);
 		expect(await myGoals(locals)).toEqual([]);
 	});
 });

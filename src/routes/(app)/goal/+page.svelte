@@ -5,6 +5,7 @@
 	 * goal shows on Home without the why, the notes or which days.
 	 */
 	import { afterNavigate } from '$app/navigation';
+	import { formatMoney } from '#lib/features/expenses/money.js';
 	import { pick } from '#lib/copy/pick.js';
 	import { GOALS } from '#lib/copy/voice.js';
 	import {
@@ -24,7 +25,7 @@
 	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
 	import GoalYear from '#lib/features/goals/GoalYear.svelte';
 	import LookBack from '#lib/features/goals/LookBack.svelte';
-	import { themeOf } from '#lib/features/goals/helpers.js';
+	import { potOf, themeOf } from '#lib/features/goals/helpers.js';
 	import Support from '#lib/features/goals/Support.svelte';
 	import Reached from '#lib/features/goals/Reached.svelte';
 	import { endOf, monthName, weekLine, yearLine } from '#lib/features/goals/words.js';
@@ -41,6 +42,7 @@
 	const over = $derived(Boolean(goal && isOver(goal, data.today)));
 	const theme = $derived(goal ? themeOf(goal) : null);
 	const reached = $derived(Boolean(goal?.reachedOn));
+	const saved = $derived((goal && potOf(goal, data.today)?.saved) || 0);
 
 	// Straight from setting it, the first eye is painted as you watch.
 	let fresh = $state(false);
@@ -197,8 +199,13 @@
 		<ConfirmDelete
 			action="?/delete&id={goal.id}"
 			label={over || reached ? 'Delete this goal' : 'Let this goal go'}
-			confirmLabel="Tap again to delete it"
+			confirmLabel={over || reached ? 'Tap again to delete it' : 'Tap again to let it go'}
 		/>
+		<p class="goes">
+			{saved > 0
+				? `Reminders, ticks and look backs go too. The ${formatMoney(saved)} in your savings pot stays in Money.`
+				: 'Reminders, ticks and look backs go too.'}
+		</p>
 	{/key}
 {/if}
 
@@ -236,6 +243,13 @@
 
 	.sections p {
 		margin-top: 0;
+	}
+
+	.goes {
+		margin: 0;
+		padding: 0 4px;
+		font-size: var(--text-small);
+		color: var(--colour-text-muted);
 	}
 
 	.others {

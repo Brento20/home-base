@@ -70,7 +70,12 @@ describe('screen', () => {
 		const { fetcher, calls } = server(money, 5);
 		const data = await screen(event('/money', fetcher), 'money');
 		expect(data).toEqual({
-			screen: { groups: [groups[0]], personal: { id: 'mine', monthCents: 1200 }, goal: null }
+			screen: {
+				groups: [groups[0]],
+				personal: { id: 'mine', monthCents: 1200 },
+				goal: null,
+				pots: []
+			}
 		});
 		expect(calls).toEqual([['goals:mine', 'money:groups', 'money:personal']]);
 	});

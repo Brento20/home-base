@@ -55,7 +55,7 @@
 		<PotBar part={pot.part} />
 		<p class="line" aria-live="polite">
 			{#if !pot.left}
-				That’s the lot. Go on, paint the second eye.
+				{goal.letGo ? 'That’s the lot. Nice one.' : 'That’s the lot. Go on, paint the second eye.'}
 			{:else if pot.weekly}
 				About {formatMoneyShort(pot.weekly)} a week gets you there by the end of December.
 			{:else}

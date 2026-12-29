@@ -46,6 +46,7 @@ import { _read as mahjongTreasure } from '../../routes/(app)/games/baoyu/cabinet
 import { _read as goal } from '../../routes/(app)/goal/+page.server.js';
 import { _read as goalNew } from '../../routes/(app)/goal/new/+page.server.js';
 import { _read as goalEdit } from '../../routes/(app)/goal/edit/+page.server.js';
+import { _read as goalPot } from '../../routes/(app)/goal/pot/[id]/+page.server.js';
 import { _read as points } from '../../routes/(app)/points/+page.server.js';
 import { _read as postcard } from '../../routes/(app)/postcards/[id]/+page.server.js';
 import { _read as postcardNew } from '../../routes/(app)/postcards/new/+page.server.js';
@@ -111,6 +112,7 @@ const READERS = {
 	goal,
 	goalNew,
 	goalEdit,
+	goalPot,
 	points,
 	postcard,
 	postcardNew,

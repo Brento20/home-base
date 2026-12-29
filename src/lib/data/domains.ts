@@ -91,6 +91,7 @@ export const PAGES = {
 	goal: { route: '/goal', domains: ['goals'], search: true },
 	goalNew: { route: '/goal/new', domains: ['goals'] },
 	goalEdit: { route: '/goal/edit', domains: ['goals'], search: true },
+	goalPot: { route: '/goal/pot/[id]', domains: ['goals'] },
 	points: { route: '/points', domains: ['scores'] },
 	letterbox: { route: '/games/letterbox', domains: ['letterbox', 'people'] },
 	letterboxStats: { route: '/games/letterbox/stats', domains: ['letterbox'] },
@@ -267,7 +268,8 @@ const TOUCHES: [RegExp, Domain[]][] = [
 	[/^\/home\/notes/, ['notes']],
 	[/^\/notifications/, ['notifications']],
 	[/^\/points/, ['scores']],
-	[/^\/goal/, ['goals']],
+	// Letting one go takes its old nudges with it.
+	[/^\/goal/, ['goals', 'notifications']],
 	[/^\/games\/baoyu/, ['mahjong']],
 	[/^\/games\/bin-chicken/, ['binchicken', 'feed']],
 	[/^\/games/, ['letterbox', 'feed']]

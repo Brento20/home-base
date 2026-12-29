@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Your goal on the Money tab, under "Just you", when it has a savings pot or a money kept
-	 * tally. Nobody else at home sees it, even when the goal itself is shared.
+	 * tally, or a pot kept from a goal since let go. Nobody else at home sees it, even when the goal itself is shared.
 	 */
 	import { formatMoneyShort } from '#lib/features/expenses/money.js';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
@@ -18,10 +18,14 @@
 </script>
 
 {#if pot || kept !== null}
-	<a class="goal-money" href="/goal">
+	<a class="goal-money" href={goal.letGo ? `/goal/pot/${goal.id}` : '/goal'}>
 		<GlassSurface radius={24} squish />
 		<span class="body">
-			<Daruma eyes={eyesOf(goal)} size={42} />
+			{#if goal.letGo}
+				<span class="badge" aria-hidden="true"><Icon name="wallet" size={20} /></span>
+			{:else}
+				<Daruma eyes={eyesOf(goal)} size={42} />
+			{/if}
 			<span class="text">
 				<span class="name">{goal.title}</span>
 				{#if pot}
@@ -67,6 +71,17 @@
 		box-shadow:
 			inset 0 0 0 var(--hairline) var(--colour-separator),
 			var(--glass-highlight);
+	}
+
+	.badge {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 42px;
+		height: 42px;
+		border-radius: 50%;
+		background: var(--colour-accent-soft);
+		color: var(--colour-accent);
 	}
 
 	.text {
