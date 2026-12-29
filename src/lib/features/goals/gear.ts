@@ -20,6 +20,25 @@ export function costOf(gear: Need[]): number {
 	return Math.ceil(cents / 100) * 100;
 }
 
+/** What to say once the AI has filled it in: where prices came from, and which are its own estimate. */
+export function pricesFrom({
+	gear,
+	sources,
+	guessed
+}: {
+	gear: Need[];
+	sources: string[];
+	guessed: string[];
+}): string {
+	const list = (names: string[]) => new Intl.ListFormat('en-AU').format(names);
+	if (guessed.length >= gear.length || !sources.length) return 'Added. The prices are estimates.';
+	const from = `Added, with prices from ${list(sources)}.`;
+	if (!guessed.length) return from;
+	return guessed.length <= 3
+		? `${from} Estimated: ${list(guessed)}.`
+		: `${from} It couldn’t find ${guessed.length} of them, so those are estimates.`;
+}
+
 export function gearLine(gear: Need[]): string {
 	if (!gear.length) return 'A list with rough prices';
 	if (gear.every((need) => need.got)) return 'You’ve got the lot';
@@ -44,12 +63,20 @@ export function parseGear(form: FormData): Need[] {
 	return found;
 }
 
-/** Theirs first, untouched, then whatever was suggested that isn't there already. */
+/**
+ * Theirs first, then whatever was suggested that isn't there already. One of theirs with no price
+ * takes the suggested one; a price they have is never touched.
+ */
 export function addSuggested(mine: Need[], suggested: Need[]): Need[] {
 	const key = (need: Need) => need.name.trim().toLowerCase();
 	const kept = mine.filter((need) => need.name.trim());
 	const have = new Set(kept.map(key));
-	return [...kept, ...suggested.filter((need) => !have.has(key(need)))].slice(0, GEAR_MAX);
+	const prices = new Map(suggested.map((need) => [key(need), need.cents]));
+	const priced = kept.map((need) => ({
+		...need,
+		cents: need.cents ?? prices.get(key(need)) ?? null
+	}));
+	return [...priced, ...suggested.filter((need) => !have.has(key(need)))].slice(0, GEAR_MAX);
 }
 
 /** Whether the pot could be set to what's left to get, and isn't already. */

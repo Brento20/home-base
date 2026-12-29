@@ -12,7 +12,14 @@
 		formatMoneyShort,
 		parseMoney
 	} from '#lib/features/expenses/money.js';
-	import { addSuggested, canSetPot, costOf, GEAR_MAX, NEED_MAX } from '#lib/features/goals/gear.js';
+	import {
+		addSuggested,
+		canSetPot,
+		costOf,
+		GEAR_MAX,
+		NEED_MAX,
+		pricesFrom
+	} from '#lib/features/goals/gear.js';
 	import type { Need } from '#lib/features/goals/goal.js';
 	import AssistBox from '#lib/ui/AssistBox.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -81,11 +88,7 @@
 			if (result.type === 'redirect' || result.type === 'success') done = true;
 		}
 	});
-	const from = $derived(
-		found?.sources.length
-			? `Added, with prices from ${new Intl.ListFormat('en-AU').format(found.sources)}.`
-			: 'Added, with rough prices.'
-	);
+	const from = $derived(found ? pricesFrom(found) : '');
 </script>
 
 <svelte:head>

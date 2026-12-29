@@ -7,7 +7,7 @@ vi.mock('#lib/server/ai.js', async (original) => ({
 	askWithSearch
 }));
 vi.mock('$app/env/private', () => ({ ANTHROPIC_API_KEY: '', ANTHROPIC_BASE_URL: '' }));
-const { addSuggested, canSetPot, costOf, gearLine, needsGear, parseGear } =
+const { addSuggested, canSetPot, costOf, gearLine, needsGear, parseGear, pricesFrom } =
 	await import('./gear.js');
 const { findGear } = await import('./gear.server.js');
 
@@ -54,8 +54,28 @@ describe('finding it with AI', () => {
 		});
 		expect(await findGear('Leadlight', home)).toEqual({
 			gear: [need('Glass cutter', 3_500), need('Glass', null), need('Kiln', null)],
-			sources: ['shop.example']
+			sources: ['shop.example'],
+			guessed: ['Glass cutter']
 		});
+	});
+
+	it('prices everything, and says which it estimated', async () => {
+		const items = [
+			{ name: 'Glass cutter', price: 35, guess: false },
+			{ name: 'Grozing pliers', price: '$1,200.50', guess: false },
+			{ name: 'Flux', price: 18, guess: true },
+			{ name: 'Cotton bud', price: 0.4 },
+			{ name: 'Mystery', price: 0, guess: true }
+		];
+		askWithSearch.mockResolvedValue({
+			text: JSON.stringify({ items }),
+			sources: ['https://www.shop.example/a', 'https://shop.example/b']
+		});
+		const found = await findGear('Leadlight', home);
+		expect(found?.gear.map((need) => need.cents)).toEqual([3500, 120_050, 1800, 100, null]);
+		expect(found?.gear[0]).toEqual({ name: 'Glass cutter', cents: 3500, got: false });
+		expect(found?.guessed).toEqual(['Flux', 'Cotton bud']);
+		expect(found?.sources).toEqual(['shop.example']);
 	});
 
 	it('lists things one by one, without a kit counted on top', async () => {
@@ -73,5 +93,27 @@ describe('finding it with AI', () => {
 		expect(await findGear('Leadlight', home)).toBeNull();
 		askWithSearch.mockResolvedValue(null);
 		expect(await findGear('Leadlight', home)).toBeNull();
+	});
+});
+
+describe('prices the AI brings', () => {
+	it('fill a blank, and never change one that’s there', () => {
+		expect(
+			addSuggested(
+				[need('Flux', null), need('Solder', 900)],
+				[need('flux', 1800), need('Solder', 5000)]
+			)
+		).toEqual([need('Flux', 1800), need('Solder', 900)]);
+	});
+
+	it('say where they came from, and which are estimates', () => {
+		const gear = ['a', 'b', 'c', 'd', 'e'].map((name) => need(name, 100));
+		const sources = ['shop.example'];
+		expect(pricesFrom({ gear, sources, guessed: [] })).toBe(
+			'Added, with prices from shop.example.'
+		);
+		expect(pricesFrom({ gear, sources, guessed: ['a'] })).toMatch(/Estimated: a\.$/);
+		expect(pricesFrom({ gear, sources, guessed: ['a', 'b', 'c', 'd'] })).toMatch(/find 4 of them/);
+		expect(pricesFrom({ gear, sources: [], guessed: [] })).toBe('Added. The prices are estimates.');
 	});
 });
