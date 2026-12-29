@@ -2349,6 +2349,7 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	const next = page.getByRole('button', { name: 'Next' });
 	await expect(next).toHaveCount(0);
 	// An idea is an answer: one tap and it's on the next screen, step and all.
+	await page.getByRole('button', { name: 'Need an idea?' }).click();
 	await page.getByRole('button', { name: 'Move more' }).click();
 	await expect(heading).toHaveText('Move more');
 	await expect(page.getByLabel('One small step')).toHaveValue('Move for 20 minutes');
@@ -2471,6 +2472,7 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await page.waitForLoadState('networkidle');
 	const next = page.getByRole('button', { name: 'Next' });
 	// One that needs finishing waits in the box, and isn't a goal yet.
+	await page.getByRole('button', { name: 'Need an idea?' }).click();
 	await page.getByRole('button', { name: 'Save up for…' }).click();
 	await expect(page.locator('#goal-title')).toHaveValue('Save up for ');
 	await expect(page.locator('#goal-title')).toBeFocused();

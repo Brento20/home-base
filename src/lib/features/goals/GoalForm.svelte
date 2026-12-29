@@ -185,6 +185,7 @@
 	const showStep = $derived(!stepping || onStep);
 
 	let box1 = $state<HTMLInputElement>();
+	let ideas = $state(false);
 	/** Something to go on, and not just the start of one ("Learn "). */
 	const said = $derived(
 		Boolean(title.trim()) && !IDEAS.some((idea) => idea.begins?.trim() === title.trim())
@@ -192,6 +193,7 @@
 
 	/** A tap is an answer: it fills in the goal and moves on, or waits in the box to be finished. */
 	function startFrom(idea: Idea) {
+		ideas = false;
 		if (picked !== idea) {
 			// What suits learning depends on what: that's offered once they've said.
 			step = idea.begins && !idea.steps ? '' : idea.step;
@@ -336,13 +338,18 @@
 	}
 </script>
 
-{#if stepping && onStep}
-	<PageHeader back={saving.busy ? back : { name: 'Back', onclick: () => history.back() }} />
-	<div class="set-out">
-		<Daruma eyes={0} size={96} tippable arrives />
-		<h1 class="page-title" tabindex="-1" bind:this={heading2}>{title}</h1>
+{#if guided}
+	<PageHeader
+		back={stepping && onStep && !saving.busy
+			? { name: 'Back', onclick: () => history.back() }
+			: back}
+	/>
+	<!-- The same doll on both screens: it rolls in once, and nods when there's a goal to go on with. -->
+	<div class="set-out" class:asking={!onStep}>
+		<Daruma eyes={0} size={onStep ? 96 : 128} tippable arrives rocks={said ? 1 : 0} />
+		<h1 class="page-title" tabindex="-1" bind:this={heading2}>{onStep ? title : heading}</h1>
 	</div>
-	{#if assist && title !== picked?.title}{@render assist(title)}{/if}
+	{#if stepping && onStep && assist && title !== picked?.title}{@render assist(title)}{/if}
 {:else}
 	<PageHeader title={heading} {back} />
 {/if}
@@ -361,10 +368,11 @@
 	{#if goalId}<input type="hidden" name="goalId" value={goalId} />{/if}
 
 	<div class="fields" class:hidden={!showGoal || opens}>
-		<label class="field">
-			<span class="field-label">{guided ? `In ${year}, I want to` : 'The goal'}</span>
+		<label class="field" class:asked={guided}>
+			<span class="field-label">{guided ? 'I want to' : 'The goal'}</span>
 			<input
 				id="goal-title"
+				class:long={title.length > 22}
 				bind:this={box1}
 				enterkeyhint={guided ? 'next' : undefined}
 				class="field-input"
@@ -378,9 +386,17 @@
 			{#if wrong('title')}<span class="field-error">{wrong('title')}</span>{/if}
 		</label>
 		{#if stepping}
-			<div class="ideas" role="group" aria-labelledby="ideas-label">
-				<p id="ideas-label" class="field-label">Not sure? Start with one of these</p>
-				<div class="suggestions">
+			<!-- Out of the way unless they're wanted: the page is about their own words first. -->
+			<div class="ideas">
+				<button
+					type="button"
+					class="button-quiet"
+					aria-expanded={ideas}
+					aria-controls="goal-ideas"
+					onclick={() => (ideas = !ideas)}
+					><Icon name="lightbulb" size={18} /> {ideas ? 'Hide the ideas' : 'Need an idea?'}</button
+				>
+				<div id="goal-ideas" class="suggestions" class:hidden={!ideas}>
 					{#each IDEAS as idea (idea.id)}
 						<button type="button" class="suggestion" onclick={() => startFrom(idea)}
 							>{idea.begins ? `${idea.begins.trim()}…` : idea.title}</button
@@ -694,6 +710,7 @@
 	.fields.hidden,
 	.field.hidden,
 	.optional.hidden,
+	.suggestions.hidden,
 	.extras.hidden {
 		display: none;
 	}
@@ -768,12 +785,46 @@
 		text-align: left;
 	}
 
-	.ideas {
-		margin-top: var(--space-m);
+	/* The goal, in the size it'll have on its own page. */
+	.asked {
+		align-items: center;
+		text-align: center;
 	}
 
-	.ideas .field-label {
-		margin: 0 0 var(--space-s);
+	.asked .field-input {
+		min-height: 68px;
+		border-radius: var(--radius-tile);
+		font-family: var(--font-display);
+		font-size: max(16px, var(--text-page-title));
+		font-weight: var(--weight-display-l);
+		letter-spacing: var(--tracking-display-l);
+		text-align: center;
+	}
+
+	.asked .field-input.long {
+		font-size: max(16px, var(--text-body));
+		letter-spacing: normal;
+	}
+
+	.asking {
+		margin-bottom: var(--space-xl);
+	}
+
+	.ideas {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-s);
+	}
+
+	.ideas .button-quiet {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.ideas .suggestions {
+		justify-content: center;
 	}
 
 	/* The label belongs to the chips under it. */
