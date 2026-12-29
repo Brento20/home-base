@@ -2347,13 +2347,12 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 
 	// Two screens: the goal, then one small step. The rest is behind chips.
 	const next = page.getByRole('button', { name: 'Next' });
-	await expect(next).toBeDisabled();
+	await expect(next).toHaveCount(0);
+	// An idea is an answer: one tap and it's on the next screen, step and all.
 	await page.getByRole('button', { name: 'Move more' }).click();
-	await expect(page.getByRole('button', { name: 'Move more' })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
-	await expect(page.locator('#goal-title')).not.toHaveValue('');
+	await expect(heading).toHaveText('Move more');
+	await expect(page.getByLabel('One small step')).toHaveValue('Move for 20 minutes');
+	await page.getByRole('button', { name: 'Back' }).click();
 	// Typing a different goal over it leaves none of the first one behind.
 	await page.locator('#goal-title').fill('lear lead light glass making');
 	await next.click();
@@ -2471,9 +2470,14 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await open(page, '/goal/new');
 	await page.waitForLoadState('networkidle');
 	const next = page.getByRole('button', { name: 'Next' });
-	await page.getByRole('button', { name: 'Save up' }).click();
+	// One that needs finishing waits in the box, and isn't a goal yet.
+	await page.getByRole('button', { name: 'Save up for…' }).click();
+	await expect(page.locator('#goal-title')).toHaveValue('Save up for ');
+	await expect(page.locator('#goal-title')).toBeFocused();
+	await expect(next).toHaveCount(0);
 	await page.locator('#goal-title').fill(`Japan ${run}`);
 	await next.click();
+	await expect(page.getByLabel('One small step')).toHaveValue('Put some money away');
 	await page.getByRole('button', { name: 'Bring lunch from home' }).click();
 	await expect(page.getByLabel('One small step')).toHaveValue('Bring lunch from home');
 	await page.getByLabel(/^I’m saving up to/).fill('5,000');

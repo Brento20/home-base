@@ -7,8 +7,10 @@ import type { Counts } from './goal.js';
 
 export interface Idea {
 	id: string;
-	label: string;
+	/** What the button says, and the goal it sets: the same words, so a tap is no surprise. */
 	title: string;
+	/** Needs finishing ("Save up for…"): a tap puts these in the box to carry on from. */
+	begins?: string;
 	step: string;
 	times: number;
 	counts: Counts;
@@ -21,15 +23,13 @@ export interface Idea {
 export const IDEAS: Idea[] = [
 	{
 		id: 'move',
-		label: 'Move more',
-		title: 'Get moving most weeks',
+		title: 'Move more',
 		step: 'Move for 20 minutes',
 		times: 3,
 		counts: 'workouts'
 	},
 	{
 		id: 'cook',
-		label: 'Cook at home',
 		title: 'Cook at home more',
 		step: 'Cook dinner',
 		times: 2,
@@ -37,41 +37,20 @@ export const IDEAS: Idea[] = [
 	},
 	{
 		id: 'read',
-		label: 'Read more',
-		title: 'Read more books',
+		title: 'Read more',
 		step: 'Read ten pages',
 		times: 4,
 		counts: 'taps'
 	},
 	{
 		id: 'people',
-		label: 'See my people',
-		title: 'Keep up with my people',
+		title: 'See my friends more',
 		step: 'Call or see someone I miss',
 		times: 1,
 		counts: 'taps'
 	},
 	{
-		id: 'learn',
-		label: 'Learn something',
-		title: 'Learn something new',
-		step: 'Practise for 15 minutes',
-		times: 3,
-		counts: 'taps'
-	},
-	{
-		id: 'save',
-		label: 'Save up',
-		title: 'Save up for something good',
-		step: 'Put some money away',
-		times: 1,
-		counts: 'taps',
-		steps: ['Put some money away', 'Have a no-spend day', 'Bring lunch from home'],
-		money: 'pot'
-	},
-	{
 		id: 'nights',
-		label: 'More nights in',
 		title: 'Have more nights in',
 		step: 'Have a good night in',
 		times: 1,
@@ -81,7 +60,6 @@ export const IDEAS: Idea[] = [
 	},
 	{
 		id: 'drinking',
-		label: 'Drink a bit less',
 		title: 'Drink a bit less',
 		step: 'Have a night off drinking',
 		times: 3,
@@ -95,8 +73,7 @@ export const IDEAS: Idea[] = [
 	},
 	{
 		id: 'mind',
-		label: 'Look after my head',
-		title: 'Look after my head',
+		title: 'Look after my mental health',
 		step: 'Get outside for ten minutes',
 		times: 3,
 		counts: 'taps',
@@ -106,5 +83,23 @@ export const IDEAS: Idea[] = [
 			'Talk to someone I like',
 			'Do one thing just for me'
 		]
+	},
+	{
+		id: 'learn',
+		title: 'Learn something new',
+		begins: 'Learn ',
+		step: 'Practise for 15 minutes',
+		times: 3,
+		counts: 'taps'
+	},
+	{
+		id: 'save',
+		title: 'Save up for something good',
+		begins: 'Save up for ',
+		step: 'Put some money away',
+		times: 1,
+		counts: 'taps',
+		steps: ['Put some money away', 'Have a no-spend day', 'Bring lunch from home'],
+		money: 'pot'
 	}
 ];

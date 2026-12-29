@@ -1,12 +1,12 @@
 <script lang="ts">
 	/**
-	 * Setting a goal, and changing it. `guided` is two screens: say the goal (or tap one), then one
+	 * Setting a goal, and changing it. `guided` is two screens: say the goal (or tap one, which moves on by itself), then one
 	 * small step and how often. The rest is added from the goal's page while it's got ready
 	 * (GetReady), each on a page of its own (`opens`), or all together on the change page, where
 	 * every goal starts out private. It's one form either way, so without JavaScript the two
 	 * screens simply stack.
 	 */
-	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
+	import { flushSync, onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -165,9 +165,7 @@
 	const weekly = $derived(
 		potOf({ potCents: parseMoney(pot), savings: [], year, startsOn }, startsOn)?.weekly ?? null
 	);
-	const suggested = $derived(
-		(picked ? (picked.steps ?? []) : hints.steps).filter((other) => other !== step)
-	);
+	const suggested = $derived((picked?.steps ?? hints.steps).filter((other) => other !== step));
 	const n = $derived(Number(times));
 
 	/** The second screen is a step in the phone's history, so its own back goes to the first. */
@@ -186,15 +184,33 @@
 	const showGoal = $derived(!stepping || !onStep);
 	const showStep = $derived(!stepping || onStep);
 
-	/** A place to start fills in what's blank or doesn't suit it, and what the last one filled in. */
+	let box1 = $state<HTMLInputElement>();
+	/** Something to go on, and not just the start of one ("Learn "). */
+	const said = $derived(
+		Boolean(title.trim()) && !IDEAS.some((idea) => idea.begins?.trim() === title.trim())
+	);
+
+	/** A tap is an answer: it fills in the goal and moves on, or waits in the box to be finished. */
 	function startFrom(idea: Idea) {
-		if (!title || title === picked?.title || !suits(idea, title)) title = idea.title;
-		if (!step || step === picked?.step) step = idea.step;
-		times = String(idea.times);
-		counts = idea.counts;
-		if (picked?.money === 'pot' && !pot) open.money = false;
-		if (idea.money === 'pot') open.money = true;
-		picked = idea;
+		if (picked !== idea) {
+			// What suits learning depends on what: that's offered once they've said.
+			step = idea.begins && !idea.steps ? '' : idea.step;
+			times = String(idea.times);
+			counts = idea.counts;
+			if (picked?.money === 'pot' && !pot) open.money = false;
+			if (idea.money === 'pot') open.money = true;
+			picked = idea;
+		}
+		if (!idea.begins) {
+			title = idea.title;
+			next();
+			return;
+		}
+		if (!title.startsWith(idea.begins)) title = idea.begins;
+		// Now, while it's still their tap, or an iPhone won't bring up the keyboard.
+		flushSync();
+		box1?.focus();
+		box1?.setSelectionRange(title.length, title.length);
 	}
 
 	$effect(() => {
@@ -310,7 +326,7 @@
 		if (event.key !== 'Enter' || !stepping || onStep) return;
 		if (!(event.target instanceof HTMLInputElement)) return;
 		event.preventDefault();
-		if (title.trim()) next();
+		if (said) next();
 	}
 
 	function toggleDay(day: number) {
@@ -346,9 +362,11 @@
 
 	<div class="fields" class:hidden={!showGoal || opens}>
 		<label class="field">
-			<span class="field-label">{stepping ? 'Type it, or tap one to start' : 'The goal'}</span>
+			<span class="field-label">{guided ? `In ${year}, I want to` : 'The goal'}</span>
 			<input
 				id="goal-title"
+				bind:this={box1}
+				enterkeyhint={guided ? 'next' : undefined}
 				class="field-input"
 				name="title"
 				bind:value={title}
@@ -356,18 +374,19 @@
 				autocomplete="off"
 				aria-invalid={wrong('title') ? 'true' : undefined}
 			/>
+			{#if stepping}<span class="field-hint">Rough is fine. You can change it any time.</span>{/if}
 			{#if wrong('title')}<span class="field-error">{wrong('title')}</span>{/if}
 		</label>
 		{#if stepping}
-			<div class="suggestions" role="group" aria-label="Or start from one of these">
-				{#each IDEAS as idea (idea.id)}
-					<button
-						type="button"
-						class="suggestion"
-						aria-pressed={picked === idea}
-						onclick={() => startFrom(idea)}>{idea.label}</button
-					>
-				{/each}
+			<div class="ideas" role="group" aria-labelledby="ideas-label">
+				<p id="ideas-label" class="field-label">Not sure? Start with one of these</p>
+				<div class="suggestions">
+					{#each IDEAS as idea (idea.id)}
+						<button type="button" class="suggestion" onclick={() => startFrom(idea)}
+							>{idea.begins ? `${idea.begins.trim()}…` : idea.title}</button
+						>
+					{/each}
+				</div>
 			</div>
 		{/if}
 	</div>
@@ -644,11 +663,12 @@
 </form>
 
 {#if stepping && !onStep}
-	<ActionDock>
-		<button type="button" class="button-primary act next" disabled={!title.trim()} onclick={next}
-			>Next: one small step</button
-		>
-	</ActionDock>
+	<!-- Only once there's a goal to go on with, so an empty page asks for one thing. -->
+	{#if said}
+		<ActionDock>
+			<button type="button" class="button-primary act next" onclick={next}>Next</button>
+		</ActionDock>
+	{/if}
 {:else}
 	<SaveDock label={submitLabel} saving={saving.busy} form="goal-form" />
 {/if}
@@ -748,10 +768,12 @@
 		text-align: left;
 	}
 
-	.suggestion[aria-pressed='true'] {
-		background: var(--colour-accent-soft);
-		box-shadow: inset 0 0 0 var(--hairline) var(--colour-accent-separator);
-		color: var(--colour-accent);
+	.ideas {
+		margin-top: var(--space-m);
+	}
+
+	.ideas .field-label {
+		margin: 0 0 var(--space-s);
 	}
 
 	/* The label belongs to the chips under it. */
