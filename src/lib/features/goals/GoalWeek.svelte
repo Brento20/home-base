@@ -8,7 +8,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import { save, SaveEach } from '#lib/ui/save.svelte.js';
 	import { addDays, formatDayLabel } from '#lib/time.js';
-	import { isDayFor, thisWeek, type Goal } from './goal.js';
+	import { isDayFor, thisWeek, type Goal, stepsOf } from './goal.js';
 	import { themeOf } from './helpers.js';
 	import { canTick, countLine, DAY_NAMES, monthLine, weekLine, WEEK_ORDER } from './words.js';
 
@@ -68,7 +68,7 @@
 							class:done={day.done}
 							data-haptic
 							aria-pressed={day.done}
-							aria-label="{formatDayLabel(day.date, today)}, {goal.step}"
+							aria-label="{formatDayLabel(day.date, today)}, {stepsOf(goal).join(' or ')}"
 						>
 							{#if day.done}<Icon name="check" size={18} />{:else}{Number(day.date.slice(8))}{/if}
 						</button>

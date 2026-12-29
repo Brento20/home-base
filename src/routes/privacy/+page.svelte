@@ -157,7 +157,7 @@
 			<li>Your own spending group (“Just you”), which only you can ever be in.</li>
 			<li>Work marks: which expenses you paid that were for work, and what share.</li>
 			<li>
-				Your goal for the year, if you set one: the goal, why it matters to you, the small step and
+				Your goal for the year, if you set one: the goal, why it matters to you, the small steps and
 				how often, any parts you’ve broken it into, your usual days and reminder time, the days
 				you’ve done it, days you’ve skipped in the last month, weeks off, your monthly look backs
 				and notes, how you’ll celebrate, and the days you painted each eye. If you use them, a list
@@ -255,8 +255,8 @@
 			Everything in a home is visible to everyone in that home, and to no one else, with these
 			exceptions. Money in a group (and its receipts) is seen by the people in that group. Your own
 			spending, your work marks and your goals are seen only by you. If you turn on Share with home
-			for a goal, the people you live with see the goal, its step, how many times you’ve done it
-			this week and whether you’ve got there, and never why, your notes, which days or any money.
+			for a goal, the people you live with see the goal, its first step, how many times you’ve done
+			it this week and whether you’ve got there, and never why, your notes, which days or any money.
 			What a goal needs goes in Lists, where your home can see it, only if you add it there. Your
 			notifications and your phones’ notification settings are yours alone.
 		</p>

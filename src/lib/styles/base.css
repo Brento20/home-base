@@ -586,4 +586,7 @@ summary,
 	overflow: visible;
 	white-space: normal;
 	text-overflow: clip;
+	/* A title held to two lines (the cards on Today) would spill its third over what's below. */
+	-webkit-line-clamp: none;
+	line-clamp: none;
 }

@@ -2381,6 +2381,14 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	await expect(page.getByText('Give it one small step.')).toBeVisible();
 	await page.getByLabel('One small step').fill('Swim ten laps');
 	await expect(page.getByText('Give it one small step.')).toHaveCount(0);
+	// More than one, if they like. A tapped one joins them, and any can go.
+	await page.getByRole('button', { name: 'Add another step' }).click();
+	await expect(page.getByLabel('Step 2', { exact: true })).toBeFocused();
+	await page.getByLabel('Step 2', { exact: true }).fill('Stretch at the pool');
+	await page.getByRole('button', { name: 'Walk around the block' }).click();
+	await expect(page.getByLabel('Step 3', { exact: true })).toHaveValue('Walk around the block');
+	await page.getByRole('button', { name: 'Remove Walk around the block' }).click();
+	await expect(page.getByLabel('Step 3', { exact: true })).toHaveCount(0);
 	await page.locator('label.day', { hasText: '2' }).first().click();
 	await expect(page.getByText('Share with home')).toHaveCount(0);
 	await ready.click();
@@ -2411,13 +2419,15 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	await expect(page.getByText('Get it ready')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: `Swim a kilometre ${run}` })).toBeVisible();
 	await expect(page.getByText('Just you')).toBeVisible();
-	await expect(page.getByText('Swim ten laps, twice a week.')).toBeVisible();
+	await expect(page.getByText('Any one of these, twice a week. Nudge at 7:00 am.')).toBeVisible();
+	await expect(page.getByText('Stretch at the pool')).toBeVisible();
 	await expect(page.getByText('Swim 500 metres')).toBeVisible();
 
 	// On Today, with nothing about it on Home until it's shared.
 	await open(page, '/');
 	const card = page.locator('.goal-card');
 	await expect(card).toContainText('Swim ten laps');
+	await expect(card).toContainText('or 1 other');
 	await open(page, '/home');
 	await expect(page.getByText(`Swim a kilometre ${run}`)).toHaveCount(0);
 
@@ -2448,13 +2458,15 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	}
 	await page.getByRole('link', { name: 'Edit' }).click();
 	await page.waitForLoadState('networkidle');
-	await expect(page.getByLabel('One small step')).toHaveValue('Swim ten laps');
+	await expect(page.getByLabel('Small steps')).toHaveValue('Swim ten laps');
+	await expect(page.getByLabel('Step 2', { exact: true })).toHaveValue('Stretch at the pool');
 	await page.getByText('Share with home', { exact: false }).first().click();
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByText('Shared with home')).toBeVisible();
 	await open(page, '/home');
 	await expect(page.getByText(`Swim a kilometre ${run}`)).toBeVisible();
 	await expect(page.getByText('For the lake at Easter')).toHaveCount(0);
+	await expect(page.getByText('Stretch at the pool')).toHaveCount(0);
 
 	await open(page, '/goal');
 	await page.getByRole('button', { name: 'Let this goal go' }).click();
@@ -2481,6 +2493,8 @@ test('A goal with money: a savings pot only you can see, even once it’s shared
 	await next.click();
 	await expect(page.getByLabel('One small step')).toHaveValue('Put some money away');
 	await page.getByRole('button', { name: 'Bring lunch from home' }).click();
+	await expect(page.getByLabel('Step 2', { exact: true })).toHaveValue('Bring lunch from home');
+	await page.getByRole('button', { name: 'Remove Put some money away' }).click();
 	await expect(page.getByLabel('One small step')).toHaveValue('Bring lunch from home');
 	await page.getByLabel(/^I’m saving up to/).fill('5,000');
 	await expect(page.getByText(/a week by the end of December/)).toBeVisible();

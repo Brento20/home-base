@@ -17,7 +17,8 @@
 		hasStarted,
 		reviewMonth,
 		thisWeek,
-		type Goal
+		type Goal,
+		stepsOf
 	} from './goal.js';
 	import { countLine, monthName, weekLine } from './words.js';
 
@@ -59,6 +60,8 @@
 			? `Your goal · ${countLine(week.done, week.times)}`
 			: `Your ${goal.year} goal`
 	);
+	/** How many other steps would do, while the first is what the card says. */
+	const others = $derived(title === goal.step ? stepsOf(goal).length - 1 : 0);
 	const line = $derived(
 		heavy ? GOALS.heavy.card : month ? 'A minute to look back, if you like.' : weekLine(live, today)
 	);
@@ -71,7 +74,7 @@
 			<button
 				class="done-button"
 				data-haptic
-				aria-label={done ? 'Done today' : `Tick off today: ${goal.step}`}
+				aria-label={done ? 'Done today' : `Tick off today: ${stepsOf(goal).join(' or ')}`}
 				disabled={done}
 			>
 				<Icon name="check" size={18} />
@@ -117,7 +120,11 @@
 				/></span
 			>
 			<span class="when caption-label">{eyebrow}</span>
-			<span class="title">{title}</span>
+			<span class="title"
+				>{title}
+				{#if others}<span class="others">or {others} {others === 1 ? 'other' : 'others'}</span
+					>{/if}</span
+			>
 			<span class="footer">
 				<!-- With something to tick, the step says it all: the line gives way to the way out. -->
 				{#if !skippable || asking}<span class="line">{line}</span>{/if}
@@ -208,6 +215,14 @@
 		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+
+	.others {
+		font-family: var(--font-sans);
+		font-size: var(--text-small);
+		font-weight: normal;
+		letter-spacing: normal;
+		color: var(--colour-text-muted);
 	}
 
 	.footer {

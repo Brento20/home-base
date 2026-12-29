@@ -69,22 +69,26 @@ export function suggestedParts(title: string): Part[] {
 export const nowPart = (parts: Part[]) => parts.findIndex((entry) => !entry.doneOn);
 
 /**
- * A part done, or not after all, and the step that goes with where that leaves them. The step
+ * A part done, or not after all, and the steps that go with where that leaves them. The step
  * they were on is kept with its part, so going back brings back any changes to it.
  */
 export function finishPart(
-	goal: Pick<Goal, 'parts' | 'step'>,
+	goal: Pick<Goal, 'parts' | 'step' | 'moreSteps'>,
 	index: number,
 	doneOn: string | null
-): Pick<Goal, 'parts' | 'step'> {
+): Pick<Goal, 'parts' | 'step' | 'moreSteps'> {
 	const before = nowPart(goal.parts);
 	const parts = goal.parts.map((entry, at) => ({
 		...entry,
 		step: at === before ? goal.step : entry.step,
+		...(at === before && { more: goal.moreSteps ?? [] }),
 		doneOn: at === index ? doneOn : entry.doneOn
 	}));
 	const now = nowPart(parts);
-	return { parts, step: (now !== before && parts[now]?.step) || goal.step };
+	const next = now !== before ? parts[now] : undefined;
+	return next?.step
+		? { parts, step: next.step, moreSteps: next.more ?? [] }
+		: { parts, step: goal.step, moreSteps: goal.moreSteps ?? [] };
 }
 
 /** Whether a part is about money, so it can offer a savings pot. */

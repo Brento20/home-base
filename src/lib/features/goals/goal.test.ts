@@ -28,6 +28,7 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	title: 'Swim a kilometre',
 	why: '',
 	step: 'Swim ten laps',
+	moreSteps: [],
 	times: 2,
 	earlierTimes: [],
 	counts: 'taps',

@@ -10,6 +10,7 @@ import {
 	PARTS_MAX,
 	POT_MAX_CENTS,
 	STEP_MAX,
+	STEPS_MAX,
 	TITLE_MAX,
 	TREAT_MAX,
 	WHY_MAX,
@@ -22,6 +23,7 @@ export type GoalInput = Pick<
 	| 'title'
 	| 'why'
 	| 'step'
+	| 'moreSteps'
 	| 'times'
 	| 'counts'
 	| 'weekdays'
@@ -40,6 +42,7 @@ export const EMPTY_GOAL: GoalInput = {
 	title: '',
 	why: '',
 	step: '',
+	moreSteps: [],
 	times: 2,
 	counts: 'taps',
 	weekdays: [],
@@ -52,15 +55,32 @@ export const EMPTY_GOAL: GoalInput = {
 	shared: false
 };
 
+/** The steps, first one first: blanks and doubles left out. */
+function stepsIn(form: FormData): string[] {
+	const [first, ...others] = [...form.getAll('step'), ...form.getAll('moreSteps')].map((value) =>
+		String(value).trim()
+	);
+	// The first says when it's too long; the boxes stop the rest.
+	const steps = [first ?? '', ...others.map((step) => step.slice(0, STEP_MAX))].filter(Boolean);
+	return [...new Set(steps)].slice(0, STEPS_MAX);
+}
+
 /** The parts, in order. Blank ones are how you'd delete one without JavaScript. */
 function partsIn(form: FormData): Goal['parts'] {
-	const [titles, steps, dates] = ['part', 'partStep', 'partDone'].map((name) =>
+	const [titles, steps, dates, more] = ['part', 'partStep', 'partDone', 'partMore'].map((name) =>
 		form.getAll(name).map((value) => String(value).trim())
 	);
 	return titles
 		.map((title, at) => ({
 			title: title.slice(0, PART_MAX),
 			step: (steps[at] ?? '').slice(0, STEP_MAX),
+			...(more[at] && {
+				more: more[at]
+					.split('\n')
+					.map((step) => step.trim().slice(0, STEP_MAX))
+					.filter(Boolean)
+					.slice(0, STEPS_MAX - 1)
+			}),
 			doneOn: isValidDateISO(dates[at] ?? '') ? dates[at] : null
 		}))
 		.filter((part) => part.title)
@@ -70,10 +90,12 @@ function partsIn(form: FormData): Goal['parts'] {
 export function parseGoalForm(form: FormData) {
 	const text = (name: string) => String(form.get(name) ?? '').trim();
 	const counts = text('counts') as Counts;
+	const [step = '', ...moreSteps] = stepsIn(form);
 	const input: GoalInput = {
 		title: text('title'),
 		why: text('why'),
-		step: text('step'),
+		step,
+		moreSteps,
 		times: Number(text('times')),
 		counts: COUNTS.includes(counts) ? counts : 'taps',
 		weekdays: [...new Set(form.getAll('weekdays').map(Number))]

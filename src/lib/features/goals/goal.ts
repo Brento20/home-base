@@ -40,6 +40,8 @@ export interface Part {
 	title: string;
 	/** The weekly step while they're on it; empty keeps whatever it was. */
 	step: string;
+	/** The other steps they had on the go with it. */
+	more?: string[];
 	doneOn: string | null;
 }
 
@@ -60,6 +62,8 @@ export interface Goal {
 	title: string;
 	why: string;
 	step: string;
+	/** Other small steps. Any one of them, or the first, counts for the day (stepsOf). */
+	moreSteps: string[];
 	/** How many times a week, now. */
 	times: number;
 	/** Earlier paces, oldest first: `times` for weeks starting before `before`. */
@@ -122,6 +126,8 @@ export interface SharedGoal {
 
 export const TITLE_MAX = 120;
 export const STEP_MAX = 120;
+/** Counting the first. */
+export const STEPS_MAX = 5;
 export const WHY_MAX = 300;
 export const MILESTONE_MAX = 160;
 export const NOTE_MAX = 500;
@@ -237,6 +243,12 @@ export function tally(weeks: Week[]): { good: number; of: number } {
 	const counted = weeks.filter((week) => ['good', 'some', 'none'].includes(week.state));
 	return { good: counted.filter((week) => week.state === 'good').length, of: counted.length };
 }
+
+/** Every step, first one first. A copy an older version left on the phone has only the one. */
+export const stepsOf = (goal: Pick<Goal, 'step' | 'moreSteps'>) => [
+	goal.step,
+	...(goal.moreSteps ?? [])
+];
 
 /** Set, but its first eye isn't painted yet. A copy an older version left on the phone has no say. */
 export const gettingReady = (goal: Pick<Goal, 'paintedOn'>) => goal.paintedOn === null;

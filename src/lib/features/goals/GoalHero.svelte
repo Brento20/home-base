@@ -7,7 +7,7 @@
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import { formatTimeOfDay } from '#lib/time.js';
 	import Daruma from './Daruma.svelte';
-	import { gettingReady, hasStarted, isOver, thisWeek, type Goal } from './goal.js';
+	import { gettingReady, hasStarted, isOver, thisWeek, type Goal, stepsOf } from './goal.js';
 	import { daysLine, monthName, timesAWeek } from './words.js';
 
 	interface Props {
@@ -28,6 +28,7 @@
 	}
 	$effect(() => () => clearTimeout(quiet));
 
+	const steps = $derived(stepsOf(goal));
 	const line = $derived(
 		up
 			? GOALS.eight
@@ -59,10 +60,16 @@
 		>
 		<h2 class="title">{goal.title}</h2>
 		<p class="sub">
-			{goal.step}, {timesAWeek(goal.times)}{goal.weekdays.length
+			{steps.length > 1 ? 'Any one of these' : goal.step}, {timesAWeek(goal.times)}{goal.weekdays
+				.length
 				? `, usually ${daysLine(goal.weekdays)}`
 				: ''}.{goal.remindAt ? ` Nudge at ${formatTimeOfDay(goal.remindAt)}.` : ''}
 		</p>
+		{#if steps.length > 1}
+			<ul class="steps">
+				{#each steps as step (step)}<li>{step}</li>{/each}
+			</ul>
+		{/if}
 		<p class="eyes" aria-live="polite">{line}</p>
 	</div>
 </section>
@@ -101,6 +108,18 @@
 
 	.sub {
 		margin: 8px 0 0;
+		text-wrap: balance;
+	}
+
+	.steps {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin: 10px 0 4px;
+		padding: 0;
+		list-style: none;
+		font-weight: var(--weight-strong);
+		overflow-wrap: anywhere;
 		text-wrap: balance;
 	}
 

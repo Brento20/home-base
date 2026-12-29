@@ -32,6 +32,7 @@
 		PART_MAX,
 		PARTS_MAX,
 		STEP_MAX,
+		STEPS_MAX,
 		TITLE_MAX,
 		TREAT_MAX,
 		WHY_MAX,
@@ -94,6 +95,8 @@
 	let title = $state(start.title);
 	let why = $state(start.why);
 	let step = $state(start.step);
+	/** Other steps that would do as well. */
+	let more = $state([...(start.moreSteps ?? [])]);
 	let times = $state(String(start.times));
 	let counts = $state<Counts>(start.counts);
 	let weekdays = $state([...start.weekdays]);
@@ -122,9 +125,33 @@
 		if (parts[0]?.step && (!step || ours.includes(step))) step = parts[0].step;
 	}
 
+	let stepBoxes = $state<HTMLElement>();
+	/** Another step: one that's been tapped, or an empty box to type in. The first blank box takes it. */
+	function addStep(text = '') {
+		if (text && !step.trim()) {
+			step = text;
+			return;
+		}
+		const blank = more.findIndex((other) => !other.trim());
+		if (blank >= 0) more[blank] = text;
+		else if (more.length < STEPS_MAX - 1) more.push(text);
+		if (text) return;
+		flushSync();
+		[...(stepBoxes?.querySelectorAll<HTMLElement>('.field-input') ?? [])]
+			.at(blank >= 0 ? blank + 1 : -1)
+			?.focus();
+	}
+
+	/** The next one moves up when it's the first that goes. */
+	function removeStep(index: number) {
+		if (index) more.splice(index - 1, 1);
+		else step = more.shift() ?? '';
+	}
+
 	/** Reworded, it's theirs, so our step for it goes. */
 	function reword(part: Part) {
 		part.step = '';
+		part.more = [];
 		partsFor = null;
 	}
 
@@ -165,7 +192,9 @@
 	const weekly = $derived(
 		potOf({ potCents: parseMoney(pot), savings: [], year, startsOn }, startsOn)?.weekly ?? null
 	);
-	const suggested = $derived((picked?.steps ?? hints.steps).filter((other) => other !== step));
+	const suggested = $derived(
+		(picked?.steps ?? hints.steps).filter((other) => other !== step && !more.includes(other))
+	);
 	const n = $derived(Number(times));
 
 	/** The second screen is a step in the phone's history, so its own back goes to the first. */
@@ -197,6 +226,7 @@
 		if (picked !== idea) {
 			// What suits learning depends on what: that's offered once they've said.
 			step = idea.begins && !idea.steps ? '' : idea.step;
+			more = [];
 			times = String(idea.times);
 			counts = idea.counts;
 			if (picked?.money === 'pot' && !pot) open.money = false;
@@ -265,6 +295,7 @@
 		title,
 		why,
 		step,
+		more,
 		times,
 		counts,
 		weekdays,
@@ -280,7 +311,7 @@
 	});
 	const left = untrack(() => (guided ? takeUnfinished<ReturnType<typeof answers>>(KEPT) : null));
 	function restore(left: ReturnType<typeof answers>) {
-		({ title, why, step, times, counts, weekdays, remindAt, milestone, treat } = left);
+		({ title, why, step, more, times, counts, weekdays, remindAt, milestone, treat } = left);
 		({ pot, kept, parts, partsFor, open, picked } = left);
 	}
 	if (left) restore(left);
@@ -314,6 +345,7 @@
 		// They tapped one, then typed a goal of their own over it: none of it carries over.
 		if (picked && !suits(picked, title)) {
 			if (step === picked.step) step = '';
+			more = [];
 			times = String(start.times);
 			counts = start.counts;
 			if (picked.money === 'pot' && !pot) open.money = false;
@@ -408,28 +440,51 @@
 	</div>
 
 	<div class="fields" class:only={opens} class:hidden={!showStep}>
-		<label class="field">
-			<span class="field-label">One small step</span>
-			<input
-				class="field-input"
-				name="step"
-				bind:value={step}
-				placeholder={guided ? undefined : hints.step}
-				maxlength={STEP_MAX}
-				autocomplete="off"
-				aria-invalid={wrong('step') ? 'true' : undefined}
-			/>
+		<div class="field" bind:this={stepBoxes}>
+			<label class="field-label" for="goal-step"
+				>{more.length ? 'Small steps' : 'One small step'}</label
+			>
+			<div class="part-list">
+				<div class="part">
+					<input
+						id="goal-step"
+						class="field-input"
+						name="step"
+						bind:value={step}
+						placeholder={guided ? undefined : hints.step}
+						maxlength={STEP_MAX}
+						autocomplete="off"
+						aria-invalid={wrong('step') ? 'true' : undefined}
+					/>
+					{#if more.length}{@render removes(step || 'step 1', () => removeStep(0))}{/if}
+				</div>
+				{#each more as other, index (index)}
+					<div class="part">
+						<input
+							class="field-input"
+							name="moreSteps"
+							aria-label="Step {index + 2}"
+							bind:value={more[index]}
+							maxlength={STEP_MAX}
+							autocomplete="off"
+						/>
+						{@render removes(other || `step ${index + 2}`, () => removeStep(index + 1))}
+					</div>
+				{/each}
+			</div>
+			{#if more.length}<span class="field-hint">Any one of them counts for the day.</span>{/if}
 			{#if wrong('step')}<span class="field-error">{wrong('step')}</span>{/if}
-		</label>
-		{#if guided && suggested.length && !open.parts}
-			<div class="suggestions" role="group" aria-label="Or pick one">
+			{#if enhanced && more.length < STEPS_MAX - 1}
+				<button type="button" class="button-quiet add-step" onclick={() => addStep()}
+					>Add another step</button
+				>
+			{/if}
+		</div>
+		{#if guided && suggested.length && !open.parts && more.length < STEPS_MAX - 1}
+			<div class="suggestions" role="group" aria-label="Or tap to add one">
 				{#each suggested as other (other)}
-					<button
-						type="button"
-						class="suggestion"
-						onclick={() => {
-							step = other;
-						}}>{other}</button
+					<button type="button" class="suggestion" onclick={() => addStep(other)}
+						><Icon name="plus" size={14} /> {other}</button
 					>
 				{/each}
 			</div>
@@ -494,13 +549,9 @@
 							autocomplete="off"
 						/>
 						<input type="hidden" name="partStep" value={part.step} />
+						<input type="hidden" name="partMore" value={(part.more ?? []).join('\n')} />
 						<input type="hidden" name="partDone" value={part.doneOn ?? ''} />
-						<button
-							type="button"
-							class="remove"
-							aria-label="Remove {part.title || `part ${index + 1}`}"
-							onclick={() => removePart(index)}><Icon name="close" size={16} /></button
-						>
+						{@render removes(part.title || `part ${index + 1}`, () => removePart(index))}
 					</div>
 				{/each}
 			</div>
@@ -659,8 +710,8 @@
 				<span>
 					Share with home
 					<span class="sub"
-						>Off, it’s just you. On, everyone at home sees the goal, the step and your week, but
-						never money.</span
+						>Off, it’s just you. On, everyone at home sees the goal, the first step and your week,
+						but never money.</span
 					>
 				</span>
 				<input
@@ -677,6 +728,12 @@
 
 	{#if message}<p class="field-error" role="alert">{message}</p>{/if}
 </form>
+
+{#snippet removes(what: string, remove: () => void)}
+	<button type="button" class="remove" aria-label="Remove {what}" onclick={remove}
+		><Icon name="close" size={16} /></button
+	>
+{/snippet}
 
 {#if stepping && !onStep}
 	<!-- Only once there's a goal to go on with, so an empty page asks for one thing. -->
@@ -766,6 +823,10 @@
 		color: var(--colour-text-muted);
 	}
 
+	.add-step {
+		align-self: flex-start;
+	}
+
 	.suggestions {
 		display: flex;
 		flex-wrap: wrap;
@@ -773,6 +834,9 @@
 	}
 
 	.suggestion {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		min-height: var(--tap-target);
 		padding: 8px 16px;
 		border: 0;

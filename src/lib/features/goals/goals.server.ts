@@ -59,6 +59,7 @@ interface GoalRow {
 	skipped_on: string[];
 	eased_on: string | null;
 	parts: Goal['parts'];
+	more_steps: string[];
 	gear: Goal['gear'];
 	savings: Saving[];
 	days: string[];
@@ -91,6 +92,7 @@ const toGoal = (row: GoalRow): Goal => ({
 	skipped: row.skipped_on,
 	easedOn: row.eased_on,
 	parts: row.parts,
+	moreSteps: row.more_steps ?? [],
 	gear: row.gear,
 	savings: row.savings,
 	days: row.days,
@@ -208,6 +210,7 @@ const columns = (input: GoalInput) => ({
 	title: input.title,
 	why: input.why,
 	step: input.step,
+	more_steps: input.moreSteps,
 	times: input.times,
 	counts: input.counts,
 	weekdays: input.weekdays,
@@ -288,6 +291,7 @@ type Change = Partial<
 
 const COLUMN: Record<string, string> = {
 	earlierTimes: 'earlier_times',
+	moreSteps: 'more_steps',
 	milestoneBy: 'milestone_by',
 	startsOn: 'starts_on',
 	paintedOn: 'painted_on',
@@ -542,6 +546,7 @@ export async function letGoalGo(locals: App.Locals, id: string): Promise<boolean
 			letGo: true,
 			why: '',
 			step: 'Put some money away',
+			moreSteps: [],
 			times: 1,
 			earlierTimes: [],
 			counts: 'taps',
