@@ -5,7 +5,7 @@ import { rememberStarted } from '#lib/features/today/start.server.js';
 import { isValidDateISO, todayISO } from '#lib/time.js';
 import type { Actions } from './$types';
 
-// Today's data comes from /screen/today and /screen/feed (+page.ts, src/lib/screens).
+// Today's data comes from /data (+page.ts, src/lib/screens).
 export const actions: Actions = {
 	dismissStart: async ({ cookies }) => {
 		rememberStarted(cookies);

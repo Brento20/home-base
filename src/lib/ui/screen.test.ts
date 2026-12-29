@@ -174,6 +174,16 @@ describe('screen', () => {
 		expect(calls).toHaveLength(1);
 		expect(calls[0]).toContain('tasks:open');
 		expect(calls[0]).toContain('money:personal');
+		expect(calls[0].some((key) => key.startsWith('plans:month:'))).toBe(false);
+		vi.unstubAllGlobals();
+	});
+
+	it('fetches the month ahead too when Plans was left on it', async () => {
+		const { fetcher, calls } = server(() => new Proxy({}, { has: () => true, get: () => [] }));
+		vi.stubGlobal('fetch', fetcher);
+		vi.stubGlobal('document', { cookie: 'plans-view=calendar' });
+		await warmScreens();
+		expect(calls[0].filter((key) => key.startsWith('plans:month:'))).toHaveLength(1);
 		vi.unstubAllGlobals();
 	});
 });

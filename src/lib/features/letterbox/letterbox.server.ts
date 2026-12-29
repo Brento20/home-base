@@ -20,6 +20,7 @@ import {
 	type Mark,
 	type Play
 } from './game.js';
+import type { Friend } from '#lib/types.js';
 import type { LetterboxCardData, PlayerToday } from './types.js';
 import { ANSWERS, GUESSES } from './words.server.js';
 
@@ -303,9 +304,12 @@ export async function shareResult(locals: App.Locals, shared: boolean) {
 // Friends and your home ------------------------------------------------------------------------
 
 /** Who's played today: everyone you live with and your friends, scores only where shared. */
-export async function playersToday(locals: App.Locals): Promise<PlayerToday[]> {
+export async function playersToday(
+	locals: App.Locals,
+	known: Promise<Friend[]> = listFriends(locals)
+): Promise<PlayerToday[]> {
 	const me = myId(locals);
-	const [{ household }, friends] = await Promise.all([getHousehold(locals), listFriends(locals)]);
+	const [{ household }, friends] = await Promise.all([getHousehold(locals), known]);
 	const people = [
 		...household.members
 			.filter((member) => member.id !== me)
@@ -485,12 +489,17 @@ export async function letterboxStats(locals: App.Locals) {
 	};
 }
 
-export async function letterboxCard(locals: App.Locals): Promise<LetterboxCardData | null> {
+export async function letterboxCard(
+	locals: App.Locals,
+	friends?: Promise<Friend[]>
+): Promise<LetterboxCardData | null> {
 	if (!letterboxReady(locals)) return null;
-	const today = await dayFor(puzzleDay(), locals);
-	const [row, players, results] = await Promise.all([
-		readPlay(locals, today.day),
-		playersToday(locals),
+	// All at once: Today waits for this, so it's no more trips in a row than it has to be.
+	const day = puzzleDay();
+	const [today, row, players, results] = await Promise.all([
+		dayFor(day, locals),
+		readPlay(locals, day),
+		playersToday(locals, friends),
 		myResults(locals)
 	]);
 	const played = players.filter((player) => player.played);

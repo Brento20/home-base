@@ -1,7 +1,5 @@
-import { afterNavigate, onNavigate, preloadCode } from '$app/navigation';
-import { match } from '$app/paths';
-import { warmScreens } from './screen.js';
-import { TABS, isViewSwitch, tabIndexFor } from './tabs.js';
+import { afterNavigate, onNavigate } from '$app/navigation';
+import { isViewSwitch, tabIndexFor } from './tabs.js';
 
 /**
  * Smooth slides between screens, with the View Transitions API (motion in base.css).
@@ -19,7 +17,7 @@ import { TABS, isViewSwitch, tabIndexFor } from './tabs.js';
  * was full of liquid-glass filters, each redrawn for that picture.)
  *
  * The transition can only start once the next screen's data has arrived, so screens are
- * fetched ahead: every tab's code loads shortly after the app opens, a link's data starts
+ * fetched ahead: every tab's data as the app opens (warmScreens, screen.ts), a link's data starts
  * loading the moment a finger touches it, and a swipe starts loading where it's heading as
  * soon as it's recognised (AppGestures). A swipe hands over mid-gesture: the old screen
  * leaves from where your finger let go.
@@ -138,32 +136,6 @@ export function reveal(root: Element | null = document.querySelector('[data-page
 		);
 		step += 1;
 	}
-}
-
-/**
- * Loads every tab's code and data in a quiet moment after the app opens, so even a tab's first
- * visit opens at once, from that copy (src/lib/ui/screen.ts). preloadCode takes route IDs, not
- * paths (a path is quietly skipped), so each tab's path is matched to its route first.
- */
-export function preloadTabs() {
-	const load = async () => {
-		await Promise.all(
-			[...TABS.map((tab) => tab.href), '/lists/tasks'].map((href) =>
-				match(href)
-					.then((route) => route && preloadCode(route.id))
-					.catch(() => {})
-			)
-		);
-		await warmScreens();
-	};
-	const later = () => {
-		if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 3000 });
-		else setTimeout(load, 1500);
-	};
-	// Each tab's code brings its stylesheets, and adding them restyles the whole page. Under the
-	// launch screen's fade (app.html) that flashed it, so wait until it has gone.
-	if (document.getElementById('launch')) addEventListener('hb-launch-done', later, { once: true });
-	else later();
 }
 
 const depth = (pathname: string) => pathname.split('/').filter(Boolean).length;

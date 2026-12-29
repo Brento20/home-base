@@ -18,7 +18,7 @@ export default defineConfig({
 			// Hosted on Cloudflare Workers; wrangler.jsonc holds the deploy settings.
 			adapter: adapter(),
 
-			// The whole app as one script and one stylesheet (about 250 KB and 35 KB compressed):
+			// The whole app as one script and one stylesheet (about 430 KB and 58 KB compressed):
 			// opening it is a handful of requests, not ninety, and every page's code is on the phone
 			// from then on, so moving between pages never waits for code. A phone's connection is
 			// slow to start each request, not to carry the bytes.

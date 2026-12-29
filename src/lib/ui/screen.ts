@@ -3,8 +3,16 @@ import { invalidate } from '$app/navigation';
 import { navigating } from '$app/state';
 import { error, redirect, type LoadEvent } from '@sveltejs/kit';
 import { DataError, ensure, peek } from '#lib/data/client.js';
-import { domainOf, PAGES, pageKey, type DataKey, type PageName } from '#lib/data/domains.js';
+import {
+	domainOf,
+	monthKey,
+	PAGES,
+	pageKey,
+	type DataKey,
+	type PageName
+} from '#lib/data/domains.js';
 import { LIVE_DATA } from '#lib/live-data.js';
+import { todayISO } from '#lib/time.js';
 import {
 	monthFor,
 	PLANS_VIEW_COOKIE,
@@ -192,14 +200,17 @@ export async function page<T>(event: LoadEvent, name: PageName): Promise<T> {
 }
 
 /**
- * Fetches every tab's data ahead, quietly, in one request, so even a tab's first visit opens at
- * once. Only pieces the phone doesn't already have fresh.
+ * Fetches every tab's data ahead, in one request as the app opens, so even a tab's first visit opens
+ * at once. Only pieces the phone doesn't already have fresh.
  */
 export async function warmScreens() {
-	const missing = TAB_KEYS.filter((key) => !peek(key)?.fresh);
+	// Plans left on the month opens on the month, so that's what it needs.
+	const month: DataKey[] =
+		rememberedView() === 'calendar' ? [monthKey(todayISO().slice(0, 7))] : [];
+	const missing = [...TAB_KEYS, ...month].filter((key) => !peek(key)?.fresh);
 	if (!missing.length) return;
 	try {
-		await ensure(fetch, missing as DataKey[]);
+		await ensure(fetch, missing);
 	} catch {
 		// Offline, or signed out: try again another time.
 	}

@@ -319,8 +319,6 @@
 							launch.classList.add('out');
 							setTimeout(function () {
 								launch.remove();
-								// The app holds back work that restyles the page until now (preloadTabs).
-								dispatchEvent(new Event('hb-launch-done'));
 							}, 1500);
 						},
 						Math.max(0, 1500 - (Date.now() - shown))

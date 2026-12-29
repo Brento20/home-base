@@ -5,17 +5,21 @@
 
 import { listFriends } from '#lib/features/friends/friends.server.js';
 import { getHousehold, myId } from '#lib/features/household/household.server.js';
+import type { Friend } from '#lib/types.js';
 import { baoyuState, type BaoyuCardData } from './card.js';
 import { cabinetEntry } from './cabinet.server.js';
 import { mahjongStatus, playersToday } from './mahjong.server.js';
 
-export async function baoyuCard(locals: App.Locals): Promise<BaoyuCardData> {
+export async function baoyuCard(
+	locals: App.Locals,
+	known: Promise<Friend[]> = listFriends(locals)
+): Promise<BaoyuCardData> {
 	const me = myId(locals);
 	const [status, players, { household }, friends] = await Promise.all([
 		mahjongStatus(locals),
 		playersToday(locals),
 		getHousehold(locals),
-		listFriends(locals)
+		known
 	]);
 	const state = baoyuState(status);
 	const table =

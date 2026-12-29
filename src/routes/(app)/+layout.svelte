@@ -10,7 +10,7 @@
 	import { keepOnPhone } from '#lib/data/client.js';
 	import { startRealtime } from '#lib/data/realtime.js';
 	import { prefetchLinks } from '#lib/data/prefetch.js';
-	import { preloadTabs } from '#lib/ui/page-transitions.js';
+	import { warmScreens } from '#lib/ui/screen.js';
 	import SaveProblem from '#lib/ui/SaveProblem.svelte';
 	import PageOutline from '#lib/ui/PageOutline.svelte';
 	import { fade } from 'svelte/transition';
@@ -59,11 +59,12 @@
 			return () => (markFresh = null);
 		})
 	);
-	// Every tab's code and data, in a quiet moment, so a tab's first visit opens at once. Here,
-	// not in the root layout: signed out (welcome, sign in, sign up) there are no tabs, and the
-	// data request only sent you back to the welcome page, which reloaded it every couple of
-	// seconds and pulled you off sign up or sign in mid-tap.
-	onMount(preloadTabs);
+	// Every tab's data straight away, in one request, so a tab's first visit opens at once however
+	// soon it's tapped (the code is all here already). Here, not in the root layout: signed out
+	// (welcome, sign in, sign up) there are no tabs, and the data request only sent you back to the
+	// welcome page, which reloaded it every couple of seconds and pulled you off sign up or sign in
+	// mid-tap.
+	onMount(() => void warmScreens());
 	// Notes slow requests on this phone, for Preferences › Connection (connection-log.ts).
 	onMount(startConnectionLog);
 	// Fresh copies the service worker fetched behind saved ones (src/lib/saved-data.ts).

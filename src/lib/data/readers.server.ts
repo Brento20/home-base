@@ -14,6 +14,7 @@ import {
 	plansYoureIn
 } from '#lib/features/plans/plans.server.js';
 import { picnicDay } from '#lib/features/binchicken/binchicken.server.js';
+import { listFriends } from '#lib/features/friends/friends.server.js';
 import { goalsForToday, homeGoals } from '#lib/features/goals/goals.server.js';
 import { letterboxCard } from '#lib/features/letterbox/letterbox.server.js';
 import { baoyuCard } from '#lib/features/mahjong/card.server.js';
@@ -59,6 +60,19 @@ const upcoming = (event: Event) =>
 const weekTasks = (event: Event) =>
 	shared(event, 'weekTasks', () => listTasksComingUp(event.locals));
 
+// Letterbox's card and Baoyu's both show which friends have played.
+const friends = (event: Event) => shared(event, 'friends', () => listFriends(event.locals));
+
+/** An extra: Today and Home do without it, rather than not open, if it can't be read. */
+async function orNull<T>(name: string, reading: Promise<T>): Promise<T | null> {
+	try {
+		return await reading;
+	} catch (problem) {
+		console.error(`[data] ${name}, done without:`, problem);
+		return null;
+	}
+}
+
 const FIXED = {
 	'tasks:week': weekTasks,
 	'tasks:open': (event) => listOpenTasks(event.locals),
@@ -101,9 +115,9 @@ const FIXED = {
 		}
 		return null;
 	},
-	letterbox: (event) => letterboxCard(event.locals),
-	baoyu: (event) => baoyuCard(event.locals),
-	binchicken: (event) => picnicDay(event.locals),
+	letterbox: (event) => orNull('letterbox', letterboxCard(event.locals, friends(event))),
+	baoyu: (event) => orNull('baoyu', baoyuCard(event.locals, friends(event))),
+	binchicken: (event) => orNull('binchicken', picnicDay(event.locals)),
 	'goals:mine': (event) => goalsForToday(event.locals, event.cookies),
 	'goals:home': (event) => homeGoals(event.locals)
 } satisfies Record<FixedKey, (event: Event) => Promise<unknown>>;
