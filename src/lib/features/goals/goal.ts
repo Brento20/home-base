@@ -50,6 +50,8 @@ export interface Goal {
 	/** Mondays of weeks taken off. */
 	weeksOff: string[];
 	shared: boolean;
+	/** The day they got there and painted the Daruma's second eye, or null. */
+	reachedOn: string | null;
 	/** Every day that counts, ticked or done elsewhere in the app. */
 	days: string[];
 	/** The ones ticked by hand, which can be unticked. */
@@ -66,6 +68,8 @@ export interface SharedGoal {
 	times: number;
 	/** Done this week. */
 	done: number;
+	/** They got there: both eyes painted. */
+	reached: boolean;
 }
 
 export const TITLE_MAX = 120;
@@ -150,6 +154,9 @@ function weekFrom(goal: Goal, monday: string, today: string): Week {
 	const state = (): Week['state'] => {
 		if (monday > today) return 'ahead';
 		if (done >= times) return 'good';
+		// They got there: nothing's asked of the weeks from then on.
+		if (goal.reachedOn && sunday >= goal.reachedOn)
+			return monday > goal.reachedOn ? 'ahead' : 'part';
 		if (goal.weeksOff.includes(monday)) return 'off';
 		if (sunday >= today) return 'now';
 		if (monday < goal.startsOn || yearOf(sunday) > goal.year) return 'part';
@@ -179,13 +186,16 @@ export function tally(weeks: Week[]): { good: number; of: number } {
 	return { good: counted.filter((week) => week.state === 'good').length, of: counted.length };
 }
 
+/** The Daruma's painted eyes: one for setting it, both for getting there. */
+export const eyesOf = (goal: Pick<Goal, 'reachedOn'>) => (goal.reachedOn ? 2 : 1);
+
 export const hasStarted = (goal: Goal, today: string) => goal.startsOn <= today;
 export const isOver = (goal: Goal, today: string) => yearOf(today) > goal.year;
 
 /** Whether today is a day for it: a usual day, or with none picked, any day it's still needed. */
 export function isDayFor(goal: Goal, today: string): boolean {
 	const week = thisWeek(goal, today);
-	if (!hasStarted(goal, today) || isOver(goal, today)) return false;
+	if (goal.reachedOn || !hasStarted(goal, today) || isOver(goal, today)) return false;
 	if (goal.days.includes(today) || week.state === 'good' || week.state === 'off') return false;
 	const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
 	return !goal.weekdays.length || goal.weekdays.includes(weekday);
@@ -203,6 +213,7 @@ export function lastMonth(today: string): string {
  */
 export function reviewMonth(goal: Goal, today: string): string | null {
 	const month = lastMonth(today);
+	if (goal.reachedOn) return null;
 	if (yearOf(today) !== goal.year || yearOf(month) !== goal.year) return null;
 	if (goal.startsOn > addDays(`${today.slice(0, 7)}-01`, -14)) return null;
 	return goal.checkIns.some((entry) => entry.month === month) ? null : month;

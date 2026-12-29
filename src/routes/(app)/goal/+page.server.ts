@@ -5,6 +5,7 @@ import {
 	checkInGoal,
 	deleteGoal,
 	myGoals,
+	reachGoal,
 	restGoal,
 	tickGoal
 } from '#lib/features/goals/goals.server.js';
@@ -32,6 +33,12 @@ export const actions: Actions = {
 	rest: async ({ request, locals }) => {
 		const form = await request.formData();
 		await restGoal(locals, String(form.get('goalId') ?? ''), form.get('off') === 'yes');
+	},
+
+	/** The Daruma's second eye, painted or taken back. */
+	reach: async ({ request, locals }) => {
+		const form = await request.formData();
+		await reachGoal(locals, String(form.get('goalId') ?? ''), form.get('reached') === 'yes');
 	},
 
 	lookBack: async ({ request, locals }) => {

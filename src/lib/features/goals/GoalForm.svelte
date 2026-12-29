@@ -20,6 +20,7 @@
 	import type { FieldErrors } from '#lib/types.js';
 	import type { GoalInput } from './form.js';
 	import { MILESTONE_MAX, STEP_MAX, TITLE_MAX, WHY_MAX, type Counts } from './goal.js';
+	import Daruma from './Daruma.svelte';
 	import { IDEAS } from './ideas.js';
 	import { DAY_NAMES, daysLine, endOf, timesAWeek, WEEK_ORDER } from './words.js';
 
@@ -387,9 +388,10 @@
 	{#if guided}
 		<fieldset class:hidden={!shown('sure')}>
 			<legend class="question">{question.sure}</legend>
+			<div class="doll"><Daruma eyes={0} size={104} tippable /></div>
 			<p class="lead">
 				<strong>{step || 'Your step'}</strong>, {timesAWeek(n)}{weekdays.length
-					? ` (${daysLine(weekdays)})`
+					? `, usually ${daysLine(weekdays)}`
 					: ''}{isValidTime(remindAt) ? `, with a nudge at ${formatTimeOfDay(remindAt)}` : ''}.
 			</p>
 			<div class="choices">
@@ -510,13 +512,19 @@
 	}
 
 	.lead {
-		margin: calc(-1 * var(--space-s)) 0 var(--space-l);
+		margin: 0 0 var(--space-l);
 		color: var(--colour-text-muted);
 	}
 
 	.lead strong {
 		color: var(--colour-text);
 		font-weight: var(--weight-strong);
+	}
+
+	.doll {
+		display: grid;
+		place-items: center;
+		margin: calc(-1 * var(--space-s)) 0 var(--space-m);
 	}
 
 	.choices {

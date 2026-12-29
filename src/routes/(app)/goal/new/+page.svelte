@@ -17,7 +17,7 @@
 	heading="Your {data.year} goal"
 	back={{ href: '/goal', name: 'Your goal' }}
 	action="?/create"
-	submitLabel="Lock it in"
+	submitLabel="Paint the first eye"
 	values={EMPTY_GOAL}
 	stopBy={data.stopBy}
 	errors={form && 'errors' in form ? form.errors : undefined}

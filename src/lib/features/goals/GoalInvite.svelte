@@ -4,9 +4,10 @@
 	 * year" puts it away for good on this phone (a cookie); it's always in the You sheet.
 	 */
 	import { enhance } from '$app/forms';
-	import Icon from '#lib/ui/Icon.svelte';
 	import { arrive, leave } from '#lib/ui/motion.js';
 	import { save } from '#lib/ui/save.svelte.js';
+
+	import Daruma from './Daruma.svelte';
 
 	let { year }: { year: number } = $props();
 	const declining = save({ optimistic: () => true });
@@ -14,7 +15,7 @@
 
 {#if !declining.pending}
 	<aside class="invite" aria-label="A goal for {year}" in:arrive={{ y: 8 }} out:leave>
-		<span class="icon" aria-hidden="true"><Icon name="flag" size={18} /></span>
+		<Daruma eyes={0} size={48} />
 		<p class="text">
 			Want a goal for {year}?
 			<span class="more">One small step at a time. We’ll help you keep it realistic.</span>
@@ -38,16 +39,6 @@
 		border-radius: var(--radius-field);
 		background: var(--colour-fill);
 		box-shadow: inset 0 0 0 var(--hairline) var(--colour-separator);
-	}
-
-	.icon {
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		border-radius: 10px;
-		background: var(--colour-accent-soft);
-		color: var(--colour-accent);
 	}
 
 	.text {

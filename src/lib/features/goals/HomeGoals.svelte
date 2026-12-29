@@ -6,6 +6,7 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { Profile } from '#lib/types.js';
+	import Daruma from './Daruma.svelte';
 	import type { SharedGoal } from './goal.js';
 	import { countLine } from './words.js';
 
@@ -30,11 +31,14 @@
 	<Avatar {person} size={30} />
 	<span class="grouped-label"
 		>{goal.title}<span class="grouped-sub"
-			>{person.id === me ? 'You' : person.displayName} · {goal.step} · {goal.year > year
-				? `starts in ${goal.year}`
-				: countLine(goal.done, goal.times)}</span
+			>{person.id === me ? 'You' : person.displayName} · {goal.step} · {goal.reached
+				? 'got there'
+				: goal.year > year
+					? `starts in ${goal.year}`
+					: countLine(goal.done, goal.times)}</span
 		></span
 	>
+	<Daruma eyes={goal.reached ? 2 : 1} size={38} />
 {/snippet}
 
 {#if rows.length}

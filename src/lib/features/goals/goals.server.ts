@@ -8,6 +8,7 @@ import { todayISO, zonedParts } from '#lib/time.js';
 import type { GoalInput } from './form.js';
 import {
 	goalYearFor,
+	hasStarted,
 	milestoneDate,
 	milestoneDue,
 	reviewMonth,
@@ -43,6 +44,7 @@ interface GoalRow {
 	starts_on: string;
 	weeks_off: string[];
 	shared: boolean;
+	reached_on: string | null;
 	days: string[];
 	ticked: string[];
 	check_ins: CheckIn[];
@@ -64,6 +66,7 @@ const toGoal = (row: GoalRow): Goal => ({
 	startsOn: row.starts_on,
 	weeksOff: row.weeks_off,
 	shared: row.shared,
+	reachedOn: row.reached_on,
 	days: row.days,
 	ticked: row.ticked,
 	checkIns: row.check_ins
@@ -142,7 +145,8 @@ export async function homeGoals(locals: App.Locals): Promise<SharedGoal[]> {
 				title: goal.title,
 				step: goal.step,
 				times: goal.times,
-				done: thisWeek(goal, today).done
+				done: thisWeek(goal, today).done,
+				reached: Boolean(goal.reachedOn)
 			}));
 	}
 	const { data, error: problem } = await locals.supabase.rpc('home_goals', {
@@ -186,6 +190,7 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 			milestoneBy,
 			earlierTimes: [],
 			weeksOff: [],
+			reachedOn: null,
 			days: [],
 			ticked: [],
 			checkIns: []
@@ -201,14 +206,15 @@ export async function createGoal(locals: App.Locals, input: GoalInput): Promise<
 }
 
 type Change = Partial<
-	GoalInput & Pick<Goal, 'times' | 'earlierTimes' | 'milestoneBy' | 'weeksOff'>
+	GoalInput & Pick<Goal, 'times' | 'earlierTimes' | 'milestoneBy' | 'weeksOff' | 'reachedOn'>
 >;
 
 const COLUMN: Record<string, string> = {
 	earlierTimes: 'earlier_times',
 	milestoneBy: 'milestone_by',
 	weeksOff: 'weeks_off',
-	remindAt: 'remind_at'
+	remindAt: 'remind_at',
+	reachedOn: 'reached_on'
 };
 
 async function changeGoal(locals: App.Locals, id: string, change: Change) {
@@ -266,6 +272,23 @@ export async function restGoal(locals: App.Locals, id: string, off: boolean) {
 	const { monday } = thisWeek(goal, todayISO());
 	const others = goal.weeksOff.filter((week) => week !== monday);
 	await changeGoal(locals, id, { weeksOff: off ? [...others, monday] : others });
+}
+
+/**
+ * They got there, or not yet after all. Reminders stop with it: claim_goal_reminders goes by the
+ * reminder time, so that's cleared.
+ */
+export async function reachGoal(locals: App.Locals, id: string, reached: boolean) {
+	const goal = await getGoal(locals, id);
+	const today = todayISO();
+	if (reached && !hasStarted(goal, today)) error(400, 'It hasn’t started yet.');
+	// A goal finished off after New Year still counts for its own year.
+	const last = `${goal.year}-12-31`;
+	await changeGoal(
+		locals,
+		id,
+		reached ? { reachedOn: today < last ? today : last, remindAt: null } : { reachedOn: null }
+	);
 }
 
 /** The month's look back: kept, with the pace and the next stop it settles on. */

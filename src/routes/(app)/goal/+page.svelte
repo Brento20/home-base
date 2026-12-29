@@ -4,9 +4,11 @@
 	 * when it's due, where you're heading, and the year so far. Only you see this page; a shared
 	 * goal shows on Home without the why, the notes or which days.
 	 */
+	import { afterNavigate } from '$app/navigation';
 	import { pick } from '#lib/copy/pick.js';
 	import { GOALS } from '#lib/copy/voice.js';
 	import {
+		eyesOf,
 		goalYearFor,
 		hasStarted,
 		isOver,
@@ -16,22 +18,16 @@
 		weeksOf,
 		type Goal
 	} from '#lib/features/goals/goal.js';
+	import Daruma from '#lib/features/goals/Daruma.svelte';
+	import GoalHero from '#lib/features/goals/GoalHero.svelte';
 	import GoalWeek from '#lib/features/goals/GoalWeek.svelte';
 	import GoalYear from '#lib/features/goals/GoalYear.svelte';
 	import LookBack from '#lib/features/goals/LookBack.svelte';
-	import {
-		daysLine,
-		endOf,
-		monthName,
-		timesAWeek,
-		weekLine,
-		yearLine
-	} from '#lib/features/goals/words.js';
-	import TrainingHero from '#lib/features/training/TrainingHero.svelte';
+	import Reached from '#lib/features/goals/Reached.svelte';
+	import { endOf, monthName, weekLine, yearLine } from '#lib/features/goals/words.js';
 	import ConfirmDelete from '#lib/ui/ConfirmDelete.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
-	import { formatTimeOfDay } from '#lib/time.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -40,6 +36,20 @@
 	const goal = $derived(data.goal);
 	const started = $derived(Boolean(goal && hasStarted(goal, data.today)));
 	const over = $derived(Boolean(goal && isOver(goal, data.today)));
+	const reached = $derived(Boolean(goal?.reachedOn));
+
+	// Straight from setting it, the first eye is painted as you watch.
+	let fresh = $state(false);
+	afterNavigate(({ from }) => {
+		if (from?.route.id !== '/(app)/goal/new') return;
+		fresh = true;
+		setTimeout(() => (fresh = false), 700);
+	});
+	/** The second eye, while it's being saved. */
+	let painting = $state<boolean | null>(null);
+	const eyes = $derived<0 | 1 | 2>(
+		fresh || !goal ? 0 : painting === null ? eyesOf(goal) : painting ? 2 : 1
+	);
 	const due = $derived(goal ? reviewMonth(goal, data.today) : null);
 
 	/** The year a goal can be set for now, when there isn't one. */
@@ -61,41 +71,38 @@
 
 <PageHeader title="Your goal" back={{ href: '/home', name: 'Home' }}>
 	{#snippet trailing()}
-		{#if goal && !over}<a class="button-edit" href="/goal/edit?year={goal.year}">Edit</a>{/if}
+		{#if goal && !over && !reached}<a class="button-edit" href="/goal/edit?year={goal.year}">Edit</a
+			>{/if}
 	{/snippet}
 </PageHeader>
 
 {#if !goal}
 	<div class="empty">
-		<p>{empty}</p>
+		<div class="doll"><Daruma eyes={0} size={172} tippable /></div>
+		<h2 class="section-heading">{empty}</h2>
 		<p class="muted">
-			If there’s something you’d like more of in {settable}, we’ll help you shrink it to one small
-			step you can do most weeks, and check in once a month. It’s just for you unless you share it.
+			This is a Daruma, a good-luck doll from Japan. It comes with blank eyes: paint one when you
+			set a goal, and the other when you get there. Knock it over and it gets back up.
+		</p>
+		<p class="muted">
+			We’ll help you find one small step you can do most weeks, and look back with you once a month.
+			It’s just for you unless you share it.
 		</p>
 		<a class="button-primary" href="/goal/new">Set a {settable} goal</a>
 	</div>
 {:else}
-	<TrainingHero
-		eyebrow="{goal.year} · {goal.shared ? 'Shared with home' : 'Just you'}"
-		title={goal.title}
-		motif="flag"
-		glow={!over}
-	>
-		{goal.step}, {timesAWeek(goal.times)}{goal.weekdays.length
-			? ` on ${daysLine(goal.weekdays)}`
-			: ''}.{goal.remindAt ? ` Nudge at ${formatTimeOfDay(goal.remindAt)}.` : ''}
-	</TrainingHero>
+	<GoalHero {goal} today={data.today} {eyes} />
 	{#if goal.why}<p class="why"><span class="muted">Why:</span> {goal.why}</p>{/if}
 
 	<div class="sections">
 		{#if due}<LookBack {goal} month={due} today={data.today} />{/if}
 		{#if !started}
 			<p class="muted">{weekLine(goal, data.today)}</p>
-		{:else if !over}
+		{:else if !over && !reached}
 			<GoalWeek {goal} today={data.today} />
 		{/if}
 
-		{#if goal.milestone && goal.milestoneBy && !over}
+		{#if goal.milestone && goal.milestoneBy && !over && !reached}
 			<section aria-labelledby="stop-heading">
 				<h2 id="stop-heading" class="section-label section-heading">
 					By {endOf(goal.milestoneBy)}
@@ -107,7 +114,7 @@
 			</section>
 		{/if}
 
-		{#if started && !over}
+		{#if started && !over && !reached}
 			<ul class="grouped">
 				<li>
 					<a class="grouped-row" href="/plans/new">
@@ -126,6 +133,8 @@
 		{/if}
 
 		<GoalYear {goal} today={data.today} />
+
+		{#if started}<Reached {goal} onpaint={(value) => (painting = value)} />{/if}
 
 		{#if goal.checkIns.length}
 			<section aria-labelledby="back-heading">
@@ -178,7 +187,7 @@
 	{#key goal.id}
 		<ConfirmDelete
 			action="?/delete&id={goal.id}"
-			label={over ? 'Delete this goal' : 'Let this goal go'}
+			label={over || reached ? 'Delete this goal' : 'Let this goal go'}
 			confirmLabel="Tap again to delete it"
 		/>
 	{/key}
@@ -196,8 +205,13 @@
 		gap: var(--space-m);
 	}
 
-	.empty p {
+	.empty p,
+	.empty h2 {
 		margin: 0;
+	}
+
+	.doll {
+		align-self: center;
 	}
 
 	.why {

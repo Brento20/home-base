@@ -7,6 +7,8 @@ paths:
 # Goals for the year
 
 - Not announced yet: `GOALS_READY` in `goal.ts` is false while Brenton tries it on the live app from a quiet link at the foot of Preferences. Setting a goal turns on its Today card, reminders and sharing as normal. To launch: make it true, date the 1.7 release note, and point the journey at the You sheet.
+- The goal is a Daruma (`Daruma.svelte`), Brenton's idea. Keep to the real custom: blank until it's set, the doll's left eye (our right) painted on setting it, the other on getting there (`reached_on`), a new doll each year, and it always gets back up, which is the feature's whole attitude to a missed week. Its reds are its own tokens and don't follow the theme. No pretend Japanese writing or accents.
+- Getting there stops everything asking: Today's card, look backs and later weeks. It clears `remind_at`, since that's what the reminder function goes by, so Edit is hidden until the eye is taken back.
 - Optional, one a person a year. The point is that it survives a bad week: a goal, one small step, a few times a week. December sets next year's (it starts on 1 January); any other month sets this year's from today.
 - Private by default, because goals can be tender. Rows are readable only by their owner. "Share with home" shows housemates the goal, step and this week's count through `home_goals()`; never the why, notes or days. A policy can't hide columns, so don't open the tables up to housemates.
 - The goal never goes into Today's AI line or any other AI prompt: a joke about someone's drinking or weight would be awful. The one AI helper (`builder.server.ts`) sees only what was typed into it, and is told never to set weight, calorie or body targets.

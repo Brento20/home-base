@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseGoalForm } from './form.js';
 import {
+	eyesOf,
 	goalYearFor,
 	inviteYear,
 	isDayFor,
@@ -36,6 +37,7 @@ const goal = (extra: Partial<Goal> = {}): Goal => ({
 	startsOn: '2027-01-01',
 	weeksOff: [],
 	shared: false,
+	reachedOn: null,
 	days: [],
 	ticked: [],
 	checkIns: [],
@@ -120,6 +122,17 @@ describe('a day for it', () => {
 	});
 });
 
+describe('getting there', () => {
+	it('asks nothing more, and holds no later week against anyone', () => {
+		const there = goal({ days: ['2027-01-04', '2027-01-05'], reachedOn: '2027-01-13' });
+		expect(isDayFor(there, '2027-01-20')).toBe(false);
+		expect(reviewMonth(there, '2027-02-01')).toBeNull();
+		expect(tally(weeksOf(there, '2027-06-01'))).toEqual({ good: 1, of: 1 });
+		expect(eyesOf(there)).toBe(2);
+		expect(eyesOf(goal())).toBe(1);
+	});
+});
+
 describe('looking back', () => {
 	it('waits for a fortnight of the month, and asks once', () => {
 		expect(reviewMonth(goal(), '2027-01-31')).toBeNull();
@@ -150,9 +163,13 @@ describe('words', () => {
 		expect(weekLine(goal(), '2027-01-04')).toBe('Two to go, 7 days left.');
 		expect(weekLine(goal({ times: 1 }), '2027-01-10')).toBe('One to go, and today’s the day.');
 		expect(weekLine(goal(), '2027-01-10')).toBe('One is better than none this week.');
-		expect(weekLine(goal(), '2027-01-12')).toBe('Last week got away. This one’s fresh.');
+		expect(weekLine(goal(), '2027-01-12')).toBe(
+			'Last week got away. Fall seven times, get up eight.'
+		);
 		expect(thisWeek(goal({ days: ['2027-01-04', '2027-01-05'] }), '2027-01-05').state).toBe('good');
 		expect(yearLine(goal({ days: ['2027-01-05'] }), { good: 0, of: 51 })).toBe('Done once');
+		const there = goal({ days: ['2027-01-05', '2027-01-06'], reachedOn: '2027-01-13' });
+		expect(yearLine(there, { good: 1, of: 22 })).toBe('Done 2 times on the way');
 		expect(yearLine(goal(), { good: 3, of: 4 })).toBe('3 good weeks out of 4');
 		expect(daysLine([0, 1, 3])).toBe('Mon, Wed and Sun');
 	});

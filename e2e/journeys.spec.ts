@@ -2363,7 +2363,7 @@ test('A goal: set one step at a time, see it on Today, share it, ease it off, le
 	await expect(page.getByText(/3 times a week/)).toBeVisible();
 	await page.getByText('Honestly, not sure').click();
 	await page.getByRole('button', { name: 'Make it twice a week' }).click();
-	await page.getByRole('button', { name: 'Lock it in' }).click();
+	await page.getByRole('button', { name: 'Paint the first eye' }).click();
 
 	await expect(page).toHaveURL(/\/goal$/);
 	await expect(page.getByRole('heading', { name: `Swim a kilometre ${run}` })).toBeVisible();
@@ -2386,6 +2386,13 @@ test('A goal: set one step at a time, see it on Today, share it, ease it off, le
 		await expect(page.getByText('1 of 2 this week')).toBeVisible();
 		await today.click();
 		await expect(page.getByText('0 of 2 this week')).toBeVisible();
+	}
+	const paint = page.getByRole('button', { name: 'Paint the second eye' });
+	if (await paint.count()) {
+		await paint.click();
+		await expect(page.getByText(/^Both eyes open/)).toBeVisible();
+		await page.getByRole('button', { name: /Take the eye back/ }).click();
+		await expect(paint).toBeVisible();
 	}
 	await page.getByRole('link', { name: 'Edit' }).click();
 	await page.waitForLoadState('networkidle');

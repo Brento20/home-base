@@ -8,8 +8,17 @@ vi.mock('$app/env/private', () => ({
 	ANTHROPIC_API_KEY: ''
 }));
 
-const { checkInGoal, createGoal, deleteGoal, homeGoals, myGoals, restGoal, tickGoal, updateGoal } =
-	await import('./goals.server.js');
+const {
+	checkInGoal,
+	createGoal,
+	deleteGoal,
+	homeGoals,
+	myGoals,
+	reachGoal,
+	restGoal,
+	tickGoal,
+	updateGoal
+} = await import('./goals.server.js');
 const { EMPTY_GOAL } = await import('./form.js');
 
 const locals = { supabase: null } as unknown as App.Locals;
@@ -39,7 +48,7 @@ describe('a goal through the year', () => {
 		await updateGoal(locals, id, { ...input, shared: true });
 		const [seen] = await homeGoals(locals);
 		expect(Object.keys(seen).sort()).toEqual(
-			['done', 'profileId', 'step', 'times', 'title', 'year'].sort()
+			['done', 'profileId', 'reached', 'step', 'times', 'title', 'year'].sort()
 		);
 
 		at('2027-02-02');
@@ -49,6 +58,12 @@ describe('a goal through the year', () => {
 		const [after] = await myGoals(locals);
 		expect(after.times).toBe(2);
 		expect(after.checkIns).toHaveLength(1);
+
+		await reachGoal(locals, id, true);
+		expect((await myGoals(locals))[0]).toMatchObject({ reachedOn: '2027-02-02', remindAt: null });
+		expect((await homeGoals(locals))[0].reached).toBe(true);
+		await reachGoal(locals, id, false);
+		expect((await myGoals(locals))[0].reachedOn).toBeNull();
 
 		await deleteGoal(locals, id);
 		expect(await myGoals(locals)).toEqual([]);

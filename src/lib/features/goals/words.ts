@@ -71,7 +71,7 @@ export function weekLine(goal: Goal, today: string): string {
 	// Right after a missed week, the only thing that matters is this one.
 	const before = weeksOf(goal, today).find((entry) => entry.monday === addDays(week.monday, -7));
 	if (!week.done && before && before.state === 'none')
-		return 'Last week got away. This one’s fresh.';
+		return 'Last week got away. Fall seven times, get up eight.';
 	return `${toGo}, ${days === 1 ? (doneToday ? 'one day left' : 'and today’s the day') : `${days} days left`}.`;
 }
 
@@ -86,6 +86,10 @@ export function reviewLine({ good, of }: Review): string {
 
 /** The year so far. With no full weeks it counts what was done, never "0 out of 51". */
 export function yearLine(goal: Goal, { good, of }: { good: number; of: number }): string {
+	if (goal.reachedOn && goal.days.length)
+		return goal.days.length === 1
+			? 'Done once on the way'
+			: `Done ${goal.days.length} times on the way`;
 	if (good && of) return `${good} good ${good === 1 ? 'week' : 'weeks'} out of ${of}`;
 	const times = goal.days.length;
 	return times

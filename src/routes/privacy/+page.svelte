@@ -158,8 +158,8 @@
 			<li>Work marks: which expenses you paid that were for work, and what share.</li>
 			<li>
 				Your goal for the year, if you set one: the goal, why it matters to you, the small step and
-				how often, your usual days and reminder time, the days you’ve done it, weeks off, and your
-				monthly look backs and notes.
+				how often, your usual days and reminder time, the days you’ve done it, weeks off, your
+				monthly look backs and notes, and the day you got there.
 			</li>
 		</ul>
 
@@ -250,9 +250,9 @@
 			Everything in a home is visible to everyone in that home, and to no one else, with these
 			exceptions. Money in a group (and its receipts) is seen by the people in that group. Your own
 			spending, your work marks and your goals are seen only by you. If you turn on Share with home
-			for a goal, the people you live with see the goal, its step and how many times you’ve done it
-			this week, and never why, your notes or which days. Your notifications and your phones’
-			notification settings are yours alone.
+			for a goal, the people you live with see the goal, its step, how many times you’ve done it
+			this week and whether you’ve got there, and never why, your notes or which days. Your
+			notifications and your phones’ notification settings are yours alone.
 		</p>
 		<p>
 			Notes marked secret are hidden behind dots on screen and locked (encrypted) before they reach

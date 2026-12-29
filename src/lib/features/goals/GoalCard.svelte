@@ -5,11 +5,11 @@
 	 * last one went instead. Only you see it, and it earns no points: it isn't a chore.
 	 */
 	import { enhance } from '$app/forms';
-	import IconEtching from '#lib/icons/IconEtching.svelte';
 	import GlassSurface from '#lib/ui/GlassSurface.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { save } from '#lib/ui/save.svelte.js';
-	import { hasStarted, reviewMonth, thisWeek, type Goal } from './goal.js';
+	import Daruma from './Daruma.svelte';
+	import { eyesOf, hasStarted, reviewMonth, thisWeek, type Goal } from './goal.js';
 	import { countLine, monthName, weekLine } from './words.js';
 
 	interface Props {
@@ -56,7 +56,7 @@
 {#if compact}
 	<div class="row" class:done>
 		<a href="/goal">
-			<Icon name="flag" size={20} />
+			<Daruma eyes={eyesOf(goal)} size={30} rocks={live.days.length} />
 			<span class="row-text">{title}<span class="row-line">{eyebrow}</span></span>
 		</a>
 		{@render tick()}
@@ -66,7 +66,7 @@
 		<GlassSurface radius={28} squish lit />
 		<a class="cover" href="/goal" aria-label="{label ?? 'Your goal'}: {title}"></a>
 		<div class="body">
-			<span class="motif"><IconEtching icon="flag" /></span>
+			<span class="doll"><Daruma eyes={eyesOf(goal)} size={76} rocks={live.days.length} /></span>
 			<span class="when caption-label">{eyebrow}</span>
 			<span class="title">{title}</span>
 			<span class="footer">
@@ -108,17 +108,10 @@
 			var(--glass-highlight);
 	}
 
-	.motif {
+	.doll {
 		position: absolute;
-		top: 18px;
-		right: 20px;
-		z-index: -1;
-		width: 76px;
-	}
-
-	.highlighted .motif {
-		--motif-colour: var(--colour-accent);
-		--motif-opacity: 0.12;
+		top: 16px;
+		right: 18px;
 	}
 
 	.body::before {
@@ -143,6 +136,12 @@
 
 	.highlighted .when {
 		color: var(--colour-accent);
+	}
+
+	/* Clear of the doll. */
+	.when,
+	.title {
+		max-width: calc(100% - 84px);
 	}
 
 	.title {
@@ -223,11 +222,6 @@
 		min-height: 52px;
 		color: var(--colour-text);
 		text-decoration: none;
-	}
-
-	.row a > :global(svg) {
-		flex: none;
-		color: var(--colour-accent);
 	}
 
 	.row-line {
