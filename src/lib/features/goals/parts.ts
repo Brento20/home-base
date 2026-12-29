@@ -4,7 +4,7 @@
  * asks for the right thing. No dates and no score: parts are done when they say so, in any order.
  */
 import type { Goal, Part } from './goal.js';
-import { kindOf, type Kind } from './hints.js';
+import { isBeing, kindOf, ownStep, type Kind } from './hints.js';
 import { paceIn } from './pace.js';
 
 const part = ([title, step]: [string, string]): Part => ({ title, step, doneOn: null });
@@ -76,6 +76,41 @@ const PARTS: Record<Kind, [string, string][]> = {
 		['Book the big things', 'Sort one booking'],
 		['Plan the fun bits', 'Find one thing to do there']
 	],
+	study: [
+		['Work out what’s left', 'Spend 20 minutes on a list'],
+		['Get into a rhythm', 'Study for 25 minutes'],
+		['Finish it off', 'Tick off one small task']
+	],
+	reno: [
+		['Work out what I want', 'Save one idea'],
+		['Price it up', 'Get one quote or price'],
+		['Save up for it', 'Put some money away'],
+		['Get it done', 'Tick off one small job']
+	],
+	garden: [
+		['Pick what to grow', 'Spend 20 minutes reading up'],
+		['Get the spot ready', 'Spend 15 minutes in the garden'],
+		['Plant it', 'Plant one thing'],
+		['Look after it', 'Water the plants']
+	],
+	pet: [
+		['Work out what suits us', 'Spend 20 minutes reading up'],
+		['Save up for the costs', 'Put some money away'],
+		['Get the place ready', 'Sort one thing for them'],
+		['Meet a few', 'Message one breeder or shelter']
+	],
+	share: [
+		['Pick what it’s about', 'Jot down one idea'],
+		['Make the first one', 'Spend 30 minutes on it'],
+		['Put it out there', 'Share one thing'],
+		['Keep it going', 'Spend 30 minutes on the next one']
+	],
+	plan: [
+		['Work out what’s involved', 'Spend 20 minutes on a list'],
+		['Price it up', 'Get one quote or price'],
+		['Sort the big things', 'Tick off one small job'],
+		['Finish it off', 'Tick off one small job']
+	],
 	// Not projects with an end to them, and a list of stages would only be pressure.
 	drinking: [],
 	mind: [],
@@ -85,7 +120,16 @@ const PARTS: Record<Kind, [string, string][]> = {
 	screen: [],
 	balance: [],
 	people: [],
-	out: []
+	out: [],
+	give: [],
+	partner: [],
+	baby: [],
+	body: [],
+	water: [],
+	ease: [],
+	green: [],
+	kids: [],
+	dating: []
 };
 
 const ANYTHING: [string, string][] = [
@@ -100,6 +144,7 @@ export function suggestedParts(title: string): Part[] {
 	// "Read 24 books" is already in parts, and a part's step would change what's being counted.
 	const pace = paceIn(title);
 	if (pace && pace.per !== 'week') return [];
+	if (isBeing(title) || ownStep(title)) return [];
 	const kind = kindOf(title);
 	return (kind ? PARTS[kind] : ANYTHING).map(part);
 }

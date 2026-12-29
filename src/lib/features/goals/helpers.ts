@@ -47,7 +47,12 @@ export type Theme = 'drinking' | 'mind';
  */
 export function themeOf({ title, step }: Pick<Goal, 'title' | 'step'>): Theme | null {
 	const words = `${title} ${step}`.toLowerCase();
-	if (/\b(alcohol|alcoholic|booze|boozing|sober|sobriety|grog)\b/.test(words)) return 'drinking';
+	if (
+		/\b(dry (month|january|july)|febfast|alcohol|alcoholic|booze|boozing|sober|sobriety|grog)\b/.test(
+			words
+		)
+	)
+		return 'drinking';
 	if (
 		/\bdrink(s|ing)?\b/.test(words) &&
 		!/\b(water|tea|coffee|smoothies?|juice|milk|soft drinks?|energy drinks?)\b/.test(words)
