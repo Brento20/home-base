@@ -81,11 +81,12 @@
 	const reached = $derived(Boolean(goal?.reachedOn));
 	const saved = $derived((goal && potOf(goal, data.today)?.saved) || 0);
 
-	/** An eye being painted (or taken back), while it's being saved. */
-	let painting = $state<boolean | null>(null);
-	const eyes = $derived<0 | 1 | 2>(
-		!goal ? 0 : painting === null ? eyesOf(goal) : ready ? 1 : painting ? 2 : 1
-	);
+	/**
+	 * How many eyes it has while one's being painted (or taken back) and saved. A count, not which
+	 * button it was: the goal changes underneath before the save is done.
+	 */
+	let painting = $state<0 | 1 | 2 | null>(null);
+	const eyes = $derived<0 | 1 | 2>(!goal ? 0 : (painting ?? eyesOf(goal)));
 	/** Been hard to get to: that's asked first, and the look back waits. */
 	const heavy = $derived(Boolean(goal && feelsHeavy(goal, data.today)));
 	const due = $derived(goal ? reviewMonth(goal, data.today) : null);

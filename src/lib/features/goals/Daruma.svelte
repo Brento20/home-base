@@ -4,12 +4,18 @@
 	 * one when you set your heart on something (the doll's left, on our right) and the other when
 	 * you get there. They're round and weighted at the bottom, so they always get back up.
 	 *
+	 * The doll itself is a picture (tools/make-daruma.mjs paints it, eyes blank); the pupils, the
+	 * brush, the shadow and the gold are drawn here, in the same 120 by 120 box.
+	 *
 	 * It's where a goal's joy lives, so the page around it can stay plain. It rocks when `rocks`
 	 * goes up and jumps when the week comes good (`whole`); a brush paints an eye that opens while
 	 * it's on screen, and the second one throws gold; tipped over seven times, it gets up an eighth
 	 * with a flourish. All of it is still under Reduce Motion. Decorative: say it in words too.
 	 */
 	import { onMount, untrack } from 'svelte';
+	import large from './daruma/large.webp';
+	import medium from './daruma/medium.webp';
+	import small from './daruma/small.webp';
 
 	interface Props {
 		eyes: 0 | 1 | 2;
@@ -35,7 +41,7 @@
 		onup
 	}: Props = $props();
 
-	const id = $props.id();
+	const picture = $derived(size < 56 ? small : size <= 100 ? medium : large);
 	let doll = $state<SVGGElement>();
 	let ball = $state<SVGGElement>();
 	let brush = $state<SVGGElement>();
@@ -73,7 +79,7 @@
 	function paint(x: number) {
 		if (!brush || still()) return;
 		const spot = (dx: number, dy: number, lean = 0) =>
-			`translate(${x + dx}px, ${49.5 + dy}px) rotate(${lean}deg)`;
+			`translate(${x + dx}px, ${46.5 + dy}px) rotate(${lean}deg)`;
 		brush.animate(
 			[
 				{ transform: spot(34, -30, 14), opacity: 0, offset: 0 },
@@ -134,7 +140,7 @@
 		const now = { rocks, whole, eyes };
 		if (now.whole && !was.whole) jump();
 		else if (now.rocks > was.rocks) rock(0.5);
-		if (now.eyes > was.eyes) paint(now.eyes === 2 ? 45 : 75);
+		if (now.eyes > was.eyes) paint(now.eyes === 2 ? 45.5 : 74.5);
 		if (now.eyes !== was.eyes) {
 			clearTimeout(cheer);
 			if (now.eyes === 2) cheer = setTimeout(flourish, PAINTING - 250);
@@ -148,46 +154,12 @@
 
 {#snippet drawing()}
 	<svg viewBox="0 0 120 120" width={size} height={size} aria-hidden="true">
-		<defs>
-			<radialGradient id="{id}-body" cx="0.36" cy="0.24" r="0.85">
-				<stop offset="0" stop-color="var(--daruma-light)" />
-				<stop offset="0.45" stop-color="var(--daruma-body)" />
-				<stop offset="1" stop-color="var(--daruma-shade)" />
-			</radialGradient>
-		</defs>
-		<ellipse bind:this={ground} class="ground" cx="60" cy="113" rx="36" ry="4" />
+		<ellipse bind:this={ground} class="ground" cx="60" cy="111.5" rx="33" ry="4" />
 		<g bind:this={ball} class="ball">
 			<g bind:this={doll} class="doll">
-				<path
-					d="M60 6C88 6 108 30 110 62C112 94 92 113 60 113C28 113 8 94 10 62C12 30 32 6 60 6Z"
-					fill="url(#{id}-body)"
-				/>
-				<!-- The robe's folds, in gold. -->
-				<g class="gold">
-					<path d="M20 76C22 94 34 105 50 107" />
-					<path d="M30 80C32 91 39 98 48 99C54 99 55 92 50 91" />
-					<path d="M100 76C98 94 86 105 70 107" />
-					<path d="M90 80C88 91 81 98 72 99C66 99 65 92 70 91" />
-					<path d="M60 88V106" />
-				</g>
-				<!-- The face, looking out of the hood. -->
-				<path
-					class="face"
-					d="M60 26C68 20 92 22 96 44C98 60 88 78 60 78C32 78 22 60 24 44C28 22 52 20 60 26Z"
-				/>
-				<!-- Brows like cranes, whiskers like a turtle: both for a long life. -->
-				<g class="hair">
-					<path d="M54 35C46 26 34 27 29 38C36 33 45 34 52 40Z" />
-					<path d="M66 35C74 26 86 27 91 38C84 33 75 34 68 40Z" />
-					<path d="M56 65C48 62 36 64 31 56C32 70 46 74 56 69Z" />
-					<path d="M64 65C72 62 84 64 89 56C88 70 74 74 64 69Z" />
-				</g>
-				<path class="line" d="M57 56C57 60 63 60 63 56" />
-				<path class="mouth" d="M55 71.5C58 73.5 62 73.5 65 71.5" />
-				<circle class="eye" cx="44" cy="49" r="9" />
-				<circle class="eye" cx="76" cy="49" r="9" />
-				<circle class="pupil" class:open={eyes === 2} cx="45" cy="49.5" r="5" />
-				<circle class="pupil" class:open={eyes >= 1} cx="75" cy="49.5" r="5" />
+				<image href={picture} width="120" height="120" />
+				<circle class="pupil" class:open={eyes === 2} cx="45.5" cy="46.5" r="4.9" />
+				<circle class="pupil" class:open={eyes >= 1} cx="74.5" cy="46.5" r="4.9" />
 			</g>
 		</g>
 		<!-- The brush, its tip at 0,0. Only there while it paints. -->
@@ -301,39 +273,9 @@
 		opacity: 0.55;
 	}
 
-	.gold {
-		fill: none;
-		stroke: var(--daruma-gold);
-		stroke-width: 2.6;
-		stroke-linecap: round;
-	}
-
-	.face {
-		fill: var(--daruma-face);
-	}
-
 	.hair,
 	.pupil {
 		fill: var(--daruma-ink);
-	}
-
-	.eye {
-		fill: var(--daruma-eye);
-		stroke: var(--daruma-ink);
-		stroke-width: 1.8;
-	}
-
-	.line,
-	.mouth {
-		fill: none;
-		stroke: var(--daruma-ink);
-		stroke-width: 1.8;
-		stroke-linecap: round;
-	}
-
-	.mouth {
-		stroke: var(--daruma-body);
-		stroke-width: 2.4;
 	}
 
 	/* Blank until it's painted: the brush lands and the ink spreads. */

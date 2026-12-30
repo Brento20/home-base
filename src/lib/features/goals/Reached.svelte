@@ -10,14 +10,14 @@
 	interface Props {
 		goal: Goal;
 		/** Paints the eye on the page straight away. */
-		onpaint(reached: boolean | null): void;
+		onpaint(eyes: 1 | 2 | null): void;
 	}
 
 	let { goal, onpaint }: Props = $props();
 	const saving = save({
 		start: ({ formData }) => {
 			const reached = formData.get('reached') === 'yes';
-			onpaint(reached);
+			onpaint(reached ? 2 : 1);
 			// Up to the doll, to see it done.
 			if (reached) {
 				const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

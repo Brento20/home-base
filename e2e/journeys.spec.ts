@@ -2445,6 +2445,14 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	await open(page, '/goal');
 
 	// Painting the first eye is what starts it.
+	// One eye opens, and never the other, not even for a moment while it saves.
+	const hero = page.locator('.hero');
+	await hero.evaluate((el) => {
+		const most = () => el.querySelectorAll('.pupil.open').length;
+		new MutationObserver(() => {
+			el.setAttribute('data-most', String(Math.max(most(), Number(el.getAttribute('data-most')))));
+		}).observe(el, { subtree: true, attributes: true, attributeFilter: ['class'] });
+	});
 	await page.getByRole('button', { name: 'Paint the first eye' }).click();
 	await expect(page.getByText('Get it ready')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: `Swim a kilometre ${run}` })).toBeVisible();
@@ -2452,6 +2460,7 @@ test('A goal: set in two screens, see it on Today, share it, ease it off, let it
 	await expect(page.getByText('Any one of these, twice a week. Nudge at 7:00 am.')).toBeVisible();
 	await expect(page.getByText('Stretch at the pool')).toBeVisible();
 	await expect(page.getByText('Swim 500 metres')).toBeVisible();
+	await expect(hero).toHaveAttribute('data-most', '1');
 
 	// On Today, with nothing about it on Home until it's shared.
 	await open(page, '/');

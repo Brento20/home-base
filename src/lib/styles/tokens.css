@@ -187,14 +187,13 @@
 	--glow-event: 0 24px 60px -18px color-mix(in srgb, var(--colour-accent) 45%, transparent);
 	/* Dinners on the Plans calendar: lilac stays distinct from every theme's accent, colour-blind eyes included. */
 	--colour-dinner: #b49cf5;
-	/* A goal's Daruma doll (features/goals): lacquer red, its own colours in every theme. */
-	--daruma-light: #ee6a50;
-	--daruma-body: #cb2f24;
-	--daruma-shade: #7d1512;
-	--daruma-face: #f6e3cb;
-	--daruma-eye: #fffdf8;
-	--daruma-ink: #1d1513;
-	--daruma-gold: #edbd5c;
+	/* A goal's Daruma doll (features/goals): its own colours in every theme, matching the picture tools/make-daruma.mjs paints. */
+	--daruma-light: #ee7a5e;
+	--daruma-body: #c9301f;
+	--daruma-shade: #7d1410;
+	--daruma-face: #fbf0de;
+	--daruma-ink: #1b1311;
+	--daruma-gold: #e0ab4b;
 	/* A heads-up that isn't an error (two plans at once): amber, with an icon and words beside it. */
 	--colour-caution: #ffb340;
 

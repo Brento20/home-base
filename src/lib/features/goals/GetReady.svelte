@@ -19,7 +19,7 @@
 		goal: Goal;
 		today: string;
 		/** Paints the eye on the page straight away; null hands back to what's saved. */
-		onpaint(painted: boolean | null): void;
+		onpaint(eyes: 1 | null): void;
 	}
 
 	let { goal, today, onpaint }: Props = $props();
@@ -82,7 +82,7 @@
 
 	const painting = save({
 		start: () => {
-			onpaint(true);
+			onpaint(1);
 			// Up to the doll, to see it done.
 			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 			scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
