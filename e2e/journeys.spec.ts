@@ -2233,8 +2233,23 @@ test('bin chicken: a go from Home, walked out on, still counts', async ({ browse
 	await expect(card).toContainText('Chris’s in front on $118.');
 	await card.getByRole('button', { name: 'Stamps' }).click();
 	const album = page.locator('dialog.sheet[open]');
-	await expect(album).toContainText('of 12');
 	await expect(album.locator('.stamp')).toHaveCount(1);
+	// Three pages: the arrows, then a swipe back.
+	const where = album.getByRole('status');
+	const first = await where.textContent();
+	while (await album.getByRole('button', { name: 'Page before' }).isEnabled())
+		await album.getByRole('button', { name: 'Page before' }).click();
+	await expect(where).toHaveText('Page 1 of 3');
+	expect(first).toMatch(/^Page \d of 3$/);
+	await album.getByRole('button', { name: 'Next page' }).click();
+	await expect(album.getByRole('heading', { name: 'Around Australia' })).toBeVisible();
+	const box = (await album.locator('.book').boundingBox())!;
+	await page.mouse.move(box.x + 90, box.y + 300);
+	await page.mouse.down();
+	await page.mouse.move(box.x + 320, box.y + 305, { steps: 6 });
+	await page.mouse.up();
+	await expect(where).toHaveText('Page 1 of 3');
+	await expect(album.getByRole('heading', { name: 'Sydney', exact: true })).toBeVisible();
 	await album.getByRole('button', { name: 'Close' }).click();
 
 	// Offline, a go can't count, but he can still go for a wander.
@@ -2314,15 +2329,21 @@ test('bin chicken: a friend’s picnic from their postcard, then a challenge of 
 	for (let n = had; n < 3; n++) await go(start, 150);
 	await open(page, '/');
 	const today = page.locator('.picnic-card');
-	await expect(today).toContainText('Tomorrow’s yours to pick');
-	await today.locator('.cover').click();
-	await card.getByRole('button', { name: 'Pick tomorrow’s place' }).click();
 	const sheet = page.locator('dialog.sheet[open]');
-	// Anywhere but today's place, which isn't offered twice running.
-	const next = day.place === 'tokyo' ? 'Paris' : 'Tokyo';
-	await sheet.getByRole('button', { name: next }).click();
-	await expect(sheet).toContainText(`${next} it is.`);
-	await sheet.getByRole('button', { name: 'Close' }).click();
+	if (day.date.endsWith('-12-30')) {
+		// Tomorrow's New Year's Eve, which is on the harbour whoever's in front.
+		await expect(today).toContainText('You got away with $150');
+		await today.locator('.cover').click();
+	} else {
+		await expect(today).toContainText('Tomorrow’s yours to pick');
+		await today.locator('.cover').click();
+		await card.getByRole('button', { name: 'Pick tomorrow’s place' }).click();
+		// Anywhere but today's place, which isn't offered twice running.
+		const next = day.place === 'tokyo' ? 'Paris' : 'Tokyo';
+		await sheet.getByRole('button', { name: next }).click();
+		await expect(sheet).toContainText(`${next} it is.`);
+		await sheet.getByRole('button', { name: 'Close' }).click();
+	}
 
 	// Then a postcard to Sam.
 	await card.getByRole('button', { name: 'Challenge a friend' }).click();

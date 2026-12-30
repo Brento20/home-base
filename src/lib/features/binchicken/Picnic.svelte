@@ -241,7 +241,7 @@
 		if (!go) return;
 		current = null;
 		const unsent = { id: go.id, tally, seconds };
-		remember({ unsent });
+		remember({ unsent, ...(last.newStamp && { toStick: picnic.place }) });
 		if (visit) visit = { ...visit, goes: finished(visit.goes, go.id, tally) };
 		else day = withFinished(day, me, go.id, tally);
 		void send(unsent, keepalive);
@@ -517,8 +517,15 @@
 <Sheet open={sheet === 'scores'} title="Today’s scores" onclose={() => (sheet = null)}>
 	<DayBoard {...board} />
 </Sheet>
-<Sheet open={sheet === 'stamps'} title="Stamps" onclose={() => (sheet = null)}>
-	<StampAlbum stamps={day.stamps} />
+<Sheet open={sheet === 'stamps'} title="Stamps" bare onclose={() => (sheet = null)}>
+	<StampAlbum
+		stamps={day.stamps}
+		stamped={day.stamped}
+		open={sheet === 'stamps'}
+		fresh={kept.toStick}
+		onstuck={() => remember({ toStick: null })}
+		onclose={() => (sheet = null)}
+	/>
 </Sheet>
 
 {#if showChallenge && topGo}

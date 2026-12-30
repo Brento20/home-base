@@ -91,7 +91,7 @@
 
 	{#if newStamp}
 		<button type="button" class="new-stamp" onclick={onstamps}>
-			<span class="stuck"><Stamp place={picnic.place} best={go.dollars} /></span>
+			<span class="stuck"><Stamp place={picnic.place} best={go.dollars} small /></span>
 			<span><b>New stamp</b>{place.name}</span>
 		</button>
 	{/if}
@@ -223,7 +223,6 @@
 		flex: none;
 		width: 62px;
 		rotate: -5deg;
-		filter: drop-shadow(0 2px 3px rgb(42 24 14 / 0.35));
 		animation: stick 0.5s 1.1s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 	}
 

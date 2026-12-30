@@ -187,8 +187,12 @@ const sample = (() => {
 		const best = Math.max(0, ...today.map((go) => go.dollars));
 		const at = today.find((go) => go.dollars === best)?.at ?? 0;
 		const stamps: Day['stamps'] = {};
+		const stamped: NonNullable<Day['stamped']> = {};
 		for (const go of mine)
-			if (go.finished) stamps[go.place] = Math.max(stamps[go.place] ?? 0, go.dollars);
+			if (go.finished) {
+				stamps[go.place] = Math.max(stamps[go.place] ?? 0, go.dollars);
+				stamped[go.place] ??= puzzleDay(new Date(go.at));
+			}
 		return {
 			date,
 			home: true,
@@ -205,7 +209,8 @@ const sample = (() => {
 			standings: [CHRIS, ...(today.length ? [{ id: player, best, goes: today.length, at }] : [])]
 				.sort((a, b) => b.best - a.best || a.at - b.at)
 				.map(({ id, best, goes }) => ({ id, best, goes })),
-			stamps
+			stamps,
+			stamped
 		};
 	}
 

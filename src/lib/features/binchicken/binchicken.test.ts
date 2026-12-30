@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FOOD, foodOf, haulWords, tripWorth, worth, type FoodId } from './food.js';
 import {
@@ -15,6 +15,8 @@ import {
 import { readKept, readTally } from './phone.js';
 import { mostIn, onTheRugs, picnicFor, picnicNumber, placeFor, possible } from './picnic.js';
 import { PLACE_IDS, PLACES, type PlaceId } from './places.js';
+import { found, PAGES, pageOf, postmark } from './scrapbook.js';
+import { stampEdge } from './stamp-edge.js';
 
 const dayAfter = (date: string, days: number) =>
 	new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
@@ -192,11 +194,13 @@ describe('what the phone keeps', () => {
 	};
 
 	it('reads back what it wrote', () => {
-		expect(readKept(JSON.stringify({ sound: false, unsent }))).toEqual({ sound: false, unsent });
+		const kept = { sound: false, unsent, toStick: 'paris' as const };
+		expect(readKept(JSON.stringify(kept))).toEqual(kept);
 	});
 
 	it('leaves out anything odd', () => {
-		const nothing = { sound: true, unsent: null };
+		const nothing = { sound: true, unsent: null, toStick: null };
+		expect(readKept('{"toStick":"mars"}')).toEqual(nothing);
 		expect(readKept(null)).toEqual(nothing);
 		expect(readKept('not json')).toEqual(nothing);
 		expect(readKept('null')).toEqual(nothing);
@@ -204,6 +208,29 @@ describe('what the phone keeps', () => {
 			nothing
 		);
 		expect(readTally({ dollars: 3, left: 0, best: { dollars: 3, kinds: ['gold'] } })).toBeNull();
+	});
+});
+
+describe('the scrapbook', () => {
+	it('has one spot for every place', () => {
+		const spots = PAGES.flatMap((page) => page.spots.map((spot) => spot.place));
+		expect([...spots].sort()).toEqual(Object.keys(PLACES).sort());
+		expect(pageOf('tokyo')).toBe(2);
+	});
+
+	it('counts what’s on a page, New Year’s Eve apart', () => {
+		expect(found(PAGES[0], {})).toBe('0 of 6 found');
+		expect(found(PAGES[2], { paris: 90 })).toBe('1 of 3 found');
+		expect(found(PAGES[2], { paris: 90, eve: 12 })).toBe('1 of 3 found, and New Year’s Eve');
+	});
+
+	it('postmarks the day', () => {
+		expect(postmark('2026-12-05')).toEqual(['5 DEC', '2026']);
+	});
+
+	it('cuts the same edge in the styles as in the book', () => {
+		const file = readFileSync('src/lib/styles/stamp-edge.svg', 'utf8');
+		expect(file).toContain(`"${stampEdge()}"`);
 	});
 });
 

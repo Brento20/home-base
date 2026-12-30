@@ -34,6 +34,8 @@ export interface Day {
 	standings: Standing[];
 	/** Your best score at each place you've been. */
 	stamps: Partial<Record<PlaceId, number>>;
+	/** The day you first played there, for the postmark. Missing from a day a phone kept earlier. */
+	stamped?: Partial<Record<PlaceId, string>>;
 }
 
 export const bestOf = (goes: Tally[]) => Math.max(0, ...goes.map((go) => go.dollars));

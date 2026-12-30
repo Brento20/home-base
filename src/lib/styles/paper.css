@@ -78,22 +78,20 @@
 	filter: drop-shadow(-0.5px 1.5px 2px rgb(42 24 14 / 0.32));
 }
 
-/* Holes all over, then the middle filled back in: only the edge is perforated. */
+/* The edge is a drawing (stamp-edge.svg, from features/binchicken/stamp-edge.ts) stretched over the
+   stamp, so a whole number of holes fits each side and the corners are always paper. A repeating
+   tile of holes didn't divide into the width, and broke up at the corners. */
 .paper-perforated {
 	display: grid;
 	place-items: center;
 	width: 62px;
 	height: 76px;
 	box-sizing: border-box;
-	padding: 4px;
+	padding: 5px;
 	background: #fffcf4 url('./paper.webp') 40px 90px / 256px;
 	background-blend-mode: multiply;
-	-webkit-mask:
-		radial-gradient(circle at 3px 3px, transparent 2.2px, #000 2.4px) -3px -3px / 6px 6px,
-		linear-gradient(#000 0 0) content-box;
-	mask:
-		radial-gradient(circle at 3px 3px, transparent 2.2px, #000 2.4px) -3px -3px / 6px 6px,
-		linear-gradient(#000 0 0) content-box;
+	-webkit-mask: url('./stamp-edge.svg') 0 0 / 100% 100% no-repeat;
+	mask: url('./stamp-edge.svg') 0 0 / 100% 100% no-repeat;
 }
 
 /* The picture on it. Set --stamp-ink for its frame and wash. */

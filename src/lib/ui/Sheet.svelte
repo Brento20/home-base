@@ -10,11 +10,13 @@
 	interface Props {
 		open: boolean;
 		title: string;
+		/** The whole sheet is the content's: no heading, close button or padding. It brings its own. */
+		bare?: boolean;
 		onclose: () => void;
 		children: Snippet;
 	}
 
-	let { open, title, onclose, children }: Props = $props();
+	let { open, title, bare = false, onclose, children }: Props = $props();
 
 	let dialog = $state<HTMLDialogElement>();
 	let closing = $state(false);
@@ -45,7 +47,8 @@
 	bind:this={dialog}
 	class="sheet"
 	class:closing
-	aria-labelledby={id}
+	aria-labelledby={bare ? undefined : id}
+	aria-label={bare ? title : undefined}
 	onclose={() => open && onclose()}
 	oncancel={(event) => {
 		event.preventDefault();
@@ -53,13 +56,13 @@
 	}}
 	onclick={(event) => event.target === dialog && onclose()}
 >
-	<div class="panel">
-		<header>
-			<h2 {id}>{title}</h2>
-			<button type="button" class="close" aria-label="Close" onclick={onclose}>
-				<Icon name="close" size={20} />
-			</button>
-		</header>
+	<div class="panel" class:bare>
+		{#if !bare}<header>
+				<h2 {id}>{title}</h2>
+				<button type="button" class="close" aria-label="Close" onclick={onclose}>
+					<Icon name="close" size={20} />
+				</button>
+			</header>{/if}
 		{@render children()}
 	</div>
 </dialog>
@@ -93,6 +96,10 @@
 			inset 0 1px 0 var(--edge-light),
 			0 -20px 60px -20px var(--shadow-colour);
 		animation: sheet-in var(--duration-sheet) var(--ease-drawer);
+	}
+
+	.panel.bare {
+		padding: 0;
 	}
 
 	/* It leaves the way it came: down through the bottom edge on the same curve, the dimming
